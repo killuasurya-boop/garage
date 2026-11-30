@@ -82,7 +82,7 @@ export function PosV6ShiftChip({ open, cashier, onClick }: { open: boolean; cash
   return (
     <button
       type="button"
-      className="pos-v6-shift flex min-h-10 min-w-10 max-w-full items-center justify-center gap-2 rounded-lg px-1.5 lg:min-w-0 lg:justify-start"
+      className="pos-v6-shift flex min-h-10 min-w-10 max-w-full shrink-0 items-center justify-center gap-2 rounded-lg px-1.5 lg:justify-start"
       data-open={open}
       data-testid="pos-topbar-shift"
       onClick={onClick}
@@ -90,9 +90,10 @@ export function PosV6ShiftChip({ open, cashier, onClick }: { open: boolean; cash
       title={`${label} · Kasir: ${cashier}`}
     >
       <span className="pos-v6-shift-dot size-2.5 shrink-0 rounded-full" aria-hidden />
-      <span className="hidden min-w-0 text-left leading-tight lg:block">
-        <span className="block truncate whitespace-nowrap text-sm font-bold">{label}</span>
-        <span className="hidden max-w-[140px] truncate text-[11px] opacity-80 xl:block">Kasir: {cashier}</span>
+      {/* Status tidak pernah terpotong; nama kasir hanya ≥ 1700 px (nama juga ada di chip profil). */}
+      <span className="hidden text-left leading-tight lg:block">
+        <span className="block whitespace-nowrap text-sm font-bold">{label}</span>
+        <span className="hidden max-w-[140px] truncate text-[11px] opacity-80 min-[106.25rem]:block">Kasir: {cashier}</span>
       </span>
     </button>
   );
@@ -350,7 +351,8 @@ export function PosV6TopbarButton({
   /** Label pendek di layar sempit; kosong = hanya ikon. */
   short?: string;
   /** "xl" = label pendek baru tampil mulai 1280 px (di bawahnya ikon + angka saja, hemat lebar topbar). */
-  shortFrom?: "xl";
+  /** Label pendek tampil mulai lebar ini (default: semua lebar); "1366" = mulai 1366 px. */
+  shortFrom?: "xl" | "1366";
   onClick: () => void;
   tone?: "accent" | "good" | "warn" | "danger";
   count?: number;
@@ -377,8 +379,8 @@ export function PosV6TopbarButton({
       disabled={disabled}
     >
       <Icon className={`size-4 shrink-0 ${spin ? "animate-spin" : ""}`} aria-hidden />
-      {iconOnly ? null : <span className="hidden 2xl:inline">{label}</span>}
-      {short && !iconOnly ? <span className={shortFrom === "xl" ? "hidden xl:inline 2xl:hidden" : "2xl:hidden"}>{short}</span> : null}
+      {iconOnly ? null : <span className="hidden min-[106.25rem]:inline">{label}</span>}
+      {short && !iconOnly ? <span className={shortFrom === "xl" ? "hidden xl:inline min-[106.25rem]:hidden" : shortFrom === "1366" ? "hidden min-[85.375rem]:inline min-[106.25rem]:hidden" : "min-[106.25rem]:hidden"}>{short}</span> : null}
       {count ? <span className="pos-v6-tb-count">{count > 99 ? "99+" : count}</span> : null}
     </button>
   );
@@ -458,10 +460,11 @@ export function PosV6Profile({
   );
 }
 
-/** Chip status topbar yang bisa diklik (QR / Tagih). Label hanya di layar lebar; sempit = ikon + angka. */
+/** Chip status topbar yang bisa diklik (QR / Tagih). < 1024 px = ikon + angka; 1024–1699 = label pendek; ≥ 1700 = label penuh. */
 export function PosV6TopbarChip({
   icon: Icon,
   label,
+  shortLabel,
   count,
   tone,
   pulse,
@@ -472,6 +475,8 @@ export function PosV6TopbarChip({
 }: {
   icon: IconType;
   label: string;
+  /** Label 1024–1699 px; kosong = sama dengan label. */
+  shortLabel?: string;
   count: number;
   tone?: "warn" | "danger";
   pulse?: boolean;
@@ -492,7 +497,8 @@ export function PosV6TopbarChip({
       title={ariaLabel}
     >
       <Icon className="size-4 shrink-0" aria-hidden />
-      <span className="hidden 2xl:inline">{label}</span>
+      <span className="hidden lg:inline min-[106.25rem]:hidden">{shortLabel ?? label}</span>
+      <span className="hidden min-[106.25rem]:inline">{label}</span>
       <span className="pos-v6-tb-count">{count > 99 ? "99+" : count}</span>
     </button>
   );

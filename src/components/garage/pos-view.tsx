@@ -5781,35 +5781,38 @@ export function PosView({
           POS kasir {GARAGE_BUSINESS_NAME} — {me.shift} — {me.device}
         </h1>
         {/* Status shift selalu tampak (titik di topbar ≥ sm, titik di avatar di HP); jam & jumlah transaksi hanya ≥ lg. */}
-        <div className="pos-v6-status hidden min-w-0 shrink items-center gap-3 sm:flex">
+        {/* Blok status tidak menyusut (isinya tidak boleh meluber/tertimpa chip). Jam bertanggal & KPI berlabel hanya ≥ 1800 px;
+            di bawahnya jam ringkas (1366–1799) dan jumlah transaksi ikon+angka (≥ 1024). */}
+        <div className="pos-v6-status hidden shrink-0 items-center gap-3 sm:flex">
           <span className="hidden lg:block">
             <PosV6Divider />
           </span>
           <PosV6ShiftChip open={shiftOpen} cashier={me.user.name} onClick={() => runPosNav("shift")} />
-          <span className="hidden items-center gap-3 2xl:flex">
+          <span className="hidden items-center gap-3 min-[112.5rem]:flex">
             <PosV6Divider />
             <PosV6Clock />
           </span>
           <span className="hidden items-center gap-3 lg:flex">
             <PosV6Divider />
-            <span className="pos-v6-txn 2xl:hidden" title={`${receiptHistory.length} transaksi shift`} aria-label={`${receiptHistory.length} transaksi shift`}>
+            <span className="pos-v6-txn min-[112.5rem]:hidden" title={`${receiptHistory.length} transaksi shift`} aria-label={`${receiptHistory.length} transaksi shift`}>
               <ReceiptText className="size-4 shrink-0" aria-hidden />
               <span className="font-mono text-sm tabular-nums">{receiptHistory.length}</span>
             </span>
-            <span className="hidden items-center gap-3 2xl:flex">
+            <span className="hidden items-center gap-3 min-[112.5rem]:flex">
               <PosV6Kpi icon={ReceiptText} label="Transaksi shift" value={receiptHistory.length} />
             </span>
           </span>
         </div>
-        <div className="pos-v6-actions ml-auto flex flex-wrap items-center justify-end gap-1.5 lg:flex-nowrap">
-          <span className="hidden xl:inline-flex 2xl:hidden">
+        <div className="pos-v6-actions ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5 lg:flex-nowrap">
+          <span className="hidden min-[85.375rem]:inline-flex min-[112.5rem]:hidden">
             <PosV6Clock compact />
           </span>
-          <PosV6ConnectionChip onOpen={() => setQcOpen(true)} count={waitingCustomerOrderCount + kitchenTickets.length} />
+          <PosV6ConnectionChip onOpen={() => setQcOpen(true)} />
           {waitingCustomerOrderCount > 0 && (
             <PosV6TopbarChip
               icon={ClipboardList}
               label="Pesanan QR"
+              shortLabel="QR"
               tone="warn"
               pulse={qrNoticeIsNew}
               count={waitingCustomerOrderCount}
@@ -5831,14 +5834,14 @@ export function PosView({
             />
           )}
           <PosV6TopbarButton icon={Headset} label="Chat tamu" short={chatUnread ? "Chat" : undefined} shortFrom="xl" onClick={() => setChatOpen(true)} ariaLabel="Chat tamu" tone="warn" count={chatUnread} className={chatUnread ? "" : "hidden md:inline-flex"} />
-          <span className="pos-v6-tb-slot flex items-center gap-1.5">
+          <span className="pos-v6-tb-slot flex shrink-0 items-center gap-1.5">
             {/* Kasir di mode POS penuh tidak punya header global → lonceng di sini. */}
             {me.role === "Kasir" ? <StaffNotificationCenter newOrderSound={settings.newOrderSound} /> : null}
-            {/* Ikon saja di 1280–1535 px; berlabel di 2xl. Di bawah 1280 lewat Menu → Pengumuman suara. */}
-            <span className="hidden xl:inline-flex 2xl:hidden">
+            {/* Ikon saja di 1280–1699 px; berlabel ≥ 1700. Di bawah 1280 lewat Menu → Pengumuman suara. */}
+            <span className="hidden xl:inline-flex min-[106.25rem]:hidden">
               <VoiceStatusBadge compact onOpen={() => setVoiceDialogOpen(true)} />
             </span>
-            <span className="hidden 2xl:inline-flex">
+            <span className="hidden min-[106.25rem]:inline-flex">
               <VoiceStatusBadge onOpen={() => setVoiceDialogOpen(true)} />
             </span>
           </span>
@@ -5863,7 +5866,7 @@ export function PosView({
             icon={Menu}
             label="Menu"
             short="Menu"
-            shortFrom="xl"
+            shortFrom="1366"
             onClick={() => setCashierMenuOpen(true)}
             ariaLabel="Buka menu kasir"
             testId="pos-menu-open"

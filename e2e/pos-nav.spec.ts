@@ -83,3 +83,42 @@ test("POS nav 1024: tanpa overflow horizontal, tombol Menu membuka lembar lengka
   await page.keyboard.press("Escape");
   assertNoErrors();
 });
+
+test("POS nav: ukuran teks 'besar' juga berlaku di lembar Menu (portal)", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-1366", "satu proyek cukup; viewport diatur manual");
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await openPos(page);
+  const key = "garage:pos:cashier-settings";
+  const fontSizes = async () => {
+    await page.getByTestId("pos-menu-open").click();
+    const sheet = page.locator('[data-slot="sheet-content"].pos-v6-more-sheet').first();
+    await expect(sheet).toBeVisible();
+    const sizes = await sheet.evaluate((el) => {
+      const px = (node: Element | null) => (node ? Number.parseFloat(getComputedStyle(node).fontSize) : 0);
+      return {
+        title: px(el.querySelector('[data-slot="sheet-title"]')),
+        description: px(el.querySelector('[data-slot="sheet-description"]')),
+        item: px(el.querySelector(".pos-v6-nav-item")),
+      };
+    });
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+    return sizes;
+  };
+  const previous = await page.evaluate((k) => window.localStorage.getItem(k), key);
+  try {
+    const normal = await fontSizes();
+    await page.evaluate((k) => {
+      const current = JSON.parse(window.localStorage.getItem(k) ?? "{}") as Record<string, unknown>;
+      window.localStorage.setItem(k, JSON.stringify({ ...current, textSize: "large" }));
+    }, key);
+    await page.reload();
+    await expect(page.locator("section.cashier-pos-surface[data-pos-v6]")).toBeVisible({ timeout: 90_000 });
+    const large = await fontSizes();
+    for (const part of ["title", "description", "item"] as const) {
+      expect(large[part], `${part}: ${normal[part]}px → ${large[part]}px`).toBeCloseTo(normal[part] * 1.12, 0);
+    }
+  } finally {
+    await page.evaluate(([k, v]) => (v === null ? window.localStorage.removeItem(k) : window.localStorage.setItem(k, v)), [key, previous] as const);
+  }
+});

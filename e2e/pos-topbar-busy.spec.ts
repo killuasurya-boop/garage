@@ -131,8 +131,26 @@ async function expectTopbarFits(page: Page, width: number, label: string, longNa
   await expect(page.getByTestId("pos-topbar-qr")).toBeVisible();
   await expect(page.getByTestId("pos-topbar-tagih")).toBeVisible();
   await expect(page.getByTestId("pos-qc-open")).toBeVisible();
+  // Mulai 1024 px tiap chip angka punya tulisan (QR / Tagih) supaya angka tidak tertukar; chip koneksi tanpa angka.
+  if (width >= 1024) {
+    await expect(page.getByTestId("pos-topbar-qr")).toContainText(width >= 1700 ? "Pesanan QR" : "QR", { useInnerText: true });
+    await expect(page.getByTestId("pos-topbar-tagih")).toContainText("Tagih", { useInnerText: true });
+  }
+  await expect(page.getByTestId("pos-qc-open").locator(".pos-v6-tb-count")).toHaveCount(0);
   // Status shift: chip di topbar ≥ 640 px; di HP titik di avatar profil.
   await expect(width >= 640 ? page.getByTestId("pos-topbar-shift") : page.locator(".pos-v6-profile-shift")).toBeVisible();
+  if (width >= 1024) {
+    // Tulisan status shift utuh (tidak terpotong) — status tidak boleh hilang saat topbar ramai.
+    const clipped = await page.getByTestId("pos-topbar-shift").evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return [...el.querySelectorAll("span.font-bold")].some((span) => {
+        const rect = span.getBoundingClientRect();
+        if (!rect.width) return false;
+        return span.scrollWidth > span.clientWidth + 1 || rect.right > box.right + 1;
+      });
+    });
+    expect(clipped, `status shift terpotong @${width}`).toBe(false);
+  }
   await expect(page.locator(".pos-v6-profile").first()).toBeVisible();
   if (longName) await expect(page.locator(".pos-v6-profile").first()).toHaveAttribute("aria-label", new RegExp(LONG_NAME));
   await page.waitForTimeout(400);
@@ -151,6 +169,18 @@ async function expectTopbarFits(page: Page, width: number, label: string, longNa
       if (sel.includes("pos-menu-open") && !r) continue; // kiosk ≥1280: Menu ada di sidebar
       if (!r) outside.push(`${sel}: tidak terlihat`);
       else if (r.left < -0.5 || r.right > vw + 0.5) outside.push(`${sel}: ${Math.round(r.left)}..${Math.round(r.right)} dari ${vw}`);
+    }
+    // Isi blok status (shift, jam, jumlah transaksi) tidak meluber keluar kotaknya (lalu tertimpa chip aksi).
+    const status = Array.from(document.querySelectorAll<HTMLElement>(".pos-v6-status")).find((e) => e.getClientRects().length > 0);
+    if (status && status.scrollWidth > status.clientWidth + 1) outside.push(`.pos-v6-status meluber: ${status.scrollWidth} > ${status.clientWidth}`);
+    const actions = Array.from(document.querySelectorAll<HTMLElement>(".pos-v6-actions")).find((e) => e.getClientRects().length > 0);
+    // Grup aksi rata kanan: luberan ke KIRI tidak terhitung di scrollWidth → cek posisi tiap anak yang tampil.
+    if (actions) {
+      const box = actions.getBoundingClientRect();
+      for (const child of Array.from(actions.children) as HTMLElement[]) {
+        const r = child.getBoundingClientRect();
+        if (r.width > 0 && (r.left < box.left - 1 || r.right > box.right + 1)) outside.push(`.pos-v6-actions meluber: ${child.className.slice(0, 40)}`);
+      }
     }
     // Tidak ada anak langsung topbar yang saling menimpa.
     const kids = Array.from(bar.children).filter((c) => (c as HTMLElement).getClientRects().length > 0).map((c) => (c as HTMLElement).getBoundingClientRect());
@@ -187,11 +217,13 @@ async function expectTopbarFits(page: Page, width: number, label: string, longNa
   if (SHOT_DIR) await page.screenshot({ path: `${SHOT_DIR}/${label}-${width}.png`, clip: { x: 0, y: 0, width, height: 150 } });
 }
 
-for (const [label, email, owner] of [
-  ["kasir", "kasir2@garage.id", false],
-  ["owner", "owner@garage.id", true],
+for (const [label, email, owner, serverDown] of [
+  ["kasir", "kasir2@garage.id", false, false],
+  // Ramai + server gagal: chip koneksi merah tidak boleh menambah lebar (tulisan hanya ≥ 1700 px).
+  ["kasir-server-gagal", "kasir2@garage.id", false, true],
+  ["owner", "owner@garage.id", true, false],
 ] as const) {
-  test(`POS topbar sibuk (${label}): tanpa overflow di 390/768/1024/1279/1366`, async ({ page }, info) => {
+  test(`POS topbar sibuk (${label}): tanpa overflow di 390–1700 px`, async ({ page }, info) => {
     test.skip(info.project.name !== "desktop-1366", "viewport diatur manual di proyek desktop");
     const assertNoErrors = failOnPageErrors(page);
     await stubBusyState(page);
@@ -201,7 +233,13 @@ for (const [label, email, owner] of [
     await setDisplayName(page, LONG_NAME);
     try {
       await openPos(page, email, owner, true);
-      for (const width of [1366, 1279, 1024, 768, 390]) await expectTopbarFits(page, width, label);
+      if (serverDown) {
+        // Dipasang SETELAH POS terbuka: saat memuat halaman, aplikasi menahan layar bila /api/health gagal.
+        // Chip koneksi cek ulang tiap 30 dtk → tunggu sampai merah.
+        await page.route((url) => url.pathname === "/api/health", (route) => route.fulfill({ status: 503, json: { error: { code: "DOWN", message: "down" } } }));
+        await expect(page.getByTestId("pos-qc-open")).toHaveAttribute("data-bad", "true", { timeout: 45_000 });
+      }
+      for (const width of [1700, 1600, 1536, 1440, 1366, 1280, 1279, 1024, 768, 390]) await expectTopbarFits(page, width, label);
       assertNoErrors();
     } finally {
       await setDisplayName(page, original);

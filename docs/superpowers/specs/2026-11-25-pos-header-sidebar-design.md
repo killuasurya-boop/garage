@@ -77,9 +77,9 @@ Pengaturan, Keluar). Dihapus: chip "Gudang Auto", tombol Shift ganda di xl. Abse
 2. **Owner & Manajer memakai topbar ringkas yang sama** + tombol Menu (daftar sama); khusus mereka (non-kiosk)
    "Kembali ke dashboard" tetap tombol di topbar.
 3. **Absen tetap tombol ikon (sidik jari) di topbar** (aturan NAV_ACTION_AUDIT §1.3 dipatuhi); tidak pindah ke profil.
-4. **Catatan pembangun, menunggu persetujuan Owner (menyimpang dari butir 1):** item "Menu Kasir" di profil SELALU membuka
+4. **Disetujui Owner 26 Nov 2026 (menyimpang dari butir 1):** item "Menu Kasir" di profil SELALU membuka
    lembar Menu (di semua lebar), bukan Lainnya di ≥1280, karena lembar Menu memuat `navModules` (NAV_ACTION_AUDIT §1.4).
-5. **Perbaikan setelah review akhir (26 Nov 2026):** tombol Menu tampil di semua lebar termasuk HP (aturan 2 klik); di
+5. **Perbaikan setelah review akhir — disetujui Owner 26 Nov 2026** (jam tidak tampil 640–1279 px; ikon status suara tidak tampil 768–1279 px): tombol Menu tampil di semua lebar termasuk HP (aturan 2 klik); di
    bawah 1280 jam kecil, lencana Suara, dan layar penuh pindah ke Menu/profil; di bawah 1024 topbar boleh membungkus
    saat semua chip muncul; status shift tetap tampil (titik; di HP titik di avatar).
 

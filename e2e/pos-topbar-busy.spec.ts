@@ -89,8 +89,24 @@ async function setDisplayName(page: Page, name: string) {
   expect(res.ok(), `update-user ${res.status()}`).toBe(true);
 }
 
+/** login() kembali begitu URL meninggalkan /login, padahal app masih redirect ke /pos: tunggu sampai benar-benar settle. */
+async function settleAfterLogin(page: Page, owner: boolean) {
+  if (owner) {
+    // Owner mendarat di dashboard (bukan /pos): tunggu halaman tujuan settle, baru buka /pos.
+    await page.waitForURL((url) => !/\/login/.test(url.pathname), { timeout: 90_000 });
+    await page.waitForLoadState("load");
+    await page.goto("/pos");
+  } else {
+    await page.waitForURL(/\/pos/, { timeout: 90_000 });
+  }
+  await page.waitForLoadState("load");
+  const gate = page.getByRole("button", { name: "Mulai Shift Kasir" }).or(page.locator("section.cashier-pos-surface[data-pos-v6]")).or(page.getByTestId("pos-owner-view"));
+  await expect(gate.first()).toBeVisible({ timeout: 90_000 });
+}
+
 async function openPos(page: Page, email: string, owner: boolean, loggedIn = false) {
-  if (loggedIn) await page.goto("/pos");
+  // loggedIn: halaman sudah settle di /pos (lihat settleAfterLogin); reload mengambil nama tampilan baru tanpa menabrak navigasi.
+  if (loggedIn) await page.reload();
   else await login(page, email);
   await expect(page).toHaveURL(/\/pos/);
   const start = page.getByRole("button", { name: "Mulai Shift Kasir" });
@@ -180,6 +196,7 @@ for (const [label, email, owner] of [
     const assertNoErrors = failOnPageErrors(page);
     await stubBusyState(page);
     await login(page, email);
+    await settleAfterLogin(page, owner);
     const original = (await (await page.request.get("/api/me")).json()).data.user.name as string;
     await setDisplayName(page, LONG_NAME);
     try {

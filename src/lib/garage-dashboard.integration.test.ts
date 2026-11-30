@@ -8,6 +8,7 @@ import {
   seedGarageBasics,
   type GarageTestDb,
 } from "@/lib/test-helpers/garage-test-db";
+import { waitOutBusinessDayEdge } from "@/lib/test-helpers/business-day-edge";
 
 // =============================================================================
 // STEP 6-7 (Manager & Owner) — TEST INTEGRASI dashboard monitoring (DB nyata).
@@ -50,6 +51,10 @@ beforeAll(async () => {
   getDashboardData = svc.getDashboardData;
   getBestSellerMenuItemIds = svc.getBestSellerMenuItemIds;
 
+  // Order dibuat dengan jam nyata; dashboard menghitung "hari ini" WIB. Jangan mulai < 60 dtk sebelum batas hari
+  // operasional (CI 30 Nov 2026 gagal tepat 00:00 WIB: 1 order jatuh ke kemarin).
+  await waitOutBusinessDayEdge();
+
   // 2 order kopi + 1 order nasi (kopi jadi terlaris). Semua paid hari ini.
   for (let i = 0; i < 2; i += 1) {
     const r = await createOrder(
@@ -73,7 +78,7 @@ beforeAll(async () => {
     kasirSession(),
   );
   revenueExpected += r3.total;
-}, 60_000);
+}, 150_000);
 
 afterAll(async () => {
   await teardownGarageTestDb(t);

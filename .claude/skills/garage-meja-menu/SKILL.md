@@ -47,3 +47,8 @@ description: Aturan WAJIB meja (nomor, status, warna, hold, join code, pindah me
 
 - Tanpa voucher & tanpa Promo QR (Owner 25 Nov 2026): `/order` tidak punya tombol "Kode promo"/isian voucher dan tidak ada
   banner "Welcome QR"; diskon otomatis Promo QR = 0 (`qrPromoDiscount`, `voucher-policy.ts`). Poin member tetap bisa dipakai.
+
+- Digital Menu V3 (Owner 30 Nov 2026, RENCANA — belum diterapkan; cek status fase di `docs/digital-menu-v3/AUDIT-2026-11-30.md`):
+  bayar-dulu-baru-produksi hanya untuk order pelanggan menu digital; menu digital hanya QRIS & Transfer (tanpa tunai);
+  satu QR umum + nomor meja + kode akses dari kasir (satu sesi aktif per meja, teman satu meja = kode sama); kasir memilih
+  lantai Atas/Bawah saat membuka sesi meja; tanpa full screen. Prompt kerja: `docs/digital-menu-v3/PROMPT-V3.md`.

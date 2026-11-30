@@ -194,7 +194,8 @@ const HERO_SECTION_ID = "menu-unggulan";
 
 const number = new Intl.NumberFormat("id-ID");
 
-const customerPaymentMethods: CustomerPaymentMethod[] = ["Cash", "QRIS", "Bank Transfer"];
+// Menu digital V3 (Owner 30 Nov 2026): QRIS / Transfer saja — bayar tunai = pesan langsung ke kasir.
+const customerPaymentMethods: CustomerPaymentMethod[] = ["QRIS", "Bank Transfer"];
 const qrisProvider = "QRIS GARAGE";
 const qrisImagePath = QRIS_IMAGE_SRC;
 
@@ -873,7 +874,7 @@ export function MemberOrderPage({
   const [customerNote, setCustomerNote] = useState("");
   // Pakai poin member saat checkout (maks sesuai Pengaturan).
   const [usePoints, setUsePoints] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState<CustomerPaymentMethod>("Cash");
+  const [paymentMethod, setPaymentMethod] = useState<CustomerPaymentMethod>("QRIS");
   // Pesan dari luar Garage (link tanpa meja): Take away atau Delivery.
   const [fulfillment, setFulfillment] = useState<"takeaway" | "delivery">("takeaway");
   const [guestPhone, setGuestPhone] = useState("");
@@ -1739,7 +1740,9 @@ export function MemberOrderPage({
           note: line.note.trim() || undefined,
         })),
       };
-      if (orderPayload.eventId) {
+      // Semua checkout menu digital (bukan hanya Paket Event) memakai kunci beku + isi yang sama saat retry:
+      // server menyimpan kunci di order (anti-dobel durable, V3 30 Nov 2026).
+      {
         const fingerprint = JSON.stringify(orderPayload);
         if (eventSubmission.current?.fingerprint !== fingerprint) eventSubmission.current = freezeEventSubmission(orderPayload, randomId("checkout"), JSON.stringify(cart));
         attemptedSubmission = eventSubmission.current;
@@ -2348,7 +2351,7 @@ export function MemberOrderPage({
       <section className="rounded-lg border border-garage-line bg-garage-bg-2/60 p-3.5">
         <StepHeading step={3} title="Pembayaran" />
         <div
-          className={`mt-3 grid gap-2 ${allowedPaymentMethods.length === 1 ? "grid-cols-1" : "grid-cols-3"}`}
+          className={`mt-3 grid gap-2 ${allowedPaymentMethods.length === 1 ? "grid-cols-1" : allowedPaymentMethods.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}
           role="radiogroup"
           aria-label="Metode pembayaran"
         >
@@ -2393,9 +2396,9 @@ export function MemberOrderPage({
               ? "datang & bayar langsung di kasir Garage. Pesanan dibuat setelah lunas."
               : "bayar tunai langsung ke staf. Kasir mengonfirmasi sebelum pesanan diproses."}
           </p>
-        ) : effectiveOrderType !== "dine-in" ? (
+        ) : !staffOrder ? (
           <p className="mt-3 text-sm leading-6 text-garage-dim">
-            Pesanan dibuat setelah pembayaran dicek kasir. Setelah kirim pesanan, tekan{" "}
+            Pesanan dibuat setelah pembayaran dicek kasir. Mau bayar tunai? Pesan langsung ke kasir. Setelah kirim pesanan, tekan{" "}
             <strong className="text-white">Kirim bukti bayar via WhatsApp</strong>.
           </p>
         ) : null}

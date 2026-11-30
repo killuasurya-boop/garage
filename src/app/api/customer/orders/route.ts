@@ -9,7 +9,8 @@ import {
   getCustomerOrderData,
   getDigitalMenuMode,
 } from "@/lib/garage-service";
-import { checkIdempotency, readIdempotencyKey } from "@/lib/idempotency";
+import { DIGITAL_MENU_CASH_MESSAGE, isDigitalMenuPaymentMethod } from "@/lib/digital-menu-v3";
+import { readIdempotencyKey } from "@/lib/idempotency";
 import { eventCartItemSchema } from "@/lib/event-menu-service";
 import { EventError } from "@/lib/event-service";
 import { requireMemberAuth } from "@/lib/member-auth";
@@ -17,8 +18,6 @@ import { rateLimit } from "@/lib/rate-limit";
 import { requirePermission } from "@/lib/server-auth";
 
 export const runtime = "nodejs";
-
-type CustomerOrderResult = Awaited<ReturnType<typeof createCustomerOrder>>;
 
 const itemSchema = z.object({
   itemId: z.string().trim().min(1),
@@ -44,7 +43,8 @@ const customerOrderSchema = z.object({
   campaign: z.string().trim().max(80).optional(),
   pointsToRedeem: z.number().int().min(0).max(1_000_000).optional(),
   voucherCode: z.string().trim().max(40).optional(),
-  paymentMethod: z.enum(["Cash", "QRIS", "Bank Transfer"]).default("Cash"),
+  // Menu digital V3: Cash tetap dikenali skema (klien lama) tapi ditolak dengan pesan jelas di handler.
+  paymentMethod: z.enum(["Cash", "QRIS", "Bank Transfer"]).default("QRIS"),
   paymentProvider: z.string().trim().max(60).optional(),
   paymentReference: z.string().trim().max(80).optional(),
   // Token chat (opsional). Bila customer sudah ngobrol, order ditautkan ke
@@ -117,33 +117,37 @@ export async function POST(request: Request) {
   }
 
   // Anti double-tap QR ordering: klien kirim X-Idempotency-Key per submission.
+  if (!isDigitalMenuPaymentMethod(body.data.paymentMethod)) {
+    return fail(400, "DIGITAL_MENU_PAYMENT_METHOD", DIGITAL_MENU_CASH_MESSAGE);
+  }
   const key = readIdempotencyKey(request);
   if (body.data.eventId && !key) return fail(400, "EVENT_REQUEST_KEY_REQUIRED", "Muat ulang keranjang lalu coba checkout kembali.");
-  const idemNamespace = `customer-order:${memberCustomerId ?? body.data.guestPhone ?? "guest"}`;
-  // Event requests use the durable DB key and payload fingerprint, never the
-  // process cache which cannot distinguish the same key with a different cart.
-  const cache = key && !body.data.eventId ? checkIdempotency<CustomerOrderResult>(idemNamespace, key) : null;
-  if (cache?.kind === "hit") return ok(cache.result, { status: 200 });
-  if (cache?.kind === "pending") {
-    return fail(409, "CUSTOMER_ORDER_IN_PROGRESS", "Order kamu masih diproses.");
-  }
+  // Anti-dobel durable (V3): kunci disimpan di order (unik DB) + sidik isi; kunci sama isi beda = 409.
+  // Order biasa di-scope per pelanggan supaya kunci orang lain tidak bisa dipakai membaca order.
+  const scopedKey = key
+    ? body.data.eventId
+      ? key
+      : `${memberCustomerId ? `m:${memberCustomerId}` : `g:${body.data.guestPhone ?? "-"}`}:${key}`
+    : undefined;
 
   try {
     const result = await createCustomerOrder({
       ...body.data,
       memberCustomerId,
-      clientRequestKey: body.data.eventId ? key ?? undefined : undefined,
+      clientRequestKey: scopedKey,
+      digitalMenu: true,
       // Dine-in dari menu digital wajib kunci meja / kode gabung (bukan order staf).
       enforceTableClaim: body.data.orderType === "dine-in",
     });
-    if (cache?.kind === "miss") cache.commit(result);
     return ok(result, { status: 201 });
   } catch (error) {
-    if (cache?.kind === "miss") cache.abandon();
     if (error instanceof TableClaimError) {
       return fail(409, error.code, error.message);
     }
     if (error instanceof EventError) return fail(error.status, error.code, error.message);
+    const code = error instanceof Error ? (error as Error & { code?: unknown }).code : undefined;
+    if (code === "IDEMPOTENCY_MISMATCH") return fail(409, code, (error as Error).message);
+    if (code === "DIGITAL_MENU_PAYMENT_METHOD") return fail(400, code, (error as Error).message);
     const databaseCause = error instanceof Error ? error.cause : undefined;
     // A database failure can happen after the order transaction commits (for
     // example while attaching the invoice token). Keep it retryable so the

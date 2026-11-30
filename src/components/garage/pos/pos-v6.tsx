@@ -351,7 +351,8 @@ export function PosV6TopbarButton({
   /** Label pendek di layar sempit; kosong = hanya ikon. */
   short?: string;
   /** "xl" = label pendek baru tampil mulai 1280 px (di bawahnya ikon + angka saja, hemat lebar topbar). */
-  shortFrom?: "xl";
+  /** Label pendek tampil mulai lebar ini (default: semua lebar); "1366" = mulai 1366 px. */
+  shortFrom?: "xl" | "1366";
   onClick: () => void;
   tone?: "accent" | "good" | "warn" | "danger";
   count?: number;
@@ -379,7 +380,7 @@ export function PosV6TopbarButton({
     >
       <Icon className={`size-4 shrink-0 ${spin ? "animate-spin" : ""}`} aria-hidden />
       {iconOnly ? null : <span className="hidden min-[106.25rem]:inline">{label}</span>}
-      {short && !iconOnly ? <span className={shortFrom === "xl" ? "hidden xl:inline min-[106.25rem]:hidden" : "min-[106.25rem]:hidden"}>{short}</span> : null}
+      {short && !iconOnly ? <span className={shortFrom === "xl" ? "hidden xl:inline min-[106.25rem]:hidden" : shortFrom === "1366" ? "hidden min-[85.375rem]:inline min-[106.25rem]:hidden" : "min-[106.25rem]:hidden"}>{short}</span> : null}
       {count ? <span className="pos-v6-tb-count">{count > 99 ? "99+" : count}</span> : null}
     </button>
   );

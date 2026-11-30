@@ -104,7 +104,8 @@ export function PosV6ConnectionChip({ onOpen }: { onOpen: () => void }) {
       title={bad ? "Koneksi/server bermasalah — pembayaran bisa gagal" : "Online · server terhubung"}
     >
       {bad ? <WifiOff className="size-3.5" aria-hidden /> : <Wifi className="size-3.5" aria-hidden />}
-      <span className={`hidden ${bad ? "xl:inline" : "min-[106.25rem]:inline"}`}>{text}</span>
+      {/* Tulisan hanya ≥ 1700 px; di bawahnya chip merah + ikon WiFi-coret (teks ada di title/aria, offline juga ada banner). */}
+      <span className="hidden min-[106.25rem]:inline">{text}</span>
     </button>
   );
 }

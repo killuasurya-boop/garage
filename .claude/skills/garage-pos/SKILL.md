@@ -147,7 +147,8 @@ description: Aturan WAJIB modul POS Garage OS: kasir, keranjang, order/invoice a
   Suara & koneksi ikon saja; ≥ 1700 label penuh), jam ringkas (hanya 1366–1799; jam bertanggal + KPI "Transaksi shift"
   ≥ 1800; di bawahnya jumlah transaksi ikon+angka), nama kasir di chip shift (≥ 1700; status "Shift aktif" tidak pernah
   terpotong). Breakpoint buatan WAJIB `rem` (`min-[106.25rem]:`), bukan `px`: Tailwind v4 tidak bisa mengurutkan `px`
-  terhadap `lg`/`xl` → label dobel, teks "Menu"/"Chat" (< 1280). Chip koneksi TANPA angka (QR punya chip sendiri, tiket Bar/Dapur di menu
+  terhadap `lg`/`xl` → label dobel, teks "Chat" (< 1280), teks "Menu" (< 1366). Chip koneksi: tulisan Online/Offline/Server gagal hanya ≥ 1700
+  (di bawahnya chip merah + ikon WiFi-coret; teks di title/aria) — E2E topbar ramai juga dites dengan server gagal. Chip koneksi TANPA angka (QR punya chip sendiri, tiket Bar/Dapur di menu
   Produksi). Warna status di chrome = token `--pos-chrome-good|warn|danger|danger-fg|off` (≥ 3:1, dites `pos-v6.test.ts`). Tidak pernah
   disembunyikan: status shift, koneksi/QC, QR & Tagih bila > 0, Absen (≥ 640), Menu, profil. < 1024 px topbar boleh
   membungkus ke baris kedua saat semua chip muncul (jaring pengaman; tidak boleh overflow horizontal). Dijaga

@@ -217,9 +217,11 @@ async function expectTopbarFits(page: Page, width: number, label: string, longNa
   if (SHOT_DIR) await page.screenshot({ path: `${SHOT_DIR}/${label}-${width}.png`, clip: { x: 0, y: 0, width, height: 150 } });
 }
 
-for (const [label, email, owner] of [
-  ["kasir", "kasir2@garage.id", false],
-  ["owner", "owner@garage.id", true],
+for (const [label, email, owner, serverDown] of [
+  ["kasir", "kasir2@garage.id", false, false],
+  // Ramai + server gagal: chip koneksi merah tidak boleh menambah lebar (tulisan hanya ≥ 1700 px).
+  ["kasir-server-gagal", "kasir2@garage.id", false, true],
+  ["owner", "owner@garage.id", true, false],
 ] as const) {
   test(`POS topbar sibuk (${label}): tanpa overflow di 390–1700 px`, async ({ page }, info) => {
     test.skip(info.project.name !== "desktop-1366", "viewport diatur manual di proyek desktop");
@@ -231,6 +233,12 @@ for (const [label, email, owner] of [
     await setDisplayName(page, LONG_NAME);
     try {
       await openPos(page, email, owner, true);
+      if (serverDown) {
+        // Dipasang SETELAH POS terbuka: saat memuat halaman, aplikasi menahan layar bila /api/health gagal.
+        // Chip koneksi cek ulang tiap 30 dtk → tunggu sampai merah.
+        await page.route((url) => url.pathname === "/api/health", (route) => route.fulfill({ status: 503, json: { error: { code: "DOWN", message: "down" } } }));
+        await expect(page.getByTestId("pos-qc-open")).toHaveAttribute("data-bad", "true", { timeout: 45_000 });
+      }
       for (const width of [1700, 1600, 1536, 1440, 1366, 1280, 1279, 1024, 768, 390]) await expectTopbarFits(page, width, label);
       assertNoErrors();
     } finally {

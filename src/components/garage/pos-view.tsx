@@ -5866,7 +5866,7 @@ export function PosView({
             icon={Menu}
             label="Menu"
             short="Menu"
-            shortFrom="xl"
+            shortFrom="1366"
             onClick={() => setCashierMenuOpen(true)}
             ariaLabel="Buka menu kasir"
             testId="pos-menu-open"

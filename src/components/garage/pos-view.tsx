@@ -5805,11 +5805,12 @@ export function PosView({
           <span className="hidden xl:inline-flex 2xl:hidden">
             <PosV6Clock compact />
           </span>
-          <PosV6ConnectionChip onOpen={() => setQcOpen(true)} count={waitingCustomerOrderCount + kitchenTickets.length} />
+          <PosV6ConnectionChip onOpen={() => setQcOpen(true)} />
           {waitingCustomerOrderCount > 0 && (
             <PosV6TopbarChip
               icon={ClipboardList}
               label="Pesanan QR"
+              shortLabel="QR"
               tone="warn"
               pulse={qrNoticeIsNew}
               count={waitingCustomerOrderCount}

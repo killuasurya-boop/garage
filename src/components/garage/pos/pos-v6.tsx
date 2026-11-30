@@ -458,10 +458,11 @@ export function PosV6Profile({
   );
 }
 
-/** Chip status topbar yang bisa diklik (QR / Tagih). Label hanya di layar lebar; sempit = ikon + angka. */
+/** Chip status topbar yang bisa diklik (QR / Tagih). < 1024 px = ikon + angka; 1024–1535 = label pendek; ≥ 1536 = label penuh. */
 export function PosV6TopbarChip({
   icon: Icon,
   label,
+  shortLabel,
   count,
   tone,
   pulse,
@@ -472,6 +473,8 @@ export function PosV6TopbarChip({
 }: {
   icon: IconType;
   label: string;
+  /** Label 1024–1535 px; kosong = sama dengan label. */
+  shortLabel?: string;
   count: number;
   tone?: "warn" | "danger";
   pulse?: boolean;
@@ -492,6 +495,7 @@ export function PosV6TopbarChip({
       title={ariaLabel}
     >
       <Icon className="size-4 shrink-0" aria-hidden />
+      <span className="hidden lg:inline 2xl:hidden">{shortLabel ?? label}</span>
       <span className="hidden 2xl:inline">{label}</span>
       <span className="pos-v6-tb-count">{count > 99 ? "99+" : count}</span>
     </button>

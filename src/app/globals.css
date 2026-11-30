@@ -613,6 +613,12 @@ body {
     --pos-chrome-active-bg: linear-gradient(180deg, #e63946, #c81e2c);
     --pos-chrome-active-fg: #ffffff;
     --pos-chrome-chip: rgba(255, 255, 255, 0.05);
+    /* Status di chrome (topbar/sidebar): ikon & titik ≥ 3:1 di latar chrome. */
+    --pos-chrome-good: #22c55e;
+    --pos-chrome-warn: #f5a742;
+    --pos-chrome-danger: #e5484d;
+    --pos-chrome-danger-fg: #ff8a8f;
+    --pos-chrome-off: #8b8b93;
     --pos-accent: #d4202a;
     --pos-accent-hover: #e63946;
     --pos-accent-soft: rgba(230, 57, 70, 0.16);
@@ -647,6 +653,12 @@ body {
     --pos-chrome-active-bg: linear-gradient(180deg, #d4202a, #b5121b);
     --pos-chrome-active-fg: #ffffff;
     --pos-chrome-chip: rgba(255, 255, 255, 0.07);
+    /* Status di chrome (topbar/sidebar): ikon & titik ≥ 3:1 di latar chrome. */
+    --pos-chrome-good: #22c55e;
+    --pos-chrome-warn: #f5a742;
+    --pos-chrome-danger: #e5484d;
+    --pos-chrome-danger-fg: #ff8a8f;
+    --pos-chrome-off: #8b8b93;
     --pos-logo-on-light: 0;
     --pos-accent: #b5121b;
     --pos-accent-hover: #961019;
@@ -683,6 +695,12 @@ body {
     --pos-chrome-active-bg: linear-gradient(180deg, #d4202a, #b5121b);
     --pos-chrome-active-fg: #ffffff;
     --pos-chrome-chip: #f6f7f9;
+    /* Status di chrome (topbar/sidebar): ikon & titik ≥ 3:1 di latar chrome. */
+    --pos-chrome-good: #15803d;
+    --pos-chrome-warn: #b45309;
+    --pos-chrome-danger: #c81e2c;
+    --pos-chrome-danger-fg: #b5121b;
+    --pos-chrome-off: #6b7280;
     --pos-logo-on-light: 1;
     --pos-accent: #b5121b;
     --pos-accent-hover: #961019;
@@ -719,6 +737,12 @@ body {
     --pos-chrome-active-bg: linear-gradient(180deg, #d4202a, #b5121b);
     --pos-chrome-active-fg: #ffffff;
     --pos-chrome-chip: rgba(255, 240, 220, 0.08);
+    /* Status di chrome (topbar/sidebar): ikon & titik ≥ 3:1 di latar chrome. */
+    --pos-chrome-good: #22c55e;
+    --pos-chrome-warn: #f5a742;
+    --pos-chrome-danger: #e5484d;
+    --pos-chrome-danger-fg: #ff8a8f;
+    --pos-chrome-off: #8b8b93;
     --pos-logo-on-light: 0;
     --pos-accent: #b5121b;
     --pos-accent-hover: #961019;
@@ -755,6 +779,12 @@ body {
     --pos-chrome-active-bg: linear-gradient(180deg, #2a6be0, #1f5fd1);
     --pos-chrome-active-fg: #ffffff;
     --pos-chrome-chip: #f2f6fb;
+    /* Status di chrome (topbar/sidebar): ikon & titik ≥ 3:1 di latar chrome. */
+    --pos-chrome-good: #15803d;
+    --pos-chrome-warn: #b45309;
+    --pos-chrome-danger: #c81e2c;
+    --pos-chrome-danger-fg: #b5121b;
+    --pos-chrome-off: #6b7280;
     --pos-logo-on-light: 1;
     --pos-accent: #1f5fd1;
     --pos-accent-hover: #184fb0;

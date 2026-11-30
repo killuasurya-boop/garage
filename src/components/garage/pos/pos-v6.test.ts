@@ -78,7 +78,26 @@ describe("POS V6 — tema kasir", () => {
       // Status sukses (kembalian) tetap terbaca di permukaan
       expect(contrast(firstHex(t["--pos-success"]), firstHex(t["--pos-success-soft"]))).toBeGreaterThanOrEqual(4.5);
     });
+
+    it(`${theme}: titik & ikon status di topbar/sidebar ≥ 3:1 (WCAG non-teks)`, () => {
+      const t = tokensFor(theme);
+      const backgrounds = [firstHex(t["--pos-chrome-bg"]), firstHex(t["--pos-topbar-bg"] ?? t["--pos-chrome-bg"])];
+      for (const key of ["--pos-chrome-good", "--pos-chrome-warn", "--pos-chrome-danger", "--pos-chrome-danger-fg", "--pos-chrome-off"]) {
+        expect(t[key], `${theme} ${key}`).toBeTruthy();
+        for (const bg of backgrounds) expect(contrast(firstHex(t[key]), bg), `${theme} ${key} di ${bg}`).toBeGreaterThanOrEqual(3);
+      }
+    });
   }
+
+  it("aturan status topbar/sidebar memakai token --pos-chrome-*, bukan hex", () => {
+    const css = readFileSync(path.join(process.cwd(), "src/components/garage/pos/pos-v6.css"), "utf8");
+    const selectors = [".pos-v6-conn", ".pos-v6-profile-shift", ".pos-v6-shift-dot", ".pos-v6-tb-chip-dot", '.pos-v6-tb-btn[data-tone="', '.pos-v6-nav-dot[data-dot="good"]', '.pos-v6-nav-dot[data-dot="warn"]'];
+    const offenders = css
+      .split("\n")
+      .filter((line) => selectors.some((selector) => line.includes(selector)) && line.includes("{"))
+      .filter((line) => /#[0-9a-fA-F]{3,8}\b|rgba?\(/.test(line.replace(/var\(--[a-z0-9-]+,\s*#[0-9a-fA-F]+\)/g, "")));
+    expect(offenders).toEqual([]);
+  });
 });
 
 describe("POS V6 — preferensi Theme Studio", () => {

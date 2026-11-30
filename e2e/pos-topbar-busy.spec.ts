@@ -131,6 +131,12 @@ async function expectTopbarFits(page: Page, width: number, label: string, longNa
   await expect(page.getByTestId("pos-topbar-qr")).toBeVisible();
   await expect(page.getByTestId("pos-topbar-tagih")).toBeVisible();
   await expect(page.getByTestId("pos-qc-open")).toBeVisible();
+  // Mulai 1024 px tiap chip angka punya tulisan (QR / Tagih) supaya angka tidak tertukar; chip koneksi tanpa angka.
+  if (width >= 1024) {
+    await expect(page.getByTestId("pos-topbar-qr")).toContainText(width >= 1536 ? "Pesanan QR" : "QR", { useInnerText: true });
+    await expect(page.getByTestId("pos-topbar-tagih")).toContainText("Tagih", { useInnerText: true });
+  }
+  await expect(page.getByTestId("pos-qc-open").locator(".pos-v6-tb-count")).toHaveCount(0);
   // Status shift: chip di topbar ≥ 640 px; di HP titik di avatar profil.
   await expect(width >= 640 ? page.getByTestId("pos-topbar-shift") : page.locator(".pos-v6-profile-shift")).toBeVisible();
   await expect(page.locator(".pos-v6-profile").first()).toBeVisible();
@@ -191,7 +197,7 @@ for (const [label, email, owner] of [
   ["kasir", "kasir2@garage.id", false],
   ["owner", "owner@garage.id", true],
 ] as const) {
-  test(`POS topbar sibuk (${label}): tanpa overflow di 390/768/1024/1279/1366`, async ({ page }, info) => {
+  test(`POS topbar sibuk (${label}): tanpa overflow di 390–1700 px`, async ({ page }, info) => {
     test.skip(info.project.name !== "desktop-1366", "viewport diatur manual di proyek desktop");
     const assertNoErrors = failOnPageErrors(page);
     await stubBusyState(page);
@@ -201,7 +207,7 @@ for (const [label, email, owner] of [
     await setDisplayName(page, LONG_NAME);
     try {
       await openPos(page, email, owner, true);
-      for (const width of [1366, 1279, 1024, 768, 390]) await expectTopbarFits(page, width, label);
+      for (const width of [1700, 1600, 1536, 1440, 1366, 1280, 1279, 1024, 768, 390]) await expectTopbarFits(page, width, label);
       assertNoErrors();
     } finally {
       await setDisplayName(page, original);

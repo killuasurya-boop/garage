@@ -143,8 +143,11 @@ description: Aturan WAJIB modul POS Garage OS: kasir, keranjang, order/invoice a
   menu profil), Menu (tampil di SEMUA lebar; di kiosk Kasir disembunyikan ≥ 1280 karena sidebar; Owner/Manajer selalu),
   profil. Tanpa omzet/kas (blind count).
 - Prioritas saat sempit (urutan disembunyikan dulu): jam kecil & lencana Suara (< 1280; Suara ada di Menu → Pengumuman
-  suara), Layar penuh (< 1280; ada di menu profil), label chip QR/Tagih (< 1024 hanya ikon+angka; 1024–1535 label pendek "QR"/"Tagih";
-  ≥ 1536 label penuh), teks "Menu"/"Chat" (< 1280). Chip koneksi TANPA angka (QR punya chip sendiri, tiket Bar/Dapur di menu
+  suara), Layar penuh (< 1280; ada di menu profil), label chip (< 1024 hanya ikon+angka; 1024–1699 label pendek "QR"/"Tagih"/"Chat",
+  Suara & koneksi ikon saja; ≥ 1700 label penuh), jam ringkas (hanya 1366–1799; jam bertanggal + KPI "Transaksi shift"
+  ≥ 1800; di bawahnya jumlah transaksi ikon+angka), nama kasir di chip shift (≥ 1700; status "Shift aktif" tidak pernah
+  terpotong). Breakpoint buatan WAJIB `rem` (`min-[106.25rem]:`), bukan `px`: Tailwind v4 tidak bisa mengurutkan `px`
+  terhadap `lg`/`xl` → label dobel, teks "Menu"/"Chat" (< 1280). Chip koneksi TANPA angka (QR punya chip sendiri, tiket Bar/Dapur di menu
   Produksi). Warna status di chrome = token `--pos-chrome-good|warn|danger|danger-fg|off` (≥ 3:1, dites `pos-v6.test.ts`). Tidak pernah
   disembunyikan: status shift, koneksi/QC, QR & Tagih bila > 0, Absen (≥ 640), Menu, profil. < 1024 px topbar boleh
   membungkus ke baris kedua saat semua chip muncul (jaring pengaman; tidak boleh overflow horizontal). Dijaga

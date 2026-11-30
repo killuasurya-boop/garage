@@ -53,19 +53,6 @@
     border: 1px solid var(--pos-chrome-line) !important;
     box-shadow: 0 6px 20px rgba(20, 10, 10, 0.12);
   }
-  .pos-v6-brand-title { border-color: var(--pos-chrome-line); color: var(--pos-chrome-fg); }
-  .pos-v6-version {
-    display: inline-flex;
-    align-items: center;
-    height: 20px;
-    padding: 0 7px;
-    border-radius: 6px;
-    background: var(--pos-accent);
-    color: var(--pos-accent-fg);
-    font-size: calc(12px * var(--pos-fs, 1));
-    font-weight: 800;
-    letter-spacing: 0.02em;
-  }
   .pos-v6-logo-plate img { border-radius: 8px; }
   .pos-v6-divider { width: 1px; height: 32px; flex-shrink: 0; background: var(--pos-chrome-line); }
   .pos-v6-shift-dot { background: #8b8b93; }
@@ -93,7 +80,9 @@
   .pos-v6-tb-btn:active { transform: scale(0.97); }
   .pos-v6-tb-btn:disabled { opacity: 0.55; cursor: not-allowed; }
   .pos-v6-tb-btn:focus-visible,
+  .pos-v6-shift:focus-visible,
   .pos-v6-nav-item:focus-visible,
+  .pos-v6-sidebar-toggle:focus-visible,
   .pos-v6-cat:focus-visible,
   .pos-v6-card:focus-visible,
   .pos-v6-swatch:focus-visible,
@@ -131,6 +120,21 @@
     font-size: calc(12px * var(--pos-fs, 1));
     font-weight: 600;
   }
+  .pos-v6-tb-statuschip { min-height: 40px; font-size: calc(13px * var(--pos-fs, 1)); }
+  .pos-v6-tb-statuschip .pos-v6-tb-count { margin-left: 2px; }
+  .pos-v6-txn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; color: var(--pos-chrome-fg); font-weight: 700; }
+  /* Satu baris mulai 1024 px; di bawahnya boleh membungkus sebagai jaring pengaman saat semua chip muncul. */
+  .garage-shell .cashier-pos-surface .pos-v6-topbar { flex-wrap: wrap; }
+  .garage-shell .cashier-pos-surface .pos-v6-actions { flex-wrap: wrap; row-gap: 6px; }
+  .pos-v6-status { flex: 0 1 auto; }
+  @media (min-width: 1024px) {
+    .garage-shell .cashier-pos-surface .pos-v6-topbar { flex-wrap: nowrap; }
+    .garage-shell .cashier-pos-surface .pos-v6-actions { flex-wrap: nowrap; }
+  }
+  /* Tablet: chip lebih rapat supaya QR + Tagih + Chat + Menu + profil muat satu baris. */
+  @media (max-width: 1279px) {
+    .garage-shell .cashier-pos-surface .pos-v6-tb-btn { padding: 0 9px; }
+  }
   .pos-v6-tb-chip-dot { width: 8px; height: 8px; border-radius: 999px; background: #22c55e; }
   .pos-v6-profile {
     display: inline-flex;
@@ -144,6 +148,18 @@
     color: var(--pos-chrome-fg);
     cursor: pointer;
   }
+  .pos-v6-profile { position: relative; }
+  .pos-v6-profile-shift {
+    position: absolute;
+    left: 28px;
+    bottom: 2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 999px;
+    border: 2px solid var(--pos-chrome-line);
+    background: #8b8b93;
+  }
+  .pos-v6-profile-shift[data-open="true"] { background: #22c55e; }
   .pos-v6-avatar {
     display: grid;
     place-items: center;
@@ -158,26 +174,38 @@
 
   /* ------------------------------------------------------------------ Sidebar (papan 01) */
   .garage-shell .cashier-pos-surface .pos-v6-sidebar {
-    width: 248px;
+    width: 208px;
     background: var(--pos-chrome-bg);
     color: var(--pos-chrome-fg);
     border-right: 1px solid var(--pos-chrome-line);
     box-shadow: 10px 0 30px rgba(20, 10, 10, 0.12);
   }
   .pos-v6-sidebar[data-mode="compact"] { width: 80px !important; }
-  .pos-v6-sidebar-brand { padding: 16px 14px 14px; border-bottom: 1px solid var(--pos-chrome-line); margin-bottom: 10px; }
+  .pos-v6-sidebar-brand { display: flex; align-items: center; gap: 8px; padding: 14px 10px 12px 14px; border-bottom: 1px solid var(--pos-chrome-line); margin-bottom: 10px; }
   .pos-v6-sidebar[data-mode="compact"] .pos-v6-sidebar-brand { padding: 14px 8px; }
-  .pos-v6-sidebar[data-mode="compact"] .pos-v6-sidebar-brand img { width: 60px !important; }
+  .pos-v6-sidebar[data-mode="compact"] .pos-v6-sidebar-brand img { width: 60px !important; aspect-ratio: auto; }
   .pos-v6-nav-group + .pos-v6-nav-group { border-top: 1px solid var(--pos-chrome-line); padding-top: 10px; }
+  /* Lembar Lainnya: pasangan latar+teks chrome yang konsisten di semua tema (menang atas aturan sheet-content globals.css). */
+  [data-cashier-theme-scope][data-slot="sheet-content"].pos-v6-more-sheet {
+    background: var(--pos-chrome-bg) !important;
+    border-color: var(--pos-chrome-line) !important;
+    color: var(--pos-chrome-fg) !important;
+  }
+  .pos-v6-more-group + .pos-v6-more-group { border-top: 1px solid var(--pos-chrome-line); padding-top: 12px; }
+  .pos-v6-more-group-title {
+    padding: 0 10px 6px;
+    font-size: calc(13px * var(--pos-fs, 1));
+    font-weight: 700;
+    color: var(--pos-chrome-muted);
+  }
   .pos-v6-nav-group-label {
     padding: 0 10px 6px;
     font-size: calc(11px * var(--pos-fs, 1));
     font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
     color: var(--pos-chrome-muted);
   }
-  .garage-shell .cashier-pos-surface .pos-v6-nav-item {
+  .garage-shell .cashier-pos-surface .pos-v6-nav-item,
+  .pos-v6-more-sheet .pos-v6-nav-item {
     position: relative;
     display: flex;
     align-items: center;
@@ -196,7 +224,8 @@
   .pos-v6-nav-item:active { transform: scale(0.98); }
   .pos-v6-nav-item:disabled { opacity: 0.55; cursor: not-allowed; }
   .pos-v6-nav-item .pos-v6-nav-icon { opacity: 0.92; }
-  .garage-shell .cashier-pos-surface .pos-v6-nav-item[data-active="true"] {
+  .garage-shell .cashier-pos-surface .pos-v6-nav-item[data-active="true"],
+  .pos-v6-more-sheet .pos-v6-nav-item[data-active="true"] {
     background: var(--pos-chrome-active-bg);
     color: var(--pos-chrome-active-fg);
     box-shadow: 0 6px 16px rgba(181, 18, 27, 0.28);
@@ -232,9 +261,11 @@
     opacity: 0.75;
   }
   .pos-v6-sidebar[data-mode="compact"] .pos-v6-nav-item { justify-content: center; padding: 0; }
+  /* Sidebar lebar: nama menu panjang ("Produksi Bar & Dapur") turun ke baris kedua, tidak dipotong elipsis. */
+  .pos-v6-sidebar:not([data-mode="compact"]) .pos-v6-nav-item { padding-block: 4px; }
+  .pos-v6-sidebar:not([data-mode="compact"]) .pos-v6-nav-label { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; line-height: 1.2; overflow-wrap: anywhere; }
   .pos-v6-sidebar[data-mode="compact"] :is(.pos-v6-nav-label, .pos-v6-nav-kbd, .pos-v6-nav-group-label, .pos-v6-nav-dot) { display: none; }
   .pos-v6-sidebar[data-mode="compact"] .pos-v6-nav-count { position: absolute; top: 2px; right: 6px; min-width: 18px; height: 18px; line-height: 18px; font-size: calc(10px * var(--pos-fs, 1)); }
-  .pos-v6-sidebar-foot { padding: 10px; border-top: 1px solid var(--pos-chrome-line); }
   .pos-v6-mode {
     padding: 10px;
     border-radius: 12px;
@@ -662,8 +693,10 @@
 }
 
 @layer components {
-  .pos-v6-sidebar-caption { margin-top: 6px; color: var(--pos-chrome-muted); font-size: calc(11.5px * var(--pos-fs, 1)); font-weight: 600; }
-  .pos-v6-sidebar-brand img { width: 150px !important; }
+  /* Logo utuh (25 Nov 2026): lebar mengikuti ruang sisa (toggle tidak lagi menimpa), tinggi mengikuti rasio, object-contain. */
+  .pos-v6-sidebar-brand .pos-v6-brand { flex: 1 1 auto; min-width: 0; }
+  .pos-v6-sidebar-brand .pos-v6-logo { display: block; min-width: 0; line-height: 0; }
+  .pos-v6-sidebar-brand img { width: 100% !important; max-width: 132px; height: auto !important; aspect-ratio: 1200 / 282; object-fit: contain; }
   .garage-shell .cashier-pos-surface .pos-v6-bill-tools {
     border: 1px solid var(--pos-border) !important;
     background: var(--pos-surface-muted) !important;
@@ -968,9 +1001,9 @@
 
 /* ------------------------------------------------------------------ HP: topbar satu baris (ikon saja) */
 @media (max-width: 639px) {
-  .garage-shell .cashier-pos-surface .pos-v6-topbar { flex-wrap: nowrap; padding: 8px 10px; gap: 8px; }
+  .garage-shell .cashier-pos-surface .pos-v6-topbar { flex-wrap: wrap; padding: 8px 10px; gap: 8px; }
   .garage-shell .cashier-pos-surface .pos-v6-topbar .pos-v6-brand img { width: 92px !important; }
-  .garage-shell .cashier-pos-surface .pos-v6-actions { flex-wrap: nowrap; gap: 6px; }
+  .garage-shell .cashier-pos-surface .pos-v6-actions { flex-wrap: wrap; gap: 6px; }
   .garage-shell .cashier-pos-surface .pos-v6-tb-btn { min-height: 40px; min-width: 40px; padding: 0 9px; justify-content: center; }
   .garage-shell .cashier-pos-surface .pos-v6-tb-btn > span:not(.pos-v6-tb-count) { display: none; }
   .garage-shell .cashier-pos-surface .pos-v6-tb-btn .pos-v6-tb-count { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; line-height: 18px; font-size: calc(10px * var(--pos-fs, 1)); }
@@ -1351,14 +1384,14 @@
   }
   .pos-v6-sidebar-brand:hover::after { transform: translateX(120%); }
   .garage-shell .cashier-pos-surface .pos-v6-sidebar-toggle {
-    position: absolute; top: 10px; right: 8px; z-index: 2; display: grid; place-items: center;
-    width: 30px; height: 30px; border-radius: 9px;
+    position: relative; flex: 0 0 auto; z-index: 2; display: grid; place-items: center;
+    width: 40px; height: 40px; border-radius: 10px;
     border: 1px solid var(--pos-chrome-line); background: var(--pos-chrome-chip); color: var(--pos-chrome-fg);
     transition: background-color 120ms ease-out, transform 120ms ease-out, color 120ms ease-out;
   }
   .garage-shell .cashier-pos-surface .pos-v6-sidebar-toggle:hover { background: var(--pos-accent); color: var(--pos-accent-fg); transform: scale(1.06); }
   .garage-shell .cashier-pos-surface .pos-v6-sidebar-toggle:active { transform: scale(0.94); }
-  .pos-v6-sidebar[data-mode="compact"] .pos-v6-sidebar-toggle { position: static; margin: 0 auto 8px; }
+  .pos-v6-sidebar[data-mode="compact"] .pos-v6-sidebar-toggle { order: -1; margin: 0 auto 8px; }
   .pos-v6-sidebar[data-mode="compact"] .pos-v6-sidebar-brand { display: flex; flex-direction: column; align-items: center; }
 
   /* Mode ciut = lambang modul kasir: ikon besar 48 px, badge, tooltip (title). */
@@ -1367,7 +1400,7 @@
 
   /* Garis merah tepi sidebar — selalu menyala (permintaan Owner). Hanya background-position + opacity. */
   .pos-v6-sidebar-glow {
-    position: fixed; top: 0; bottom: 0; left: 246px; z-index: 41; width: 3px; pointer-events: none; display: none;
+    position: fixed; top: 0; bottom: 0; left: 206px; z-index: 41; width: 3px; pointer-events: none; display: none;
     background: linear-gradient(180deg, transparent 0%, #7a0a10 18%, #d4202a 38%, #ff4a55 50%, #d4202a 62%, #7a0a10 82%, transparent 100%);
     background-size: 100% 260%;
     opacity: 0.9;

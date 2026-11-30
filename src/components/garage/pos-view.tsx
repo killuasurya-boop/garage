@@ -8,17 +8,19 @@ import {
   PosV6Clock,
   PosV6Divider,
   PosV6Kpi,
-  PosV6NavGroup,
   PosV6NavItem,
   PosV6Profile,
   PosV6ProductCard,
   PosV6ShiftChip,
+  PosV6TopbarChip,
   PosV6ShiftInfo,
   PosV6ThemeSwatches,
   PosV6TopbarButton,
   type PosV6CardBadge,
 } from "@/components/garage/pos/pos-v6";
 import { isSignature, isUnggulan } from "@/components/garage/order/v5/menu-v5-model";
+import { POS_NAV_ICONS, PosV6MoreSheet, PosV6NavGroups, PosV6NavList } from "@/components/garage/pos/pos-v6-nav";
+import { posNavModel, type PosNavId } from "@/lib/pos-nav";
 import { PosV6ThemeCustomStyle } from "@/components/garage/pos/pos-v6-theme-custom-style";
 import { PosV6ConnectionChip, PosV6QcPanel } from "@/components/garage/pos/pos-v6-qc";
 import {
@@ -34,19 +36,16 @@ UtensilsCrossed,
 BarChart3,
 Bell,
 Check,
-ClipboardCheck,
 Clock,
 CreditCard,
 Fingerprint,
 FileText,
-History,
 Info,
 Headset,
 LockKeyhole,
 LogOut,
 Menu,
 MessageCircle,
-Mic,
 Minus,
 Monitor,
 Moon,
@@ -77,7 +76,6 @@ Star,
 SunMedium,
 Timer,
 Trash2,
-UserPlus,
 Users,
 Volume2,
 Wallet,
@@ -86,7 +84,6 @@ HandCoins,
 Maximize2,
 Minimize2,
 X,
-Handshake,
 Keyboard,
 } from "lucide-react";
 import dynamic from "next/dynamic";
@@ -2121,6 +2118,81 @@ export function PosView({
     };
   }, [posVisible, loadPendingBills, customerOrders]);
   const pendingSummary = useMemo(() => pendingBillsView(pendingOrders, pendingClock), [pendingOrders, pendingClock]);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const navModel = useMemo(
+    () =>
+      posNavModel({
+        shiftOpen,
+        waitingQr: waitingCustomerOrderCount,
+        pendingAll: pendingSummary.counts.all,
+        pendingOverdue: pendingSummary.counts.overdue,
+        receiptCount: receiptHistory.length,
+        kitchenTickets: kitchenTickets.length,
+        soldOut: soldOutIds.size,
+        partnerHubEnabled: Boolean(settings.partnerHubEnabled),
+        partnerAttention,
+        canQuickCount,
+        canManagePosSettings,
+        refreshing: cashierRefreshing,
+      }),
+    [
+      shiftOpen, waitingCustomerOrderCount, pendingSummary.counts.all, pendingSummary.counts.overdue, receiptHistory.length,
+      kitchenTickets.length, soldOutIds.size, settings.partnerHubEnabled, partnerAttention, canQuickCount, canManagePosSettings,
+      cashierRefreshing,
+    ],
+  );
+  // Satu pintu aksi menu POS (sidebar, lembar Lainnya, topbar). Handler sama persis dengan menu lama.
+  function runPosNav(id: PosNavId) {
+    switch (id) {
+      case "kasir": return focusPosSearch();
+      case "pesanan-qr": return openQrWork("incoming");
+      case "meja": return openQrWork("table_map");
+      case "belum-bayar": return openPendingBills();
+      case "riwayat-struk": return setReceiptHistoryOpen(true);
+      case "produksi":
+        setKitchenPanelOpen(true);
+        void loadKitchenTickets();
+        return;
+      case "stok-habis": return setSoldOutDialogOpen(true);
+      case "shift": return prepareShiftDialog();
+      case "kas": return openExpenseDialog();
+      case "laporan-shift-saya": return setCashierToolOpen("reports");
+      case "riwayat-penjualan": return openModulePath("/sales-history");
+      case "riwayat-laporan-shift": return openModulePath("/shift");
+      case "petty-cash": return openModulePath("/shift?tab=petty");
+      case "catatan-kejadian": return openModulePath("/shift?tab=incident");
+      case "pesanan-mitra": return openModulePath("/partners?tab=orders", "Pesanan Mitra");
+      case "penjualan-mitra": return openModulePath("/partners?tab=finance", "Penjualan & Setoran Mitra");
+      case "kontak-member": return setCashierToolOpen("contacts");
+      case "daftar-member":
+        setMemberRegMsg(null);
+        setMemberRegOpen(true);
+        return;
+      case "qc-kasir": return setQcOpen(true);
+      case "stok-opname": return openQuickCount();
+      case "pengumuman-suara":
+        voice.unlock();
+        setVoiceDialogOpen(true);
+        return;
+      case "mode-tampilan": return; // dirender sebagai swatch tema, tanpa aksi
+      case "theme-studio": return setThemeStudioOpen(true);
+      case "pengaturan-pos": return setCashierToolOpen("settings");
+      case "muat-ulang": return void refreshCashierData();
+      default: {
+        const unreachable: never = id;
+        return unreachable;
+      }
+    }
+  }
+  function selectMenuNav(id: PosNavId) {
+    setCashierMenuOpen(false);
+    if (id === "kasir") {
+      // Tunggu lembar tertutup agar Radix tidak mengembalikan fokus ke tombol pemicu.
+      window.setTimeout(() => runPosNav(id), 0);
+      return;
+    }
+    runPosNav(id);
+  }
   // Pengingat: satu bunyi bila ada tagihan yang BARU lewat 30 mnt (sekali per tagihan).
   const pendingAlertedRef = useRef<Set<string> | null>(null);
   useEffect(() => {
@@ -4812,7 +4884,7 @@ export function PosView({
       data-pos-reduced-motion={cashierPosSettings.reducedMotion ? "on" : undefined}
       onClickCapture={interceptNewTabLinks}
       className={`cashier-pos-surface relative flex h-full min-h-0 flex-col gap-2 pb-0 ${
-        isCashierKiosk ? `pos-v6-main-shift ${cashierPosSettings.sidebarMode === "compact" ? "xl:pl-[92px]" : "xl:pl-[260px]"}` : ""
+        isCashierKiosk ? `pos-v6-main-shift ${cashierPosSettings.sidebarMode === "compact" ? "xl:pl-[92px]" : "xl:pl-[220px]"}` : ""
       }`}
     >
       <PosChatInbox
@@ -4833,25 +4905,25 @@ export function PosView({
         <SheetContent
           side="left"
           data-cashier-theme-scope={cashierTheme}
-          className="garage-scroll garage-side-panel garage-pos-nav-sheet w-[min(90vw,340px)] border-[#34343c] bg-[#0b0b0e] p-4 text-[#f4f4f5]"
+          className="garage-scroll garage-side-panel garage-pos-nav-sheet pos-v6-more-sheet w-[min(90vw,340px)] border-[var(--pos-chrome-line)] bg-[var(--pos-chrome-bg)] p-4 text-[var(--pos-chrome-fg)]"
         >
           <SheetHeader className="text-left">
-            <SheetTitle>Menu Kasir</SheetTitle>
-            <SheetDescription>
+            <SheetTitle className="text-[var(--pos-chrome-fg)]">Menu Kasir</SheetTitle>
+            <SheetDescription className="text-[var(--pos-chrome-muted)]">
               {GARAGE_BUSINESS_NAME} - {me.shift} - {me.device}
             </SheetDescription>
           </SheetHeader>
           <div className="mt-4 space-y-3">
-            <div className="rounded-md border border-[#34343c] bg-white/[0.055] p-3">
+            <div className="rounded-md border border-[var(--pos-chrome-line)] bg-[var(--pos-chrome-chip)] p-3">
               <div className="flex items-center gap-3">
-                <span className="garage-mono flex size-10 shrink-0 items-center justify-center rounded-full border border-[#f5a742]/35 bg-[#f5a742]/12 text-sm font-semibold text-[#ffd08a]">
+                <span className="garage-mono flex size-10 shrink-0 items-center justify-center rounded-full border border-[var(--pos-chrome-line)] bg-[var(--pos-chrome-chip)] text-sm font-semibold text-[var(--pos-chrome-fg)]">
                   {profileInitials}
                 </span>
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-white">
+                  <p className="truncate text-sm font-semibold text-[var(--pos-chrome-fg)]">
                     {me.user.name}
                   </p>
-                  <p className="truncate text-xs text-[#b8b8bf]">
+                  <p className="truncate text-xs text-[var(--pos-chrome-muted)]">
                     {me.role} - {me.device}
                   </p>
                 </div>
@@ -4860,9 +4932,9 @@ export function PosView({
             {/* Navigasi modul di dalam SATU menu kasir — tanpa sidebar kedua
                 (NAV_ACTION_AUDIT §1.4). */}
             {onNavigateModule && navModules.length > 0 && (
-              <div className="rounded-md border border-[#34343c] bg-white/[0.03] p-2">
-                <p className="garage-mono px-1 pb-1.5 pt-1 text-[10px] uppercase tracking-[0.14em] text-[#8a8a92]">
-                  Navigasi Modul
+              <div className="rounded-md border border-[var(--pos-chrome-line)] bg-[var(--pos-chrome-chip)] p-2">
+                <p className="garage-mono px-1 pb-1.5 pt-1 text-xs font-semibold text-[var(--pos-chrome-muted)]">
+                  Navigasi modul
                 </p>
                 <div className="grid grid-cols-2 gap-1.5">
                   {navModules.map((m) => {
@@ -4875,9 +4947,9 @@ export function PosView({
                           setCashierMenuOpen(false);
                           onNavigateModule(m.id);
                         }}
-                        className="garage-press flex h-10 items-center gap-2 rounded-md border border-[#34343c] bg-white/[0.04] px-2.5 text-left text-xs font-semibold text-[#d4d4d8] transition-colors hover:border-[#d11a2a]/55 hover:bg-white/[0.08] hover:text-white"
+                        className="garage-press flex h-10 items-center gap-2 rounded-md border border-[var(--pos-chrome-line)] bg-[var(--pos-chrome-chip)] px-2.5 text-left text-xs font-semibold text-[var(--pos-chrome-fg)] transition-colors hover:bg-[var(--pos-chrome-hover)]"
                       >
-                        <Icon className="size-3.5 shrink-0 text-[#d11a2a]" />
+                        <Icon className="size-3.5 shrink-0 text-[var(--pos-chrome-muted)]" />
                         <span className="truncate">{m.label}</span>
                       </button>
                     );
@@ -4885,264 +4957,14 @@ export function PosView({
                 </div>
               </div>
             )}
-            <div className="grid gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                className="garage-press h-11 justify-start gap-2 border-[#22c55e]/45 bg-[#22c55e]/12 px-3 text-sm text-[#dcfce7]"
-                onClick={() => setCashierMenuOpen(false)}
-              >
-                <ShoppingCart className="size-4" />
-                Jual / Kasir
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="garage-press h-11 justify-start gap-2 border-[#4a4a54] bg-white/[0.055] px-3 text-sm"
-                onClick={() => {
-                  setCashierMenuOpen(false);
-                  setThemeStudioOpen(true);
-                }}
-              >
-                <Palette className="size-4" />
-                Theme Studio (tampilan)
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className={`garage-press h-11 justify-start gap-2 px-3 text-sm ${
-                  shiftOpen
-                    ? "garage-shift-open border-[#22c55e]/55 bg-[#22c55e]/16 text-[#dcfce7] hover:bg-[#22c55e]/22"
-                    : "garage-shift-closed border-[#d11a2a]/70 bg-[#d11a2a]/20 text-[#ffe1e5] hover:bg-[#d11a2a]/28"
-                }`}
-                onClick={() => {
-                  setCashierMenuOpen(false);
-                  prepareShiftDialog();
-                }}
-              >
-                {shiftOpen ? (
-                  <ShieldCheck className="size-4" />
-                ) : (
-                  <ShieldAlert className="size-4" />
-                )}
-                {shiftOpen ? "Shift Aktif / Tutup Shift" : "Mulai Shift"}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="garage-press h-11 justify-between border-[#4a4a54] bg-white/[0.055] px-3 text-sm"
-                onClick={() => {
-                  setCashierMenuOpen(false);
-                  setQrOperationsOpen(true);
-                }}
-              >
-                <span className="inline-flex items-center gap-2">
-                  <Bell className="size-4" />
-                  QR Order
-                </span>
-                <Badge className={`${waitingCustomerOrderCount ? statusClass.pending_cashier : statusClass.info} px-2 text-[10px]`}>
-                  {waitingCustomerOrderCount}
-                </Badge>
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="garage-press h-11 justify-start gap-2 border-[#4a4a54] bg-white/[0.055] px-3 text-sm"
-                onClick={() => {
-                  setCashierMenuOpen(false);
-                  setCashierToolOpen("contacts");
-                }}
-              >
-                <Users className="size-4" />
-                Kontak / Member
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="garage-press h-11 justify-start gap-2 border-[#4a4a54] bg-white/[0.055] px-3 text-sm"
-                onClick={() => {
-                  setCashierMenuOpen(false);
-                  setCashierToolOpen("reports");
-                }}
-              >
-                <BarChart3 className="size-4" />
-                Laporan Shift
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="garage-press h-11 justify-start gap-2 border-[#f5a742]/45 bg-[#f5a742]/12 px-3 text-sm text-[#ffd08a] hover:bg-[#f5a742]/20"
-                onClick={() => {
-                  setCashierMenuOpen(false);
-                  openModulePath("/shift");
-                }}
-              >
-                <FileText className="size-4" />
-                Riwayat & Laporan PDF
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="garage-press h-11 justify-start gap-2 border-[#f5a742]/45 bg-[#f5a742]/12 px-3 text-sm text-[#ffd08a] hover:bg-[#f5a742]/20"
-                onClick={() => {
-                  setCashierMenuOpen(false);
-                  openModulePath("/sales-history");
-                }}
-              >
-                <ReceiptText className="size-4" />
-                Riwayat Penjualan
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="garage-press h-11 justify-between border-[#4a4a54] bg-white/[0.055] px-3 text-sm"
-                onClick={() => {
-                  setCashierMenuOpen(false);
-                  setReceiptHistoryOpen(true);
-                }}
-              >
-                <span className="inline-flex items-center gap-2">
-                  <History className="size-4" />
-                  Riwayat Struk Shift
-                </span>
-                <Badge className="border-[#4a4a54] bg-white/[0.08] px-2 text-[10px]">
-                  {receiptHistory.length}
-                </Badge>
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className={`garage-press h-11 justify-between px-3 text-sm ${
-                  soldOutIds.size > 0
-                    ? "border-[#d11a2a]/55 bg-[#d11a2a]/14 text-[#ffe1e5] hover:bg-[#d11a2a]/22"
-                    : "border-[#4a4a54] bg-white/[0.055]"
-                }`}
-                onClick={() => {
-                  setCashierMenuOpen(false);
-                  setSoldOutDialogOpen(true);
-                }}
-              >
-                <span className="inline-flex items-center gap-2">
-                  <Ban className="size-4" />
-                  Atur Stok Habis
-                </span>
-                <Badge
-                  className={`px-2 text-[10px] ${
-                    soldOutIds.size > 0
-                      ? "border-[#d11a2a]/55 bg-[#d11a2a]/22 text-[#ffe1e5]"
-                      : "border-[#4a4a54] bg-white/[0.08]"
-                  }`}
-                >
-                  {soldOutIds.size}
-                </Badge>
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="garage-press h-11 justify-start gap-2 border-[#4a4a54] bg-white/[0.055] px-3 text-sm"
-                onClick={() => {
-                  setCashierMenuOpen(false);
-                  openExpenseDialog();
-                }}
-              >
-                <Banknote className="size-4" />
-                Kas Keluar / Masuk
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="garage-press h-11 justify-start gap-2 border-[#4a4a54] bg-white/[0.055] px-3 text-sm"
-                onClick={() => {
-                  setCashierMenuOpen(false);
-                  setMemberRegMsg(null);
-                  setMemberRegOpen(true);
-                }}
-              >
-                <UserPlus className="size-4" />
-                Daftar Member
-              </Button>
-              {canQuickCount ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="garage-press h-11 justify-start gap-2 border-[#4a4a54] bg-white/[0.055] px-3 text-sm"
-                  onClick={() => {
-                    setCashierMenuOpen(false);
-                    openQuickCount();
-                  }}
-                >
-                  <ClipboardCheck className="size-4" />
-                  Stok Opname Gudang
-                </Button>
-              ) : null}
-              {canManagePosSettings ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="garage-press h-11 justify-start gap-2 border-[#4a4a54] bg-white/[0.055] px-3 text-sm"
-                  onClick={() => {
-                    setCashierMenuOpen(false);
-                    setCashierToolOpen("settings");
-                  }}
-                >
-                  <Settings className="size-4" />
-                  Pengaturan POS
-                </Button>
-              ) : null}
-              <Button
-                type="button"
-                variant="outline"
-                className="garage-press h-11 justify-start gap-2 border-[#f5a742]/45 bg-[#f5a742]/12 px-3 text-sm text-[#ffd08a] hover:bg-[#f5a742]/20"
-                onClick={() => {
-                  setCashierMenuOpen(false);
-                  voice.unlock();
-                  setVoiceDialogOpen(true);
-                }}
-              >
-                <Mic className="size-4" />
-                Pengumuman Suara
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="garage-press h-11 justify-start gap-2 border-[#4a4a54] bg-white/[0.055] px-3 text-sm"
-                onClick={() => {
-                  setCashierMenuOpen(false);
-                  onOpenEarnings();
-                }}
-              >
-                <Wallet className="size-4" />
-                Fee Saya
-              </Button>
-              <Separator className="my-1 bg-[#34343c]" />
-              {!isCashierKiosk && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="garage-press h-11 justify-start gap-2 border-[#4a4a54] bg-white/[0.055] px-3 text-sm"
-                  onClick={() => {
-                    setCashierMenuOpen(false);
-                    void exitPosToDashboard();
-                  }}
-                >
-                  <BarChart3 className="size-4" />
-                  Dashboard
-                </Button>
-              )}
-              <Button
-                type="button"
-                variant="outline"
-                className="garage-press h-11 justify-start gap-2 border-[#d11a2a]/55 bg-[#d11a2a]/14 px-3 text-sm text-[#ffe1e5] hover:bg-[#d11a2a]/22"
-                disabled={signOutPending}
-                onClick={() => {
-                  setCashierMenuOpen(false);
-                  void signOutFromPos();
-                }}
-              >
-                <LogOut className="size-4" />
-                {signOutPending ? "Keluar..." : "Keluar"}
-              </Button>
+            <div className="grid gap-0.5">
+              <PosV6NavList items={navModel.primary} onSelect={selectMenuNav} />
             </div>
+            <PosV6NavGroups
+              groups={navModel.more}
+              onSelect={selectMenuNav}
+              extra={{ "mode-tampilan": <PosV6ThemeSwatches value={cashierTheme} onChange={onCashierThemeChange} onOpenStudio={() => setThemeStudioOpen(true)} /> }}
+            />
           </div>
         </SheetContent>
       </Sheet>
@@ -5156,6 +4978,7 @@ export function PosView({
           aria-label="Navigasi kasir"
         >
           <div className="pos-v6-sidebar-brand">
+            <PosV6Brand theme={cashierTheme} compact={cashierPosSettings.sidebarMode === "compact" ? "icon" : true} />
             <button
               type="button"
               className="pos-v6-sidebar-toggle"
@@ -5167,140 +4990,13 @@ export function PosView({
             >
               {cashierPosSettings.sidebarMode === "compact" ? <PanelLeftOpen className="size-4" aria-hidden /> : <PanelLeftClose className="size-4" aria-hidden />}
             </button>
-            <PosV6Brand theme={cashierTheme} compact={cashierPosSettings.sidebarMode === "compact" ? "icon" : true} />
-            {cashierPosSettings.sidebarMode === "compact" ? null : (
-              <p className="pos-v6-sidebar-caption">
-                POS V6 · {me.device}
-              </p>
-            )}
           </div>
-          <nav className="flex flex-1 flex-col gap-3 px-2.5 pb-3">
-            <PosV6NavGroup>
-              <PosV6NavItem icon={ShoppingCart} label="Kasir" shortcut="F1" active onClick={focusPosSearch} />
-              <PosV6NavItem
-                icon={ClipboardList}
-                label="Pesanan QR"
-                shortcut="F2"
-                count={waitingCustomerOrderCount}
-                onClick={() => openQrWork("incoming")}
-              />
-              <PosV6NavItem
-                icon={HandCoins}
-                label="Belum Bayar"
-                shortcut="F6"
-                testId="pos-pending-open"
-                count={pendingSummary.counts.all}
-                onClick={openPendingBills}
-              />
-              <PosV6NavItem icon={LayoutGrid} label="Meja" shortcut="F3" onClick={() => openQrWork("table_map")} />
-              <PosV6NavItem
-                icon={History}
-                label="Riwayat Struk"
-                shortcut="F4"
-                count={receiptHistory.length}
-                onClick={() => setReceiptHistoryOpen(true)}
-              />
-              <PosV6NavItem icon={BarChart3} label="Laporan Shift" onClick={() => setCashierToolOpen("reports")} />
-            </PosV6NavGroup>
-            <PosV6NavGroup label="Operasional">
-              <PosV6NavItem
-                icon={ClipboardCheck}
-                label="QC Kasir"
-                count={waitingCustomerOrderCount + kitchenTickets.length}
-                onClick={() => setQcOpen(true)}
-                testId="pos-qc-open"
-              />
-              <PosV6NavItem
-                icon={UtensilsCrossed}
-                label="Produksi Bar & Dapur"
-                count={kitchenTickets.length}
-                dot={kitchenTickets.length ? "good" : undefined}
-                onClick={() => {
-                  setKitchenPanelOpen(true);
-                  void loadKitchenTickets();
-                }}
-              />
-              <PosV6NavItem
-                icon={shiftOpen ? ShieldCheck : ShieldAlert}
-                label={shiftOpen ? "Shift Aktif / Tutup" : "Mulai Shift"}
-                dot={shiftOpen ? "good" : "danger"}
-                onClick={prepareShiftDialog}
-              />
-              <PosV6NavItem icon={Banknote} label="Kas Keluar / Masuk" onClick={() => openExpenseDialog()} />
-              <PosV6NavItem
-                icon={Ban}
-                label="Atur Stok Habis"
-                count={soldOutIds.size}
-                dot={soldOutIds.size ? "danger" : undefined}
-                onClick={() => setSoldOutDialogOpen(true)}
-              />
-              {canQuickCount ? <PosV6NavItem icon={ClipboardCheck} label="Stok Opname Gudang" onClick={() => openQuickCount()} /> : null}
-            </PosV6NavGroup>
-            <PosV6NavGroup label="Pelanggan">
-              <PosV6NavItem icon={Users} label="Kontak / Member" onClick={() => setCashierToolOpen("contacts")} />
-              <PosV6NavItem
-                icon={UserPlus}
-                label="Daftar Member"
-                onClick={() => {
-                  setMemberRegMsg(null);
-                  setMemberRegOpen(true);
-                }}
-              />
-            </PosV6NavGroup>
-            <PosV6NavGroup label="Riwayat & Kas">
-              <PosV6NavItem icon={ReceiptText} label="Riwayat Penjualan" onClick={() => openModulePath("/sales-history")} />
-              <PosV6NavItem icon={FileText} label="Riwayat & Laporan Shift" onClick={() => openModulePath("/shift")} />
-              <PosV6NavItem icon={Wallet} label="Petty Cash" testId="pos-menu-petty" onClick={() => openModulePath("/shift?tab=petty")} />
-              <PosV6NavItem icon={ClipboardList} label="Catatan Kejadian" testId="pos-menu-incident" onClick={() => openModulePath("/shift?tab=incident")} />
-              {settings.partnerHubEnabled ? (
-                <PosV6NavItem icon={Handshake} label="Pesanan Mitra" testId="pos-menu-partners" count={partnerAttention} dot={partnerAttention ? "danger" : undefined} onClick={() => openModulePath("/partners?tab=orders", "Pesanan Mitra")} />
-              ) : null}
-              {settings.partnerHubEnabled ? (
-                <PosV6NavItem icon={HandCoins} label="Penjualan Mitra Hari Ini" testId="pos-menu-partner-sales" onClick={() => openModulePath("/partners?tab=finance", "Penjualan & Setoran Mitra")} />
-              ) : null}
-            </PosV6NavGroup>
-            <PosV6NavGroup label="Lainnya">
-              <PosV6NavItem
-                icon={Mic}
-                label="Pengumuman Suara"
-                onClick={() => {
-                  voice.unlock();
-                  setVoiceDialogOpen(true);
-                }}
-              />
-              <PosV6NavItem icon={Wallet} label="Fee Saya" onClick={onOpenEarnings} />
-              <PosV6NavItem icon={Palette} label="Theme Studio" onClick={() => setThemeStudioOpen(true)} />
-              {canManagePosSettings ? <PosV6NavItem icon={Settings} label="Pengaturan POS" onClick={() => setCashierToolOpen("settings")} /> : null}
-              <PosV6NavItem
-                icon={RefreshCw}
-                label={cashierRefreshing ? "Memuat..." : "Muat Ulang POS"}
-                disabled={cashierRefreshing}
-                onClick={() => void refreshCashierData()}
-              />
-            </PosV6NavGroup>
-          </nav>
-          <div className="pos-v6-sidebar-foot">
-            <PosV6ThemeSwatches
-              value={cashierTheme}
-              onChange={onCashierThemeChange}
-              onOpenStudio={() => setThemeStudioOpen(true)}
-              compact={cashierPosSettings.sidebarMode === "compact"}
-            />
-            <div className="mt-2 grid gap-0.5">
-              <PosV6NavItem
-                icon={cashierPosSettings.sidebarMode === "compact" ? PanelLeftOpen : PanelLeftClose}
-                label={cashierPosSettings.sidebarMode === "compact" ? "Perlebar sidebar" : "Ringkas sidebar"}
-                onClick={toggleSidebarMode}
-              />
-              <PosV6NavItem
-                icon={LogOut}
-                label={signOutPending ? "Keluar..." : "Keluar"}
-                tone="danger"
-                disabled={signOutPending}
-                onClick={() => void signOutFromPos()}
-              />
+          <nav className="flex flex-1 flex-col gap-1 px-2.5 pb-3" aria-label="Menu kerja kasir">
+            <PosV6NavList items={navModel.primary} onSelect={runPosNav} activeId="kasir" />
+            <div className="pos-v6-nav-group">
+              <PosV6NavItem icon={POS_NAV_ICONS.more} label="Lainnya" count={navModel.moreAttention} testId="pos-more-open" onClick={() => setMoreOpen(true)} />
             </div>
-          </div>
+          </nav>
         </aside>
       ) : null}
       {isCashierKiosk ? (
@@ -5309,6 +5005,14 @@ export function PosView({
         <span className="pos-v6-sidebar-glow" data-mode={cashierPosSettings.sidebarMode} aria-hidden />
       ) : null}
 
+      <PosV6MoreSheet
+        open={moreOpen}
+        onOpenChange={setMoreOpen}
+        theme={cashierTheme}
+        groups={navModel.more}
+        onSelect={(id) => runPosNav(id)}
+        themeSwatches={<PosV6ThemeSwatches value={cashierTheme} onChange={onCashierThemeChange} onOpenStudio={() => setThemeStudioOpen(true)} />}
+      />
       <PosV6ThemeCustomStyle />
       <PosV6QcPanel
         open={qcOpen}
@@ -6071,122 +5775,101 @@ export function PosView({
 
       {/* POS V6 topbar (papan 02): brand · status shift · jam · ringkasan · aksi · profil.
           Nominal kas/omzet TIDAK ditampilkan ke kasir (kebijakan blind count). */}
-      <div className="pos-v6-topbar garage-animate-in flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl px-3 py-2 md:px-4">
+      <div className="pos-v6-topbar garage-animate-in flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl px-3 py-2 md:px-4 lg:flex-nowrap">
         <PosV6Brand theme={cashierTheme} hideLogoAtXl={isCashierKiosk} />
         <h1 className="sr-only">
           POS kasir {GARAGE_BUSINESS_NAME} — {me.shift} — {me.device}
         </h1>
-        <div className="pos-v6-status hidden min-w-0 items-center gap-3 lg:flex">
-          <PosV6Divider />
-          <PosV6ShiftChip open={shiftOpen} cashier={me.user.name} />
-          <PosV6Divider />
-          <PosV6Clock />
-          <PosV6Divider />
-          <PosV6Kpi icon={ReceiptText} label="Transaksi shift" value={receiptHistory.length} />
+        {/* Status shift selalu tampak (titik di topbar ≥ sm, titik di avatar di HP); jam & jumlah transaksi hanya ≥ lg. */}
+        <div className="pos-v6-status hidden min-w-0 shrink items-center gap-3 sm:flex">
+          <span className="hidden lg:block">
+            <PosV6Divider />
+          </span>
+          <PosV6ShiftChip open={shiftOpen} cashier={me.user.name} onClick={() => runPosNav("shift")} />
+          <span className="hidden items-center gap-3 2xl:flex">
+            <PosV6Divider />
+            <PosV6Clock />
+          </span>
+          <span className="hidden items-center gap-3 lg:flex">
+            <PosV6Divider />
+            <span className="pos-v6-txn 2xl:hidden" title={`${receiptHistory.length} transaksi shift`} aria-label={`${receiptHistory.length} transaksi shift`}>
+              <ReceiptText className="size-4 shrink-0" aria-hidden />
+              <span className="font-mono text-sm tabular-nums">{receiptHistory.length}</span>
+            </span>
+            <span className="hidden items-center gap-3 2xl:flex">
+              <PosV6Kpi icon={ReceiptText} label="Transaksi shift" value={receiptHistory.length} />
+            </span>
+          </span>
         </div>
-        <div className="pos-v6-actions ml-auto flex flex-wrap items-center justify-end gap-1.5">
+        <div className="pos-v6-actions ml-auto flex flex-wrap items-center justify-end gap-1.5 lg:flex-nowrap">
+          <span className="hidden xl:inline-flex 2xl:hidden">
+            <PosV6Clock compact />
+          </span>
+          <PosV6ConnectionChip onOpen={() => setQcOpen(true)} count={waitingCustomerOrderCount + kitchenTickets.length} />
+          {waitingCustomerOrderCount > 0 && (
+            <PosV6TopbarChip
+              icon={ClipboardList}
+              label="Pesanan QR"
+              tone="warn"
+              pulse={qrNoticeIsNew}
+              count={waitingCustomerOrderCount}
+              onClick={() => runPosNav("pesanan-qr")}
+              testId="pos-topbar-qr"
+              ariaLabel={`Pesanan QR menunggu: ${waitingCustomerOrderCount}. Buka Pesanan QR`}
+              className="qr-order-notice"
+            />
+          )}
+          {pendingSummary.counts.all > 0 && (
+            <PosV6TopbarChip
+              icon={HandCoins}
+              label="Tagih"
+              tone={pendingSummary.counts.overdue > 0 ? "danger" : "warn"}
+              count={pendingSummary.counts.all}
+              onClick={() => runPosNav("belum-bayar")}
+              testId="pos-topbar-tagih"
+              ariaLabel={`Belum bayar: ${pendingSummary.counts.all}${pendingSummary.counts.overdue > 0 ? `, ${pendingSummary.counts.overdue} lewat tempo` : ""}. Buka Belum Bayar`}
+            />
+          )}
+          <PosV6TopbarButton icon={Headset} label="Chat tamu" short={chatUnread ? "Chat" : undefined} shortFrom="xl" onClick={() => setChatOpen(true)} ariaLabel="Chat tamu" tone="warn" count={chatUnread} className={chatUnread ? "" : "hidden md:inline-flex"} />
           <span className="pos-v6-tb-slot flex items-center gap-1.5">
             {/* Kasir di mode POS penuh tidak punya header global → lonceng di sini. */}
             {me.role === "Kasir" ? <StaffNotificationCenter newOrderSound={settings.newOrderSound} /> : null}
-            <span className="hidden md:inline-flex">
+            {/* Ikon saja di 1280–1535 px; berlabel di 2xl. Di bawah 1280 lewat Menu → Pengumuman suara. */}
+            <span className="hidden xl:inline-flex 2xl:hidden">
+              <VoiceStatusBadge compact onOpen={() => setVoiceDialogOpen(true)} />
+            </span>
+            <span className="hidden 2xl:inline-flex">
               <VoiceStatusBadge onOpen={() => setVoiceDialogOpen(true)} />
             </span>
           </span>
-          <button type="button" className="contents" onClick={() => setQcOpen(true)} aria-label="Buka QC Kasir (status koneksi, printer, antrean)">
-            <PosV6ConnectionChip />
-          </button>
-          <span className="pos-v6-tb-chip hidden 2xl:inline-flex" title="Penjualan otomatis memotong bahan di gudang sesuai resep">
-            <span className="pos-v6-tb-chip-dot" aria-hidden />
-            Gudang Auto
-          </span>
-          <PosV6TopbarButton icon={Headset} label="Chat Tamu" onClick={() => setChatOpen(true)} ariaLabel="Chat tamu" tone="warn" count={chatUnread} className={chatUnread ? "" : "hidden md:inline-flex"} />
-          <PosV6TopbarButton
-            icon={Menu}
-            label="Menu Kasir"
-            short="Menu"
-            onClick={() => setCashierMenuOpen(true)}
-            ariaLabel="Buka menu kasir"
-            className={`hidden sm:inline-flex ${isCashierKiosk ? "xl:hidden" : ""}`}
-          />
           {/* Absen = aksi kelas satu, selalu tampak di POS (NAV_ACTION_AUDIT §1.3). */}
           {canAccessModule(me.role, "absensi-v2") && (
-            <PosV6TopbarButton icon={Fingerprint} label="Absen" onClick={() => window.location.assign("/absen")} ariaLabel="Absen kehadiran" title="Absen kehadiran" className="hidden sm:inline-flex" />
+            <PosV6TopbarButton icon={Fingerprint} label="Absen" onClick={() => window.location.assign("/absen")} ariaLabel="Absen kehadiran" title="Absen kehadiran" iconOnly
+            className="hidden sm:inline-flex" />
           )}
+          <PosV6TopbarButton
+            icon={isFullscreen ? Minimize2 : Maximize2}
+            label={isFullscreen ? "Keluar layar penuh" : "Layar penuh"}
+            onClick={() => void (isFullscreen ? releasePosFullscreenGuard({ exitFullscreen: true }) : requestPosFullscreen())}
+            ariaLabel={isFullscreen ? "Keluar layar penuh" : "Layar penuh"}
+            testId="pos-fullscreen"
+            iconOnly
+            className="hidden xl:inline-flex"
+          />
           {!isCashierKiosk && (
             <PosV6TopbarButton icon={ArrowLeft} label="Kembali" onClick={() => void exitPosToDashboard()} ariaLabel="Kembali ke dashboard" />
           )}
           <PosV6TopbarButton
-            icon={shiftOpen ? ShieldCheck : ShieldAlert}
-            label={shiftOpen ? "Shift Aktif" : "Mulai Shift"}
-            short={shiftOpen ? "Shift" : "Mulai Shift"}
-            tone={shiftOpen ? "good" : "danger"}
-            onClick={prepareShiftDialog}
-            className={`${shiftOpen ? "garage-shift-open hidden md:inline-flex" : "garage-shift-closed"} ${isCashierKiosk ? "xl:hidden" : ""}`}
-          />
-          <PosV6TopbarButton
-            icon={isFullscreen ? Minimize2 : Maximize2}
-            label={isFullscreen ? "Keluar layar penuh" : "Layar penuh"}
-            short={isFullscreen ? "Keluar" : "Penuh"}
-            onClick={() => void (isFullscreen ? releasePosFullscreenGuard({ exitFullscreen: true }) : requestPosFullscreen())}
-            ariaLabel={isFullscreen ? "Keluar layar penuh" : "Masuk layar penuh"}
-            className="hidden sm:inline-flex"
-          />
-          <PosV6TopbarButton
-            icon={HandCoins}
-            label="Belum Bayar"
-            short="Tagih"
-            tone={pendingSummary.counts.overdue ? "danger" : pendingSummary.counts.all ? "warn" : undefined}
-            count={pendingSummary.counts.all}
-            onClick={openPendingBills}
-            ariaLabel="Buka tagihan belum bayar"
+            icon={Menu}
+            label="Menu"
+            short="Menu"
+            shortFrom="xl"
+            onClick={() => setCashierMenuOpen(true)}
+            ariaLabel="Buka menu kasir"
+            testId="pos-menu-open"
+            count={kitchenTickets.length + partnerAttention}
             className={isCashierKiosk ? "xl:hidden" : ""}
           />
-          <PosV6TopbarButton
-            icon={ClipboardList}
-            label="QR Order"
-            short="QR"
-            tone={waitingCustomerOrderCount ? "warn" : undefined}
-            pulse={qrNoticeIsNew}
-            count={waitingCustomerOrderCount}
-            onClick={() => setQrOperationsOpen(true)}
-            ariaLabel="Buka Operasional QR"
-            className={`${waitingCustomerOrderCount ? "qr-order-notice" : ""} ${isCashierKiosk ? "xl:hidden" : ""}`}
-          />
-          <PosV6TopbarButton
-            icon={UtensilsCrossed}
-            label="Bar & Dapur"
-            short="Siap"
-            tone={kitchenTickets.length ? "good" : undefined}
-            count={kitchenTickets.length}
-            onClick={() => {
-              setKitchenPanelOpen(true);
-              void loadKitchenTickets();
-            }}
-            ariaLabel="Buka pesanan Bar & Dapur"
-            className={isCashierKiosk ? "xl:hidden" : ""}
-          />
-          <PosV6TopbarButton
-            icon={RefreshCw}
-            label={cashierRefreshing ? "Memuat..." : "Muat ulang"}
-            spin={cashierRefreshing}
-            disabled={cashierRefreshing}
-            onClick={() => void refreshCashierData()}
-            ariaLabel="Muat ulang data POS"
-            className={`hidden md:inline-flex ${isCashierKiosk ? "xl:hidden" : ""}`}
-          />
-          {/* Keluar = satu istilah logout konsisten (NAV_ACTION_AUDIT §1.1). */}
-          <PosV6TopbarButton
-            icon={LogOut}
-            label={signOutPending ? "Keluar..." : "Keluar"}
-            tone="danger"
-            disabled={signOutPending}
-            onClick={() => void signOutFromPos()}
-            ariaLabel="Keluar"
-            className={`hidden md:inline-flex ${isCashierKiosk ? "xl:hidden" : ""}`}
-          />
-          <span className="hidden sm:inline-flex lg:hidden">
-            <PosV6Clock compact />
-          </span>
           {shiftOpen && (
             <PosV6TopbarButton
               icon={ReceiptText}
@@ -6204,10 +5887,12 @@ export function PosView({
             initials={profileInitials}
             device={me.device}
             shiftLabel={shiftOpen ? (/aktif/i.test(me.shift) ? me.shift : `Shift aktif · ${me.shift}`) : "Belum ada shift aktif"}
+            shiftOpen={shiftOpen}
             theme={cashierTheme}
             actions={[
               { key: "menu", label: "Menu Kasir", icon: Menu, onSelect: () => setCashierMenuOpen(true) },
               ...(canAccessModule(me.role, "absensi-v2") ? [{ key: "absen", label: "Absen Kehadiran", icon: Fingerprint, onSelect: () => window.location.assign("/absen") }] : []),
+              { key: "fullscreen", label: isFullscreen ? "Keluar layar penuh" : "Layar penuh", icon: isFullscreen ? Minimize2 : Maximize2, onSelect: () => void (isFullscreen ? releasePosFullscreenGuard({ exitFullscreen: true }) : requestPosFullscreen()) },
               { key: "fee", label: "Fee Saya", icon: Wallet, onSelect: () => onOpenEarnings() },
               { key: "shift", label: shiftOpen ? "Shift Aktif / Tutup Shift" : "Mulai Shift", icon: shiftOpen ? ShieldCheck : ShieldAlert, onSelect: prepareShiftDialog },
               { key: "studio", label: "Theme Studio", icon: Palette, onSelect: () => setThemeStudioOpen(true) },

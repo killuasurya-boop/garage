@@ -67,7 +67,13 @@ description: Aturan WAJIB meja (nomor, status, warna, hold, join code, pindah me
   (termasuk dine-in) TANPA bukti setelah `unpaidOrderAutoRejectMinutes`; yang sudah kirim bukti tidak pernah ditolak otomatis.
   POS: dialog Final Bayar (centang "Sudah dicek di BNI Merchant"), Belum Bayar filter "Perlu dicek BNI", Lihat bukti, Tolak.
   Tiket Bar/Dapur & capture satu transaksi → tidak ada kondisi "lunas tanpa tiket" (tidak perlu kirim ulang produksi).
-- Digital Menu V3 F4–F5 (Owner 30 Nov 2026, RENCANA — belum diterapkan; cek status fase di `docs/digital-menu-v3/AUDIT-2026-11-30.md`):
+- Digital Menu V3 F4 (DITERAPKAN 1 Des 2026): status publik memuat `digitalMenu`/`proofUploaded`/`closedReason`
+  (expired = alasan `Tidak dibayar dalam N menit`); `/order` menampilkan `PaymentJourney` (aturan `paymentJourney`):
+  Pesanan dibuat · Bukti terkirim · Dicek kasir · Lunas · Sedang dibuat · Siap · Selesai — bukti/WA bukan tanda lunas.
+  WA bukti format baku `buildPaymentProofMessage`. Tanpa Full Screen di menu digital (Welcome: "Mulai lihat menu").
+  QR umum `/order?source=qr` + kartu `/api/customer/qr-card?generic=1` & `/order/qr-print`. Slip kode meja
+  `buildTableAccessSlip` (POS "Cetak kode").
+- Digital Menu V3 F5 (Owner 30 Nov 2026, RENCANA — belum diterapkan; cek status fase di `docs/digital-menu-v3/AUDIT-2026-11-30.md`):
   bayar-dulu-baru-produksi hanya untuk order pelanggan menu digital; menu digital hanya QRIS & Transfer (tanpa tunai);
   satu QR umum + nomor meja + kode akses dari kasir (satu sesi aktif per meja, teman satu meja = kode sama); kasir memilih
   lantai Atas/Bawah saat membuka sesi meja; tanpa full screen. Prompt kerja: `docs/digital-menu-v3/PROMPT-V3.md`.

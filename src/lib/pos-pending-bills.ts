@@ -5,7 +5,13 @@ import type { CustomerOrder } from "@/lib/garage-api-types";
 import { paymentStatusOf } from "@/lib/payment-status";
 
 export type PendingLane = "cash" | "digital";
-export type PendingFilter = "all" | PendingLane | "overdue";
+// "bni" = menu digital V3 F3: pesanan menu digital yang sudah mengirim bukti → kasir cocokkan di BNI Merchant.
+export type PendingFilter = "all" | PendingLane | "overdue" | "bni";
+
+/** Pesanan menu digital dengan bukti bayar terkirim: perlu dicocokkan kasir di BNI Merchant. */
+export function needsBniCheck(order: Pick<CustomerOrder, "digitalMenu" | "paymentProofUrl">) {
+  return Boolean(order.digitalMenu && order.paymentProofUrl);
+}
 export type PendingAge = "fresh" | "warn" | "late" | "stale";
 
 /** Batas umur tagihan (menit). */
@@ -154,6 +160,7 @@ export function pendingBillsView(orders: CustomerOrder[], now: number, filter: P
     cash: all.filter((bill) => bill.lane === "cash").length,
     digital: all.filter((bill) => bill.lane === "digital").length,
     overdue: all.filter((bill) => bill.overdue).length,
+    bni: all.filter((bill) => needsBniCheck(bill.order)).length,
   };
   const totals: Record<PendingLane, number> = {
     cash: all.filter((bill) => bill.lane === "cash").reduce((sum, bill) => sum + bill.order.total, 0),
@@ -161,7 +168,15 @@ export function pendingBillsView(orders: CustomerOrder[], now: number, filter: P
   };
   const q = query.trim().toLowerCase();
   const bills = all
-    .filter((bill) => (filter === "all" ? true : filter === "overdue" ? bill.overdue : bill.lane === filter))
+    .filter((bill) =>
+      filter === "all"
+        ? true
+        : filter === "overdue"
+          ? bill.overdue
+          : filter === "bni"
+            ? needsBniCheck(bill.order)
+            : bill.lane === filter,
+    )
     .filter((bill) =>
       !q
         ? true

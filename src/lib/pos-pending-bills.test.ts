@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { CustomerOrder } from "@/lib/garage-api-types";
-import { ageOf, classifyPendingBill, formatAge, methodLabelOf, newlyOverdueIds, pendingBillsView } from "@/lib/pos-pending-bills";
+import { ageOf, classifyPendingBill, formatAge, methodLabelOf, needsBniCheck, newlyOverdueIds, pendingBillsView } from "@/lib/pos-pending-bills";
 
 const NOW = Date.parse("2026-11-05T12:00:00Z"); // 19:00 WIB
 
@@ -93,7 +93,7 @@ describe("Tagihan Belum Bayar — jalur Cash vs QRIS", () => {
     ];
     const view = pendingBillsView(orders, NOW);
     expect(view.bills.map((bill) => bill.order.id)).toEqual(["b", "a"]);
-    expect(view.counts).toEqual({ all: 2, cash: 1, digital: 1, overdue: 1 });
+    expect(view.counts).toEqual({ all: 2, cash: 1, digital: 1, overdue: 1, bni: 0 });
     expect(view.totals).toEqual({ cash: 50_000, digital: 30_000 });
     expect(pendingBillsView(orders, NOW, "cash").bills.map((bill) => bill.order.id)).toEqual(["a"]);
     expect(pendingBillsView(orders, NOW, "overdue").bills.map((bill) => bill.order.id)).toEqual(["b"]);
@@ -107,5 +107,22 @@ describe("Tagihan Belum Bayar — jalur Cash vs QRIS", () => {
     expect(bill.itemsSummary).toBe("2× Kopi Susu Cold, 1× Roti");
     expect(newlyOverdueIds([bill], new Set())).toEqual(["o1"]);
     expect(newlyOverdueIds([bill], new Set(["o1"]))).toEqual([]);
+  });
+});
+
+describe("Menu digital V3 F3 — filter Perlu dicek BNI", () => {
+  it("hanya order menu digital yang sudah mengirim bukti", () => {
+    const now = Date.now();
+    const orders = [
+      order({ id: "a", orderNo: "A", paymentMethod: "QRIS", digitalMenu: true, paymentProofUrl: "/bukti.jpg" }),
+      order({ id: "b", orderNo: "B", paymentMethod: "QRIS", digitalMenu: true, paymentProofUrl: null }),
+      order({ id: "c", orderNo: "C", paymentMethod: "QRIS", digitalMenu: false, paymentProofUrl: "/bukti.jpg" }),
+    ];
+    expect(needsBniCheck(orders[0])).toBe(true);
+    expect(needsBniCheck(orders[1])).toBe(false);
+    expect(needsBniCheck(orders[2])).toBe(false);
+    const view = pendingBillsView(orders, now, "bni");
+    expect(view.counts.bni).toBe(1);
+    expect(view.bills.map((bill) => bill.order.orderNo)).toEqual(["A"]);
   });
 });

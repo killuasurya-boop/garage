@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   DIGITAL_MENU_UNPAID_PRODUCTION_MESSAGE,
+  digitalMenuVerificationError,
   digitalMenuActionBlock,
   isDigitalMenuOrderPayment,
   isDigitalMenuPaymentMethod,
@@ -31,5 +32,15 @@ describe("menu digital V3 — aturan murni", () => {
     expect(digitalMenuActionBlock("reject", marked)).toBeNull();
     expect(digitalMenuActionBlock("request_bill", marked)).toBeNull();
     expect(digitalMenuActionBlock("accept", {})).toBeNull();
+  });
+});
+
+describe("menu digital V3 F3 — verifikasi BNI", () => {
+  it("referensi kasir ≥ 6 huruf/angka dan centang cek BNI wajib", () => {
+    expect(digitalMenuVerificationError({ cashierReference: "", bniChecked: true })?.code).toBe("DIGITAL_MENU_REFERENCE_REQUIRED");
+    expect(digitalMenuVerificationError({ cashierReference: "BN-12", bniChecked: true })?.code).toBe("DIGITAL_MENU_REFERENCE_REQUIRED");
+    expect(digitalMenuVerificationError({ cashierReference: "BNI 778899", bniChecked: false })?.code).toBe("DIGITAL_MENU_BNI_CHECK_REQUIRED");
+    expect(digitalMenuVerificationError({ cashierReference: "BNI 778899", bniChecked: undefined })?.code).toBe("DIGITAL_MENU_BNI_CHECK_REQUIRED");
+    expect(digitalMenuVerificationError({ cashierReference: "BNI 778899", bniChecked: true })).toBeNull();
   });
 });

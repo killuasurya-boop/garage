@@ -239,7 +239,7 @@ describe("Penjualan Mitra di laporan shift", () => {
   });
 });
 
-describe("Jam layanan produk mitra (default 17.00–22.30)", () => {
+describe("Jam layanan produk mitra (jam diatur per tes)", () => {
   it("di luar jam: order POS ditolak & kartu menu 'Tutup · buka …'; di dalam jam: boleh", async () => {
     await setHours(wibClock(-61), wibClock(-1));
     await expect(takeaway(1)).rejects.toThrow(/Di luar jam layanan mitra/);

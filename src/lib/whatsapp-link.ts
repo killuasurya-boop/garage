@@ -159,20 +159,39 @@ export function buildGarageOrderNotice(
 }
 
 /**
- * Menu digital V3 F4 (Owner 30 Nov 2026): pesan bukti bayar ke WA Admin Garage dengan format baku. WhatsApp hanya
- * pendukung — bukan tanda lunas; status tetap menunggu kasir mencocokkan transaksi di BNI Merchant.
+ * Pesan bukti bayar ke WA Admin Garage (menu digital V3 F4, diperluas Owner 1 Des 2026): terisi otomatis dengan detail
+ * order (nama, meja, item, catatan, total) + pembayaran (metode & tujuan: QRIS / rekening bank / DANA). WhatsApp hanya
+ * pendukung — bukan tanda lunas; kasir tetap mencocokkan transaksi di BNI Merchant / aplikasi DANA.
  */
 export function buildPaymentProofMessage(input: {
   orderNo: string;
   tableLabel?: string | null;
   fulfillment?: string | null;
   paymentMethod?: string | null;
+  /** Tujuan bayar, mis. "DANA 081396186251" / "BNI 2114194027" / "QRIS GARAGE". */
+  paymentProvider?: string | null;
   total: number;
   createdAt: string | Date;
+  customerName?: string | null;
+  items?: InvoiceWhatsappItem[];
+  customerNote?: string | null;
+  subtotal?: number;
+  service?: number;
+  tax?: number;
+  discount?: number;
+  invoiceUrl?: string | null;
 }): string {
   const table =
     input.fulfillment === "delivery" ? "Delivery" : input.fulfillment === "takeaway" ? "Take away" : input.tableLabel || "-";
-  const method = /qris/i.test(input.paymentMethod ?? "") ? "QRIS" : /transfer/i.test(input.paymentMethod ?? "") ? "Transfer" : input.paymentMethod || "-";
+  const rawMethod = input.paymentMethod ?? "";
+  const method = /qris/i.test(rawMethod)
+    ? "QRIS"
+    : /transfer/i.test(rawMethod)
+      ? "Transfer bank"
+      : /e-?wallet|dana/i.test(rawMethod)
+        ? "DANA"
+        : rawMethod || "-";
+  const destination = input.paymentProvider?.trim() && !/^qris/i.test(input.paymentProvider.trim()) ? input.paymentProvider.trim() : null;
   const time = new Intl.DateTimeFormat("id-ID", {
     day: "2-digit",
     month: "short",
@@ -181,21 +200,36 @@ export function buildPaymentProofMessage(input: {
     minute: "2-digit",
     timeZone: "Asia/Jakarta",
   }).format(new Date(input.createdAt));
+  const items = input.items?.length ? input.items : null;
+  const extras = [
+    input.subtotal && items && input.subtotal !== input.total ? `Subtotal: ${rupiah(input.subtotal)}` : null,
+    input.service ? `Service: ${rupiah(input.service)}` : null,
+    input.tax ? `Pajak: ${rupiah(input.tax)}` : null,
+    input.discount ? `Potongan: -${rupiah(input.discount)}` : null,
+  ].filter((line): line is string => line !== null);
   return [
     "Halo Admin Garage Coffee.",
     "",
     "Saya ingin mengirimkan bukti pembayaran.",
     "",
     `Order ID: ${input.orderNo}`,
+    input.customerName?.trim() ? `Nama: ${input.customerName.trim()}` : null,
     `Meja: ${table}`,
-    `Metode: ${method}`,
+    ...(items ? ["", "Pesanan:", itemLines(items)] : []),
+    input.customerNote?.trim() ? `Catatan: ${input.customerNote.trim()}` : null,
+    "",
+    ...extras,
     `Total: ${rupiah(input.total)}`,
+    `Metode: ${method}${destination ? ` (${destination})` : ""}`,
     `Waktu: ${time} WIB`,
+    input.invoiceUrl ? `Invoice: ${input.invoiceUrl}` : null,
     "",
     "Bukti pembayaran saya lampirkan.",
     "",
     "Terima kasih.",
-  ].join("\n");
+  ]
+    .filter((line): line is string => line !== null)
+    .join("\n");
 }
 
 export type InvitationWhatsappInput = {

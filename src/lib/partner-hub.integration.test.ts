@@ -37,7 +37,7 @@ async function setHub(enabled: boolean) {
   await d.delete(t.schema.appSettings);
   await d.insert(t.schema.appSettings).values([
     { outletId, key: "partnerHubEnabled", valueJson: enabled },
-    // Jam layanan mitra (default 17.00–22.30) dikosongkan supaya tes jalan jam berapa pun; aturannya diuji terpisah.
+    // Jam layanan mitra (default 17.00–00.00) dikosongkan supaya tes jalan jam berapa pun; aturannya diuji terpisah.
     { outletId, key: "partnerServiceOpen", valueJson: "" },
     { outletId, key: "partnerServiceClose", valueJson: "" },
   ]);
@@ -1194,18 +1194,18 @@ describe("Smart Partner Hub — A7 settlement harian & pengingat (Owner 15 Nov 2
     }>;
   }
 
-  it("periode wajib satu hari WIB; pengingat 23.00 bila belum direkap (sekali saja)", async () => {
+  it("periode wajib satu hari WIB; pengingat setelah mitra tutup 00.00 bila belum direkap (sekali saja)", async () => {
     const { wibDayKey, wibDayStart } = await import("@/lib/partner-hub-rules");
     const day = wibDayStart(new Date());
     await expect(svc.createPartnerSettlement({ partnerId: mitra.id, from: new Date(day.getTime() - DAY), to: new Date(day.getTime() + DAY) }, kasir())).rejects.toThrow(/per hari/);
     await expect(svc.createPartnerSettlement({ partnerId: mitra.id, from: new Date(day.getTime() + 3_600_000), to: new Date(day.getTime() + DAY + 3_600_000) }, kasir())).rejects.toThrow(/per hari/);
-    // Sebelum 23.00: transaksi hari ini belum wajib direkap.
-    await svc.sweepPartnerSettlementReminders(new Date(day.getTime() + 20 * 3_600_000));
+    // Sebelum tengah malam (mitra masih berjualan sampai 00.00): transaksi hari ini belum wajib direkap.
+    await svc.sweepPartnerSettlementReminders(new Date(day.getTime() + 23.5 * 3_600_000));
     const key = wibDayKey(day);
     expect(await notesFor(`missing:${mitra.id}:${key}`)).toHaveLength(0);
-    // 23.30: satu catatan ke audiens kasir (sudah mencakup Owner/Manajer); diulang tidak menggandakan.
-    await svc.sweepPartnerSettlementReminders(new Date(day.getTime() + 23.5 * 3_600_000));
-    await svc.sweepPartnerSettlementReminders(new Date(day.getTime() + 23.6 * 3_600_000));
+    // 00.30 X+1: satu catatan ke audiens kasir (sudah mencakup Owner/Manajer); diulang tidak menggandakan.
+    await svc.sweepPartnerSettlementReminders(new Date(day.getTime() + 24.5 * 3_600_000));
+    await svc.sweepPartnerSettlementReminders(new Date(day.getTime() + 24.6 * 3_600_000));
     expect(await notesFor(`missing:${mitra.id}:${key}`)).toEqual([
       expect.objectContaining({ audience: "cashier", kind: "partner_settlement_missing", title: "Buat settlement Mitra Harian" }),
     ]);

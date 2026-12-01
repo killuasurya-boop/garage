@@ -1,17 +1,17 @@
 // Menu digital V3 — aturan murni (Owner 30 Nov 2026, docs/digital-menu-v3/AUDIT-2026-11-30.md).
-// - Order pelanggan menu digital hanya QRIS / Transfer (tanpa tunai).
+// - Order pelanggan menu digital hanya QRIS / Transfer bank / DANA (E-Wallet), tanpa tunai (Owner 1 Des 2026: + DANA).
 // - TIDAK ADA PEMBAYARAN TERVERIFIKASI = TIDAK ADA PRODUKSI: order bertanda `digitalMenu` hanya masuk Bar/Dapur lewat
 //   aksi `paid` (kasir memverifikasi transaksi BNI). `accept`, open bill, dan alur uang tunai waiter ditolak.
 // - Order kasir/waiter/"Bayar nanti" (tanpa penanda) tidak terpengaruh.
 
-export const DIGITAL_MENU_PAYMENT_METHODS = ["QRIS", "Bank Transfer"] as const;
+export const DIGITAL_MENU_PAYMENT_METHODS = ["QRIS", "Bank Transfer", "E-Wallet"] as const;
 export type DigitalMenuPaymentMethod = (typeof DIGITAL_MENU_PAYMENT_METHODS)[number];
 
 export const DIGITAL_MENU_CASH_MESSAGE =
-  "Menu digital hanya menerima QRIS atau Transfer. Untuk bayar tunai, silakan pesan langsung ke kasir.";
+  "Menu digital hanya menerima QRIS, Transfer bank, atau DANA. Untuk bayar tunai, silakan pesan langsung ke kasir.";
 
 export const DIGITAL_MENU_UNPAID_PRODUCTION_MESSAGE =
-  "Pesanan menu digital baru diproses Bar/Dapur setelah pembayarannya diverifikasi. Cocokkan transaksi di BNI Merchant lalu pakai Final Bayar.";
+  "Pesanan menu digital baru diproses Bar/Dapur setelah pembayarannya diverifikasi. Cocokkan transaksi di BNI Merchant / aplikasi DANA lalu pakai Final Bayar.";
 
 export function isDigitalMenuPaymentMethod(method: unknown): method is DigitalMenuPaymentMethod {
   return typeof method === "string" && (DIGITAL_MENU_PAYMENT_METHODS as readonly string[]).includes(method.trim());
@@ -58,13 +58,13 @@ export function digitalMenuVerificationError(input: DigitalMenuVerificationInput
   if (referenceKey(input.cashierReference).length < DIGITAL_MENU_REFERENCE_MIN) {
     return {
       code: "DIGITAL_MENU_REFERENCE_REQUIRED",
-      message: `Isi nomor referensi transaksi dari BNI Merchant (minimal ${DIGITAL_MENU_REFERENCE_MIN} huruf/angka).`,
+      message: `Isi nomor referensi transaksi dari BNI Merchant / DANA (minimal ${DIGITAL_MENU_REFERENCE_MIN} huruf/angka).`,
     };
   }
   if (input.bniChecked !== true) {
     return {
       code: "DIGITAL_MENU_BNI_CHECK_REQUIRED",
-      message: "Centang \"Sudah dicek di BNI Merchant\" setelah nominal & waktu transaksi cocok.",
+      message: "Centang \"Sudah dicek\" setelah nominal & waktu transaksi cocok di BNI Merchant / aplikasi DANA.",
     };
   }
   return null;

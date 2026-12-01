@@ -1,10 +1,35 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Browser } from "@playwright/test";
 
-import { failOnPageErrors } from "./helpers";
+import { failOnPageErrors, login } from "./helpers";
 
-// Menu digital V3 F2 (Owner 1 Des 2026): dine-in = layar "Masuk meja" (nomor meja + kode 6 angka dari kasir), bukan pilih
-// meja sendiri. Tes ini memeriksa layar pelanggan di HP; alur penuh kasir → tamu ada di e2e/table-access.spec.ts.
-test("Masuk meja: dine-in meminta nomor meja + kode; kode untuk meja yang belum dibuka ditolak jelas @mobile", async ({ page }) => {
+// Owner 1 Des 2026: tanpa kode meja (setting `tableAccessRequired` bawaan mati). Dine-in → langsung ke menu; meja dipilih
+// di checkout (Nama → Meja → Catatan → Pembayaran). Pembayaran QRIS / Transfer bank / DANA, lalu "Kirim bukti ke
+// WhatsApp" dengan detail order terisi otomatis. Alur kode meja (setting dinyalakan) ada di e2e/table-access.spec.ts.
+
+/** Pesanan pelanggan butuh shift kasir terbuka. */
+async function ensureShiftOpen(browser: Browser) {
+  const context = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+  const page = await context.newPage();
+  try {
+    await login(page, "kasir2@garage.id");
+    const surface = page.locator("section.cashier-pos-surface[data-pos-v6]");
+    const start = page.getByRole("button", { name: "Mulai Shift Kasir" });
+    await expect(start.or(surface)).toBeVisible({ timeout: 90_000 });
+    if (await start.isVisible().catch(() => false)) {
+      await start.click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("button", { name: "Rp 100.000" }).click();
+      await dialog.getByRole("button", { name: "Mulai Shift & Buka POS" }).click();
+    }
+    await expect(surface).toBeVisible({ timeout: 90_000 });
+  } finally {
+    await context.close();
+  }
+}
+
+test("Tanpa kode meja: menu → checkout (nama, meja, catatan, DANA) → WhatsApp terisi detail pesanan @mobile", async ({ page, browser }) => {
+  test.setTimeout(300_000);
+  await ensureShiftOpen(browser);
   const assertNoErrors = failOnPageErrors(page);
   await page.addInitScript(() => {
     try {
@@ -15,16 +40,67 @@ test("Masuk meja: dine-in meminta nomor meja + kode; kode untuk meja yang belum 
   });
   await page.goto("/order");
   await page.getByTestId("order-type-dine-in").click({ timeout: 90_000 });
-  const entry = page.getByTestId("table-access-entry");
-  await expect(entry).toBeVisible({ timeout: 60_000 });
+  // Tidak ada layar kode meja maupun pemilih meja sebelum menu.
+  await expect(page.getByTestId("table-access-entry")).toHaveCount(0);
   await expect(page.getByTestId("table-picker")).toHaveCount(0);
 
-  await page.getByTestId("table-access-table").fill("49");
-  await page.getByTestId("table-access-code").fill("123456");
-  await page.getByTestId("table-access-submit").click();
-  // Meja 49 tidak pernah dibuka kasir di data uji → pesan jelas (atau shift belum dibuka), layar tetap terbuka.
-  await expect(entry.getByRole("alert")).toBeVisible({ timeout: 30_000 });
-  await expect(entry).toBeVisible();
+  const add = page.getByRole("button", { name: /^Tambah / }).first();
+  await expect(add).toBeVisible({ timeout: 60_000 });
+  await add.click();
+  // Daftar Pilihan dibuka dari tombol keranjang di navigasi bawah, lalu Checkout.
+  const navCart = page.getByRole("navigation", { name: "Navigasi menu digital" }).getByRole("button", { name: /Rp/ });
+  if (await navCart.isVisible().catch(() => false)) await navCart.click();
+  await page.getByRole("button", { name: /Checkout/ }).filter({ visible: true }).last().click();
+
+  const tableField = page.getByTestId("checkout-table");
+  await expect(tableField).toBeVisible({ timeout: 30_000 });
+  await expect(tableField).toContainText("Belum pilih meja");
+  await page.getByPlaceholder("Nama untuk dipanggil").fill("Rina E2E");
+
+  // Pilih meja dari checkout → pemilih meja (checkout ditutup sementara) → konfirmasi → kembali ke checkout.
+  await page.getByTestId("checkout-pick-table").click();
+  const picker = page.getByTestId("table-picker");
+  await expect(picker).toBeVisible({ timeout: 30_000 });
+  // Meja kosong (meja yang sudah dipakai tes lain membuka lembar "gabung", bukan konfirmasi).
+  await picker.locator('[data-testid^="table-card-"][aria-label*="Kosong"]:not([disabled])').first().click();
+  await page.getByTestId("table-confirm-sheet").getByRole("button").first().click();
+  await expect(picker).toHaveCount(0, { timeout: 30_000 });
+  await expect(tableField).toBeVisible({ timeout: 30_000 });
+  await expect(tableField).toContainText(/Meja \d+/);
+
+  await page.getByPlaceholder("Contoh: tidak pedas, gula sedikit").fill("Es sedikit");
+  // Metode bayar menu digital: QRIS, Transfer bank, DANA (dari Pengaturan → Rekening), tanpa Tunai.
+  const methods = page.getByRole("radiogroup", { name: "Metode pembayaran" });
+  await expect(methods.getByRole("radio", { name: /QRIS/ })).toBeVisible();
+  await expect(methods.getByRole("radio", { name: /Transfer bank/ })).toBeVisible();
+  await expect(methods.getByRole("radio", { name: /Tunai/ })).toHaveCount(0);
+  await methods.getByRole("radio", { name: /DANA/ }).click();
+  await expect(page.getByTestId("ewallet-account-card")).toContainText("DANA");
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+  if (process.env.V3_SHOTS) await page.screenshot({ path: `${process.env.V3_SHOTS}/checkout-dana.png` });
+
+  await page.getByRole("button", { name: "Kirim ke kasir" }).click();
+  // Layar hasil: tujuan bayar DANA + tombol WhatsApp dengan pesan berisi nama, meja, item, catatan, total.
+  await expect(page.getByTestId("pay-to-card")).toContainText("DANA", { timeout: 60_000 });
+  const wa = page.getByTestId("garage-wa-notice");
+  await expect(wa).toContainText("Kirim bukti ke WhatsApp");
+  const text = decodeURIComponent(((await wa.getAttribute("href")) ?? "").split("text=")[1] ?? "");
+  expect(text).toContain("Nama: Rina E2E");
+  expect(text).toMatch(/Meja: Meja \d+/);
+  expect(text).toContain("Pesanan:");
+  expect(text).toContain("Catatan: Es sedikit");
+  expect(text).toMatch(/Metode: DANA \(DANA \d+\)/);
+  // Tombol WA juga mencatat "bukti dikirim" (supaya tidak ditolak otomatis); halaman wa.me sendiri tidak diuji.
+  await page.context().route(/wa\.me|whatsapp\.com/, (route) => route.fulfill({ status: 200, body: "ok" }));
+  const proofSaved = page.waitForResponse((res) => res.url().includes("/api/customer/orders/proof-whatsapp") && res.ok());
+  const popup = page.waitForEvent("popup");
+  await wa.click();
+  await proofSaved;
+  await (await popup).close();
+  await expect(page.getByTestId("wa-proof-sent")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+  if (process.env.V3_SHOTS) {
+    await page.getByTestId("pay-to-card").locator("xpath=ancestor::section[1]").screenshot({ path: `${process.env.V3_SHOTS}/result-dana.png` });
+  }
   assertNoErrors();
 });

@@ -11,9 +11,10 @@ import {
 } from "./digital-menu-v3";
 
 describe("menu digital V3 — aturan murni", () => {
-  it("hanya QRIS & Transfer", () => {
+  it("hanya QRIS, Transfer bank & DANA (E-Wallet)", () => {
     expect(isDigitalMenuPaymentMethod("QRIS")).toBe(true);
     expect(isDigitalMenuPaymentMethod("Bank Transfer")).toBe(true);
+    expect(isDigitalMenuPaymentMethod("E-Wallet")).toBe(true);
     expect(isDigitalMenuPaymentMethod("Cash")).toBe(false);
     expect(isDigitalMenuPaymentMethod(undefined)).toBe(false);
   });

@@ -14,6 +14,7 @@ import {
   Coffee,
   FileText,
   Landmark,
+  WalletCards,
   LogIn,
   UtensilsCrossed,
   MessageCircle,
@@ -110,7 +111,8 @@ import { DEFAULT_APP_SETTINGS, type AppSettings } from "@/lib/garage-app-setting
 import { calculateOrderBilling, qrPromoDiscount } from "@/lib/garage-billing";
 import { resolveOrderCampaign } from "@/lib/order-campaign";
 import { QRIS_IMAGE_SRC } from "@/lib/garage-qris";
-import { parseBankAccounts } from "@/lib/bank-accounts";
+import { parseBankAccounts, splitPaymentAccounts } from "@/lib/bank-accounts";
+import { PayToCard, paymentMethodLabel } from "@/components/garage/order/pay-to-card";
 import { PaymentProofPanel } from "@/components/garage/order/payment-proof-panel";
 import { CourierLiveCard, FulfillmentBadge, TrackerSteps } from "@/components/garage/order-progress";
 import { OrderPushButton } from "@/components/garage/order-push-button";
@@ -167,7 +169,7 @@ type CartLine = {
   note: string;
 };
 
-type CustomerPaymentMethod = "Cash" | "QRIS" | "Bank Transfer";
+type CustomerPaymentMethod = "Cash" | "QRIS" | "Bank Transfer" | "E-Wallet";
 
 export type CustomerOrderQrContext = QrContext;
 
@@ -197,7 +199,8 @@ const HERO_SECTION_ID = "menu-unggulan";
 const number = new Intl.NumberFormat("id-ID");
 
 // Menu digital V3 (Owner 30 Nov 2026): QRIS / Transfer saja — bayar tunai = pesan langsung ke kasir.
-const customerPaymentMethods: CustomerPaymentMethod[] = ["QRIS", "Bank Transfer"];
+// Owner 1 Des 2026: + DANA (metode E-Wallet) bila nomor DANA ada di Pengaturan → Rekening.
+const customerPaymentMethods: CustomerPaymentMethod[] = ["QRIS", "Bank Transfer", "E-Wallet"];
 const qrisProvider = "QRIS GARAGE";
 const qrisImagePath = QRIS_IMAGE_SRC;
 
@@ -926,7 +929,6 @@ export function MemberOrderPage({
   const [helpMessage, setHelpMessage] = useState("");
   const [helpBusy, setHelpBusy] = useState<string | null>(null);
   // Field opsional checkout disembunyikan dulu agar tampilan minimalis.
-  const [showNoteField, setShowNoteField] = useState(false);
   const deferredQuery = useDeferredValue(query);
   const pendingStorageKey = `garage:eventCheckout:pending:${qrContext.outletId ?? "default"}`;
   useEffect(() => {
@@ -1182,8 +1184,11 @@ export function MemberOrderPage({
   /** Mode Daftar Pilihan: meja info dari pemilih (tanpa kunci meja) bila QR tidak membawa nomor meja. */
   const infoTableLabel = waiterList && qrContext.orderType === "dine-in" ? (tableInfo?.tableLabel ?? (/\d/.test(qrContext.tableLabel) ? qrContext.tableLabel : null)) : null;
   // Rekening transfer dari Pengaturan → Pembayaran (bukan lagi hardcode).
-  const customerBankAccounts = parseBankAccounts(billingSettings.bankAccountsText);
+  const { banks: customerBankAccounts, ewallets: customerEwallets } = splitPaymentAccounts(
+    parseBankAccounts(billingSettings.bankAccountsText),
+  );
   const selectedBank = customerBankAccounts.find((account) => account.id === paymentProvider) ?? customerBankAccounts[0] ?? null;
+  const selectedEwallet = customerEwallets.find((account) => account.id === paymentProvider) ?? customerEwallets[0] ?? null;
   // Paket event = harga final (tanpa service/PB1/promo/voucher), sama dengan server.
   const packageSubtotal = cartLines.reduce((sum, line) => sum + (line.item.id.startsWith("event:") && line.item.productType === "bundle" ? variantPrice(line.item, line.variant) * line.qty : 0), 0);
   const regularSubtotal = subtotal - packageSubtotal;
@@ -1202,7 +1207,11 @@ export function MemberOrderPage({
   // nomor meja dari QR tetap dipakai untuk layar "Tunjukkan ke Waiter".
   const needsTable = qrContext.orderType === "dine-in" && !staffOrder && !qrContext.tableIssue && !waiterList;
   // Menu digital V3 F2: dine-in masuk dengan nomor meja + kode dari kasir (cookie httpOnly), bukan pilih meja sendiri.
-  const tableAccessMode = needsTable && billingSettings.tableAccessRequired !== false;
+  const tableAccessMode = needsTable && billingSettings.tableAccessRequired === true;
+  // Owner 1 Des 2026 (kode meja mati, bawaan): tamu memilih menu dulu, meja dipilih di checkout (Nama → Meja → Catatan →
+  // Pembayaran). Pemilih meja yang sama (`CustomerTablePicker`, kunci meja di server) dibuka dari checkout.
+  const deferTablePick = needsTable && !tableAccessMode;
+  const reopenCheckoutAfterTable = useRef(false);
   const [accessFloor, setAccessFloor] = useState<number | null>(null);
 
   // Welcome (sekali per sesi tab, tanpa fullscreen — V3), meja info & pilihan navigasi AYA dipulihkan dari sessionStorage.
@@ -1248,7 +1257,9 @@ export function MemberOrderPage({
     }
     const tooOld = !restored?.savedAt || Date.now() - restored.savedAt > 12 * 60 * 60 * 1000;
     const otherTable = Boolean(qrContext.presetTable && restored && restored.tableNumber !== qrContext.presetTable);
-    if (restored && !tooOld && !otherTable && needsTable) {
+    // Sesi kode meja lama (mode "access") tidak berlaku lagi bila kode meja dimatikan Owner → pilih meja ulang.
+    const staleAccess = restored?.mode === "access" && !tableAccessMode;
+    if (restored && !tooOld && !otherTable && !staleAccess && needsTable) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setTableHold(restored);
       setQrContext((context) => ({ ...context, tableLabel: restored.tableLabel }));
@@ -1256,7 +1267,7 @@ export function MemberOrderPage({
       void releaseTableHold(restored.token, qrContext.outletId);
     }
     setTableHoldRestored(true);
-  }, [needsTable, qrContext.outletId, qrContext.presetTable, tableHoldKey, tableHoldRestored]);
+  }, [needsTable, qrContext.outletId, qrContext.presetTable, tableAccessMode, tableHoldKey, tableHoldRestored]);
 
   // Sesi meja dari kasir (V3 F2): cookie di server adalah sumber kebenaran. Sudah masuk → pakai; ditutup kasir /
   // kedaluwarsa → kosongkan supaya layar "Masuk meja" muncul lagi. QR meja lain → wajib masuk ulang.
@@ -1313,7 +1324,21 @@ export function MemberOrderPage({
   }, [holdToken, holdTable, needsTable, qrContext.outletId, saveTableHold]);
 
   const showTablePicker =
-    typeChosen && needsTable && tableHoldRestored && !lastOrder && (!tableHold || tablePickerRequested);
+    typeChosen && needsTable && tableHoldRestored && !lastOrder && (tablePickerRequested || (!deferTablePick && !tableHold));
+
+  /** Checkout → "Pilih meja": tutup lembar checkout (modal) dulu, buka pemilih meja, lalu kembali ke checkout. */
+  function pickTableFromCheckout() {
+    reopenCheckoutAfterTable.current = true;
+    setCheckoutOpen(false);
+    setTablePickerRequested(true);
+  }
+  function closeTablePicker() {
+    setTablePickerRequested(false);
+    if (reopenCheckoutAfterTable.current) {
+      reopenCheckoutAfterTable.current = false;
+      setCheckoutOpen(true);
+    }
+  }
 
   function chooseOrderType(value: "dine-in" | "takeaway" | "delivery") {
     if (value === "dine-in") {
@@ -1491,7 +1516,9 @@ export function MemberOrderPage({
   function releaseNavTab() {
     setNavTab((tab) => (tab === "list" || tab === "info" ? (window.scrollY < 240 ? "home" : "menu") : tab));
   }
-  const allowedPaymentMethods: CustomerPaymentMethod[] = isDelivery ? ["QRIS"] : customerPaymentMethods;
+  const allowedPaymentMethods: CustomerPaymentMethod[] = isDelivery
+    ? ["QRIS"]
+    : customerPaymentMethods.filter((method) => method !== "E-Wallet" || customerEwallets.length > 0);
   const phoneDigits = guestPhone.replace(/\D/g, "");
   const deliveryPhoneMissing = isDelivery && mode === "guest" && phoneDigits.length < 8;
   const deliveryAddressMissing = isDelivery && deliveryAddress.trim().length < 10;
@@ -1521,7 +1548,11 @@ export function MemberOrderPage({
         ? selectedBank
           ? `${selectedBank.bank} ${selectedBank.number}`
           : "Transfer"
-        : "";
+        : paymentMethod === "E-Wallet"
+          ? selectedEwallet
+            ? `${selectedEwallet.bank} ${selectedEwallet.number}`
+            : "DANA"
+          : "";
   const canCheckout =
     cartLines.length > 0 &&
     !busy &&
@@ -2372,30 +2403,53 @@ export function MemberOrderPage({
           </div>
         )}
 
-        <div className="mt-3 flex flex-wrap gap-2">
-          {!showNoteField && !customerNote ? (
-            <button
-              type="button"
-              onClick={() => setShowNoteField(true)}
-              className="garage-press inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-md border border-garage-line-2 px-3 text-sm font-semibold text-white transition-colors hover:bg-garage-bg-3"
+        {needsTable ? (
+          <div className="mt-3 grid gap-1.5" data-testid="checkout-table">
+            <span className="text-sm font-bold text-garage-dim">Meja</span>
+            <div
+              className={`flex flex-wrap items-center justify-between gap-2 rounded-md border bg-garage-bg-1 px-3 py-2.5 ${
+                tableHold ? "border-garage-line" : "border-garage-red/70"
+              }`}
             >
-              <Plus className="size-4 text-garage-amber" /> Catatan pesanan
-            </button>
-          ) : null}
-        </div>
-
-
-        {showNoteField || customerNote ? (
-          <label className="mt-3 grid gap-1.5">
-            <span className="text-sm font-bold text-garage-dim">Catatan pesanan</span>
-            <input
-              value={customerNote}
-              onChange={(event) => setCustomerNote(event.target.value)}
-              className={`${inputClass} border-garage-line`}
-              placeholder="Contoh: tidak pedas, gula sedikit"
-            />
-          </label>
+              <p className="min-w-0 text-sm text-garage-dim">
+                {tableHold ? (
+                  <>
+                    <strong className="text-base text-white">{tableHold.tableLabel}</strong>
+                    {tableHold.mode === "join" ? " · gabung teman semeja" : ""}
+                  </>
+                ) : (
+                  "Belum pilih meja"
+                )}
+              </p>
+              {!tableAccessMode ? (
+                <button
+                  type="button"
+                  onClick={pickTableFromCheckout}
+                  data-testid="checkout-pick-table"
+                  className="garage-press min-h-11 rounded-md border border-garage-line-2 px-3 text-sm font-bold text-white hover:bg-garage-bg-3"
+                >
+                  {tableHold ? "Ganti meja" : "Pilih meja"}
+                </button>
+              ) : null}
+            </div>
+            {!tableHold ? (
+              <span role="alert" className="text-sm font-semibold text-[#ffb3b3]">
+                Meja wajib dipilih.
+              </span>
+            ) : null}
+          </div>
         ) : null}
+
+        <label className="mt-3 grid gap-1.5">
+          <span className="text-sm font-bold text-garage-dim">Catatan pesanan (opsional)</span>
+          <input
+            value={customerNote}
+            onChange={(event) => setCustomerNote(event.target.value)}
+            className={`${inputClass} border-garage-line`}
+            placeholder="Contoh: tidak pedas, gula sedikit"
+            maxLength={240}
+          />
+        </label>
       </section>
 
       {/* 3. PEMBAYARAN */}
@@ -2414,8 +2468,10 @@ export function MemberOrderPage({
                   : "Tunai"
                 : method === "QRIS"
                   ? "QRIS"
-                  : "Transfer";
-            const Icon = method === "Cash" ? Banknote : method === "QRIS" ? QrCode : Landmark;
+                  : method === "E-Wallet"
+                    ? (customerEwallets[0]?.bank ?? "DANA")
+                    : "Transfer bank";
+            const Icon = method === "Cash" ? Banknote : method === "QRIS" ? QrCode : method === "E-Wallet" ? WalletCards : Landmark;
             const selected = paymentMethod === method;
             return (
               <button
@@ -2450,7 +2506,7 @@ export function MemberOrderPage({
         ) : !staffOrder ? (
           <p className="mt-3 text-sm leading-6 text-garage-dim">
             Pesanan dibuat setelah pembayaran dicek kasir. Mau bayar tunai? Pesan langsung ke kasir. Setelah kirim pesanan, tekan{" "}
-            <strong className="text-white">Kirim bukti bayar via WhatsApp</strong>.
+            <strong className="text-white">Kirim bukti ke WhatsApp</strong> — detail pesananmu terisi otomatis.
           </p>
         ) : null}
 
@@ -2521,6 +2577,44 @@ export function MemberOrderPage({
                 onChange={(event) => setPaymentReference(event.target.value)}
                 className={`${inputClass} border-garage-line`}
                 placeholder="Nama pengirim / no. ref"
+              />
+            </label>
+          </div>
+        ) : null}
+
+        {paymentMethod === "E-Wallet" ? (
+          <div className="mt-3 grid gap-3">
+            {customerEwallets.length > 1 ? (
+              <label className="grid gap-1.5">
+                <span className="text-sm font-bold text-garage-dim">Akun tujuan</span>
+                <select
+                  value={selectedEwallet?.id ?? ""}
+                  onChange={(event) => setPaymentProvider(event.target.value)}
+                  className={`${inputClass} border-garage-line`}
+                >
+                  {customerEwallets.map((account) => (
+                    <option key={account.id} value={account.id}>
+                      {account.bank} - {account.holder}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+            <div className="rounded-md border border-garage-line bg-garage-bg-1 px-3 py-2.5 text-sm text-garage-dim" data-testid="ewallet-account-card">
+              <p className="font-bold text-white">{selectedEwallet?.bank}</p>
+              <p className="mt-0.5">
+                No. {selectedEwallet?.bank}:{" "}
+                <span className="font-mono text-base font-bold tabular-nums text-white">{selectedEwallet?.number}</span>
+              </p>
+              <p className="mt-0.5">a.n. {selectedEwallet?.holder}</p>
+            </div>
+            <label className="grid gap-1.5">
+              <span className="text-sm font-bold text-garage-dim">Nama pengirim {selectedEwallet?.bank ?? "DANA"} (opsional)</span>
+              <input
+                value={paymentReference}
+                onChange={(event) => setPaymentReference(event.target.value)}
+                className={`${inputClass} border-garage-line`}
+                placeholder="Nama akun pengirim"
               />
             </label>
           </div>
@@ -2822,13 +2916,24 @@ export function MemberOrderPage({
                           </p>
                           <p className="mt-1 text-sm leading-6 text-garage-dim">
                             {orderStatus?.message ??
-                              `${qrContext.tableLabel} sudah diterima sistem. Kasir akan accept sebelum masuk kitchen.`}
+                              (lastOrder.order.digitalMenu
+                                ? "Bayar sesuai total, lalu tekan Kirim bukti ke WhatsApp. Pesanan dibuat setelah kasir mengecek pembayaranmu."
+                                : `${qrContext.tableLabel} sudah diterima sistem. Kasir akan accept sebelum masuk kitchen.`)}
                           </p>
                           <span className="mt-2 inline-flex rounded-sm border border-garage-line-2 px-2 py-0.5 text-xs font-bold text-garage-dim">
-                            {lastOrder.order.paymentMethod ?? "Cash"}
+                            {lastOrder.order.digitalMenu ? paymentMethodLabel(lastOrder.order.paymentMethod) : (lastOrder.order.paymentMethod ?? "Cash")}
                           </span>
-                          {orderStatus?.digitalMenu ? <PaymentJourney status={orderStatus} /> : <OrderTracker status={orderStatus} />}
-                          {(orderStatus?.tableJoin?.joinCode ?? lastOrder.joinCode) && lastOrder.order.fulfillment === "dine-in" ? (
+                          {orderStatus?.digitalMenu ? (
+                            <PaymentJourney status={orderStatus} />
+                          ) : lastOrder.order.digitalMenu && !orderStatus ? (
+                            // Sebelum status pertama (±8 dtk): tahapan dari data order baru (belum lunas, belum ada bukti).
+                            <PaymentJourney
+                              status={{ orderStatus: lastOrder.order.status, kitchenStatus: null, proofUploaded: false, closedReason: null, rejectionReason: null } as unknown as PublicOrderStatus}
+                            />
+                          ) : (
+                            <OrderTracker status={orderStatus} />
+                          )}
+                          {billingSettings.tableJoinCodeRequired && (orderStatus?.tableJoin?.joinCode ?? lastOrder.joinCode) && lastOrder.order.fulfillment === "dine-in" ? (
                             <div className="mt-3">
                               <TableJoinCodeCard
                                 tableLabel={orderStatus?.tableJoin?.tableLabel ?? lastOrder.order.tableLabel}
@@ -2843,6 +2948,15 @@ export function MemberOrderPage({
                           ) : null}
                         </div>
                       </div>
+                      {lastOrder.order.digitalMenu && orderStatus?.orderStatus !== "paid" && lastOrder.order.paymentMethod !== "Cash" ? (
+                        <PayToCard
+                          paymentMethod={lastOrder.order.paymentMethod}
+                          paymentProvider={lastOrder.order.paymentProvider}
+                          bankAccountsText={billingSettings.bankAccountsText}
+                          total={lastOrder.order.total}
+                          qrisImageSrc={qrisImagePath}
+                        />
+                      ) : null}
                       {lastOrder.order.paymentMethod && lastOrder.order.paymentMethod !== "Cash" && chatOrderToken ? (
                         <PaymentProofPanel
                           token={chatOrderToken}
@@ -3293,7 +3407,9 @@ export function MemberOrderPage({
             <SheetDescription className="text-sm text-garage-dim">
               {staffOrder
                 ? "Cek pesanan lalu kirim ke kasir."
-                : "Cek pesanan, isi nama, pilih pembayaran, lalu kirim ke kasir."}
+                : needsTable
+                  ? "Cek pesanan, isi nama, pilih meja & pembayaran, lalu kirim ke kasir."
+                  : "Cek pesanan, isi nama, pilih pembayaran, lalu kirim ke kasir."}
             </SheetDescription>
           </SheetHeader>
           <div className="min-h-0 flex-1 overflow-y-auto">
@@ -3341,12 +3457,12 @@ export function MemberOrderPage({
             saveTableHold(hold);
             // Pesan lagi lewat nomor WhatsApp: isi otomatis nomor yang sama di checkout.
             if (hold.customerPhone && !guestPhone.trim()) setGuestPhone(hold.customerPhone);
-            setTablePickerRequested(false);
             setMessage("");
+            closeTablePicker();
           }}
           onClose={
-            tableHold
-              ? () => setTablePickerRequested(false)
+            tableHold || deferTablePick
+              ? closeTablePicker
               : qrContext.chooseType
                 ? () => setTypeChosen(false)
                 : undefined

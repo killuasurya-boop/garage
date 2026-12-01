@@ -34,6 +34,7 @@ export const PUBLIC_API_ROUTES: Record<string, PublicRoute> = {
   "customer/chat": { reason: "Chat pelanggan ↔ kasir", abuseGuard: "rateLimit" },
   "customer/chat/upload": { reason: "Lampiran chat pelanggan", abuseGuard: "rateLimit" },
   "customer/orders/payment-proof": { reason: "Unggah bukti bayar pelanggan", abuseGuard: "rateLimit" },
+  "customer/orders/proof-whatsapp": { reason: "Catat bukti bayar dikirim lewat WhatsApp (tanpa file, tidak melunasi)", abuseGuard: "rateLimit" },
   "customer/orders/[id]/public-status": { reason: "Status pesanan untuk pelanggan", abuseGuard: "rateLimit" },
   "customer/orders/[id]/push": { reason: "Langganan notifikasi pesanan pelanggan", abuseGuard: "rateLimit" },
   "display/customer-queue": { reason: "Layar antrean pelanggan", abuseGuard: "rateLimit" },

@@ -26,6 +26,23 @@ export function PaymentProofPanel({
   const [uploading, setUploading] = useState(false);
   const [uploaded, setUploaded] = useState(Boolean(order.paymentProofUrl));
   const [error, setError] = useState<string | null>(null);
+  const [waSent, setWaSent] = useState(false);
+
+  /** Tombol WA = bukti dikirim (Owner 1 Des 2026): dicatat tanpa menunggu supaya WhatsApp tetap langsung terbuka. */
+  function markWhatsappSent() {
+    if (!order.digitalMenu) return;
+    setWaSent(true);
+    try {
+      void fetch("/api/customer/orders/proof-whatsapp", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token }),
+        keepalive: true,
+      }).catch(() => undefined);
+    } catch {
+      /* abaikan: WA tetap terbuka */
+    }
+  }
 
   async function upload(file: File) {
     setUploading(true);
@@ -54,8 +71,17 @@ export function PaymentProofPanel({
           tableLabel: order.tableLabel,
           fulfillment: order.fulfillment ?? null,
           paymentMethod: order.paymentMethod,
+          paymentProvider: order.paymentProvider,
           total: order.total,
+          subtotal: order.subtotal,
+          service: order.service,
+          tax: order.tax,
+          discount: order.discount,
           createdAt: order.createdAt,
+          customerName: order.customerName,
+          items: order.items,
+          customerNote: order.customerNote,
+          invoiceUrl,
         })
       : buildGarageOrderNotice(
       {
@@ -74,43 +100,70 @@ export function PaymentProofPanel({
   );
 
   if (alreadyPaid) return null;
+  const waButton = waUrl ? (
+    <a
+      href={waUrl}
+      target="_blank"
+      rel="noreferrer"
+      onClick={markWhatsappSent}
+      data-testid="garage-wa-notice"
+      className={`garage-press inline-flex flex-1 items-center justify-center gap-2 rounded-md bg-[#25d366] px-4 font-bold text-black ${
+        order.digitalMenu ? "min-h-12 text-base" : "h-11 text-sm"
+      }`}
+    >
+      <MessageCircle size={order.digitalMenu ? 18 : 16} />
+      {order.digitalMenu ? "Kirim bukti ke WhatsApp" : "Kirim ke WA Garage"}
+    </a>
+  ) : null;
+  const uploadButton = (
+    <button
+      type="button"
+      onClick={() => inputRef.current?.click()}
+      disabled={uploading}
+      className="garage-press inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-md border border-garage-line-2 bg-garage-bg-2 px-4 text-sm font-bold text-white disabled:opacity-60"
+    >
+      {uploading ? (
+        <Loader2 size={16} className="animate-spin" />
+      ) : uploaded ? (
+        <CheckCircle2 size={16} className="text-[#86efac]" />
+      ) : (
+        <Upload size={16} />
+      )}
+      {uploaded ? "Bukti terunggah · Ganti" : order.digitalMenu ? "Unggah bukti di sini (opsional)" : "Unggah bukti bayar"}
+    </button>
+  );
   return (
     <div className="mt-4 rounded-lg border border-garage-amber/45 bg-garage-amber/[0.07] p-3" data-testid="payment-proof-panel">
       <p className="text-sm font-bold text-white">Sudah transfer / scan QRIS?</p>
-      <p className="mt-0.5 text-sm text-garage-dim">
-        {order.digitalMenu
-          ? "Unggah bukti lalu kirim ke Admin lewat WhatsApp. Bukti & WhatsApp bukan tanda lunas — kasir tetap mencocokkan transaksimu di BNI."
-          : "Unggah bukti bayar supaya kasir cepat mengonfirmasi, lalu kabari Garage lewat WhatsApp."}
-      </p>
-      <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-        <button
-          type="button"
-          onClick={() => inputRef.current?.click()}
-          disabled={uploading}
-          className="garage-press inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-md border border-garage-line-2 bg-garage-bg-2 px-4 text-sm font-bold text-white disabled:opacity-60"
-        >
-          {uploading ? (
-            <Loader2 size={16} className="animate-spin" />
-          ) : uploaded ? (
-            <CheckCircle2 size={16} className="text-[#86efac]" />
-          ) : (
-            <Upload size={16} />
-          )}
-          {uploaded ? "Bukti terunggah · Ganti" : "Unggah bukti bayar"}
-        </button>
-        {waUrl ? (
-          <a
-            href={waUrl}
-            target="_blank"
-            rel="noreferrer"
-            data-testid="garage-wa-notice"
-            className="garage-press inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-md bg-[#25d366] px-4 text-sm font-bold text-black"
-          >
-            <MessageCircle size={16} />
-            Kirim ke WA Garage
-          </a>
-        ) : null}
-      </div>
+      {order.digitalMenu ? (
+        // Owner 1 Des 2026: satu ketukan ke WhatsApp Admin dengan detail order & pembayaran terisi otomatis.
+        <>
+          <ol className="mt-1 grid gap-0.5 text-sm text-garage-dim">
+            <li>1. Bayar sesuai total ke tujuan yang kamu pilih.</li>
+            <li>2. Tekan tombol hijau — pesan berisi detail pesananmu sudah terisi. Lampirkan screenshot bukti bayar, lalu kirim.</li>
+          </ol>
+          <div className="mt-3 grid gap-2">
+            {waButton}
+            {uploadButton}
+          </div>
+          {waSent ? (
+            <p role="status" className="mt-2 text-sm font-semibold text-[#86efac]" data-testid="wa-proof-sent">
+              Terkirim ke WhatsApp? Kasir sedang mengecek pembayaranmu.
+            </p>
+          ) : null}
+          <p className="mt-2 text-xs text-garage-dim">
+            WhatsApp & bukti bukan tanda lunas — kasir mencocokkan transaksimu dulu, lalu pesanan dibuat.
+          </p>
+        </>
+      ) : (
+        <>
+          <p className="mt-0.5 text-sm text-garage-dim">Unggah bukti bayar supaya kasir cepat mengonfirmasi, lalu kabari Garage lewat WhatsApp.</p>
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+            {uploadButton}
+            {waButton}
+          </div>
+        </>
+      )}
       <input
         ref={inputRef}
         type="file"

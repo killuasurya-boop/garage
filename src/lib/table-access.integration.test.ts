@@ -62,6 +62,8 @@ beforeAll(async () => {
   t = await setupGarageTestDb();
   outletId = (await seedGarageBasics(t, { userId: USER })).outletId;
   svc = await import("@/lib/garage-service");
+  // Default mati sejak Owner 1 Des 2026 (tanpa kode meja); fitur tetap diuji dengan setting dinyalakan.
+  await setSetting("tableAccessRequired", true);
 }, 60_000);
 
 afterAll(async () => {

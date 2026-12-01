@@ -107,7 +107,8 @@ description: Aturan WAJIB Smart Partner Hub (mitra resmi, produk partner, portal
     `cash-sessions/[id]/report`) and the thermal shift slip (`buildShiftSlipContent({...shift, partners})`, fetched by
     `printShiftSlip` from `/partner-sales`). Shared helpers `partnerProductLabel` / `partnerReportNotes` /
     `hasPartnerReport` in `partner-cashier-rules.ts`. Partner load failure = report still renders without the section.
-  - Service hours `partnerServiceOpen`/`partnerServiceClose` (default 17:00–22:30 WIB, empty = no limit) are an exception to
+  - Service hours `partnerServiceOpen`/`partnerServiceClose` (default 17:00–00:00 WIB since Owner 1 Des 2026 — partners close
+    automatically at midnight, migration 0216 set the stored value; empty = no limit) are an exception to
     "status never refuses":
     - outside the window `partnerOrderBlockReason` refuses (card label "Tutup · buka 17.00");
     - cashier accept checks against `orders.createdAt`;
@@ -156,3 +157,7 @@ description: Aturan WAJIB Smart Partner Hub (mitra resmi, produk partner, portal
   setelah ada foto. `PhotoQualityNotice` membaca foto terpilih di browser (32×32 canvas) → `photoQualityHints` (pure): gelap =
   p90 kecerahan < 75 (foto menu Garage yang bergaya gelap tetap lolos; jangan ganti ke rata-rata), pucat = rata-rata > 215,
   resolusi < 500 px, rasio > 1.35. Hanya saran, tidak pernah memblokir kirim/unggah.
+- Tutup tengah malam (Owner 1 Des 2026): `partnerServiceClose` = "00:00" → `sweepPartnerServiceHours` menutup Buka/Jeda sekali
+  sejak 00.00 WIB; pesanan mitra 00.00–17.00 ditolak. Pengingat settlement kasir (`SETTLEMENT_REMINDER.closeHour` = 24) baru
+  berbunyi setelah tengah malam, bukan 23.00.
+

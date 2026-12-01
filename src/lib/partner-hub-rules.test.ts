@@ -306,11 +306,29 @@ describe("A7 — settlement harian & pengingat (aturan murni)", () => {
     expect(settlementReminderStage({ ...base, liabilityTotal: 0 }, at("2026-11-14T13:00:00"))).toBeNull();
   });
 
-  it("batas rekap: sebelum 23.00 = awal hari ini; sejak 23.00 = akhir hari ini", async () => {
+  it("batas rekap: mitra tutup 00.00 → hari ini baru wajib direkap setelah tengah malam", async () => {
     const { settlementMissingCutoff } = await import("@/lib/partner-hub-rules");
     expect(settlementMissingCutoff(at("2026-11-13T22:59:00")).toISOString()).toBe(day.toISOString());
-    expect(settlementMissingCutoff(at("2026-11-13T23:00:00")).toISOString()).toBe(at("2026-11-14T00:00:00").toISOString());
+    // Owner 1 Des 2026: jam 23.00 mitra masih berjualan → belum diingatkan.
+    expect(settlementMissingCutoff(at("2026-11-13T23:30:00")).toISOString()).toBe(day.toISOString());
+    expect(settlementMissingCutoff(at("2026-11-14T00:00:00")).toISOString()).toBe(at("2026-11-14T00:00:00").toISOString());
     expect(settlementMissingCutoff(at("2026-11-14T00:30:00")).toISOString()).toBe(at("2026-11-14T00:00:00").toISOString());
+  });
+
+  it("jam layanan 17.00–00.00: buka sampai 23.59, tutup sejak 00.00; sweeper menutup sekali per hari", async () => {
+    const { isWithinPartnerServiceHours, partnerServiceClosedSince, partnerOrderBlockReason } = await import("@/lib/partner-hub-rules");
+    const hours = { open: "17:00", close: "00:00" };
+    expect(isWithinPartnerServiceHours(hours, at("2026-11-13T16:59:00"))).toBe(false);
+    expect(isWithinPartnerServiceHours(hours, at("2026-11-13T17:00:00"))).toBe(true);
+    expect(isWithinPartnerServiceHours(hours, at("2026-11-13T23:59:00"))).toBe(true);
+    expect(isWithinPartnerServiceHours(hours, at("2026-11-14T00:00:00"))).toBe(false);
+    expect(isWithinPartnerServiceHours(hours, at("2026-11-14T00:05:00"))).toBe(false);
+    expect(partnerServiceClosedSince(hours, at("2026-11-13T23:59:00"))).toBeNull();
+    expect(partnerServiceClosedSince(hours, at("2026-11-14T00:01:00"))?.toISOString()).toBe(at("2026-11-14T00:00:00").toISOString());
+    expect(partnerServiceClosedSince(hours, at("2026-11-14T10:00:00"))?.toISOString()).toBe(at("2026-11-14T00:00:00").toISOString());
+    const base = { hubEnabled: true, partnerStatus: "aktif", operationalStatus: "buka", linkActive: true, productStock: "available", serviceHours: hours };
+    expect(partnerOrderBlockReason({ ...base, at: at("2026-11-13T23:59:00") })).toBeNull();
+    expect(partnerOrderBlockReason({ ...base, at: at("2026-11-14T00:05:00") })).toMatch(/17\.00–00\.00/);
   });
 
   it("portal mitra: terlambat tidak lagi berbunyi 'dijadwalkan'", async () => {

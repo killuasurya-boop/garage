@@ -31,3 +31,29 @@ export async function attachPaymentProof(token: string, file: unknown) {
   await db.update(orders).set({ paymentProofUrl: url, paymentProofAt: now, updatedAt: now }).where(eq(orders.id, order.id));
   return { orderId: order.id, orderNo: order.orderNo, uploadedAt: now.toISOString() };
 }
+
+/**
+ * Pelanggan menekan "Kirim bukti ke WhatsApp" (Owner 1 Des 2026): catat waktu bukti dikirim lewat WA Admin tanpa file.
+ * Tidak mengubah status bayar — hanya mencegah tolak-otomatis "tanpa bukti" dan memasukkan pesanan ke tab kasir
+ * "Perlu dicek". Bukti yang sudah ada (file/WA sebelumnya) tidak ditimpa. Kasir tetap wajib mencocokkan transaksi.
+ */
+export async function markPaymentProofViaWhatsapp(token: string) {
+  const safeToken = token.trim();
+  if (safeToken.length < 12 || safeToken.length > 120) {
+    throw new ProfileFileError(400, "INVALID_TOKEN", "Token pesanan tidak valid.");
+  }
+  const db = getDb();
+  const [order] = await db
+    .select({ id: orders.id, orderNo: orders.orderNo, status: orders.status, paymentProofAt: orders.paymentProofAt })
+    .from(orders)
+    .where(eq(orders.invoiceTrackingToken, safeToken))
+    .limit(1);
+  if (!order) throw new ProfileFileError(404, "ORDER_NOT_FOUND", "Pesanan tidak ditemukan.");
+  if (CLOSED_STATUSES.includes(order.status)) {
+    return { orderId: order.id, orderNo: order.orderNo, sentAt: null };
+  }
+  if (order.paymentProofAt) return { orderId: order.id, orderNo: order.orderNo, sentAt: order.paymentProofAt.toISOString() };
+  const now = new Date();
+  await db.update(orders).set({ paymentProofAt: now, updatedAt: now }).where(eq(orders.id, order.id));
+  return { orderId: order.id, orderNo: order.orderNo, sentAt: now.toISOString() };
+}

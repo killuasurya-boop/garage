@@ -406,7 +406,7 @@ export function OrderAdminActions({
                 {mode === "confirm" && method !== "Cash" ? (
                   <div className="space-y-2" data-testid="order-admin-bni">
                     <label className="block space-y-1 text-sm font-semibold text-[#e4e4ea]">
-                      Referensi transaksi dari BNI Merchant
+                      Referensi transaksi dari BNI Merchant / DANA
                       <Input
                         value={reference}
                         onChange={(e) => setReference(e.target.value)}
@@ -424,7 +424,7 @@ export function OrderAdminActions({
                         className="mt-0.5 h-5 w-5 accent-[#e5484d]"
                         data-testid="order-admin-bni-checked"
                       />
-                      Sudah dicek di BNI Merchant: nominal &amp; waktu cocok
+                      Sudah dicek di BNI Merchant / aplikasi DANA: nominal &amp; waktu cocok
                     </label>
                     <p className="text-xs text-[#c4c4cc]">Wajib untuk pesanan menu digital (QR pelanggan).</p>
                   </div>

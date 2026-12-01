@@ -1,5 +1,14 @@
 # Laporan Owner — Menu Digital V3 (1 Des 2026)
 
+> **Pembaruan 1 Des 2026 malam (PR #289):** kode meja dimatikan. Alurnya sekarang:
+>
+> 1. Tamu memilih menu.
+> 2. Saat checkout tamu mengisi nama, memilih meja, menulis catatan, dan memilih cara bayar: QRIS, Transfer bank, atau DANA.
+> 3. Tamu menekan **Kirim bukti ke WhatsApp**. Detail pesanan sudah terisi otomatis.
+> 4. Tombol itu juga mencatat bahwa bukti sudah dikirim. Pesanan masuk ke tab kasir "Perlu dicek" dan **tidak pernah hilang otomatis**; hanya kasir yang boleh menolak. Lewat 30 menit belum dicek, kasir dan Owner diingatkan. Pesanan tanpa bukti sama sekali tetap batal otomatis setelah 30 menit.
+>
+> Kasir tetap wajib mencocokkan pembayaran sebelum pesanan dibuat. Mitra tutup otomatis jam 00.00.
+
 Status:
 
 - F0 dan F1 sudah **live** (PR #287, deploy #256).

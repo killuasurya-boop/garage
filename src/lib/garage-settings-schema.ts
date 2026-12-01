@@ -785,7 +785,7 @@ export const SETTINGS_CATEGORIES: SettingCategory[] = [
         label: "Dine-in QR wajib kode meja dari kasir",
         type: "boolean",
         defaultValue: DEFAULT_APP_SETTINGS.tableAccessRequired,
-        hint: "Nyala (disarankan) = kasir membuka meja di POS (pilih lantai → meja) lalu memberi kode 6 angka; tamu mengisi nomor meja + kode di menu digital. Mati = cadangan darurat: tamu memilih meja sendiri seperti dulu.",
+        hint: "Mati (bawaan, Owner 1 Des 2026) = tamu memilih meja sendiri saat checkout. Nyala = opsional untuk acara ramai: kasir membuka meja di POS (pilih lantai → meja) lalu memberi kode 6 angka; tamu mengisi nomor meja + kode.",
       },
       {
         key: "tableAccessMaxHours",
@@ -903,7 +903,7 @@ export const SETTINGS_CATEGORIES: SettingCategory[] = [
         label: "Jam tutup produk mitra",
         type: "text",
         defaultValue: DEFAULT_APP_SETTINGS.partnerServiceClose,
-        hint: "Format JJ:MM (WIB). Setelah jam ini pesanan produk mitra ditolak dan status mitra Buka/Jeda otomatis Tutup. Pesanan yang sudah masuk tetap diselesaikan.",
+        hint: "Format JJ:MM (WIB), bawaan 00:00 = tutup tengah malam. Setelah jam ini pesanan produk mitra ditolak dan status mitra Buka/Jeda otomatis Tutup. Pesanan yang sudah masuk tetap diselesaikan.",
       },
     ],
   },

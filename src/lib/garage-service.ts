@@ -10044,6 +10044,8 @@ export async function getCustomerOrderBillingSettings(outletId?: string) {
     digitalMenuMode,
     // Menu digital V3 F2: dine-in pakai nomor meja + kode dari kasir (bukan pilih meja sendiri).
     tableAccessRequired: settings.tableAccessRequired,
+    // Kode gabung meja 4 digit (bawaan mati): kartu kode di layar hasil pelanggan hanya tampil bila dinyalakan.
+    tableJoinCodeRequired: settings.tableJoinCodeRequired,
     // Produk mitra boleh dipesan pelanggan (masuk kasir dulu) — server tetap memvalidasi ulang.
     partnerCustomerSelfOrder: settings.partnerCustomerSelfOrder,
     serviceChargePct: settings.serviceChargePct,

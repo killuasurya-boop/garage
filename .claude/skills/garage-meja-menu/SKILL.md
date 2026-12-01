@@ -84,7 +84,9 @@ description: Aturan WAJIB meja (nomor, status, warna, hold, join code, pindah me
   aplikasi DANA"). Layar hasil: `PayToCard` (QRIS / nomor tujuan + Salin) + tombol utama "Kirim bukti ke WhatsApp" — pesan
   `buildPaymentProofMessage` terisi nama, meja, item, catatan, total, metode + tujuan, waktu, link invoice (WA tidak dibuka
   paksa; satu ketukan). Ketukan WA dicatat (`POST /api/customer/orders/proof-whatsapp` → `paymentProofAt` tanpa file):
-  masuk tab kasir "Perlu dicek" dan batas bayar diperpanjang jadi ≥ 120 menit (`unpaidLimitMinutes`; file bukti =
-  bebas tolak-otomatis), lalu tetap ditolak otomatis bila tak dilunasi. E-wallet menu digital = DANA saja. Kartu kode gabung 4 digit hanya tampil bila `tableJoinCodeRequired` nyala. POS: tombol "Buka sesi
+  masuk tab kasir "Perlu dicek" dan TIDAK PERNAH ditolak otomatis (sama dengan file bukti; keputusan Owner: "yang sudah
+  bayar tidak boleh hilang", malam Minggu ramai) — hanya kasir yang menolak. Lewat `unpaidOrderAutoRejectMinutes` tanpa
+  dilunasi → satu pengingat `digital_proof_waiting` ke kasir/Owner (`remindProofWaiting` di `garage-courier.ts`). Tanpa
+  bukti sama sekali tetap batal otomatis. E-wallet menu digital = DANA saja. Kartu kode gabung 4 digit hanya tampil bila `tableJoinCodeRequired` nyala. POS: tombol "Buka sesi
   meja" hanya saat `tableAccessRequired` nyala.
 

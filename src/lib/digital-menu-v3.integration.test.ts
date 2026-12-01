@@ -334,16 +334,21 @@ describe("Menu digital V3 F3 — verifikasi pembayaran BNI", () => {
     expect(first.sentAt).toBeTruthy();
     // Ditekan lagi: waktu bukti pertama tidak berubah.
     expect((await markPaymentProofViaWhatsapp(row.token!)).sentAt).toBe(first.sentAt);
-    // Codex #289: membuka WA belum tentu terkirim → bukan bebas selamanya; batas diperpanjang jadi 120 menit.
-    expect(await sweepUnpaidOrders(new Date(Date.now() + 60 * 60_000))).not.toContain(created.order.orderNo);
+    // Keputusan Owner (1 Des 2026): pesanan dengan bukti WA tidak pernah hilang otomatis — hanya kasir yang menolak.
+    expect(await sweepUnpaidOrders(new Date(Date.now() + 3 * 60 * 60_000))).not.toContain(created.order.orderNo);
     const after = await orderRow(created.order.id);
     expect(after).toMatchObject({ status: "awaiting_payment", paymentProofUrl: null });
     expect(after.paymentProofAt).toBeTruthy();
     expect(await ticketsFor(created.order.id)).toHaveLength(0);
     await expect(markPaymentProofViaWhatsapp("token-tidak-ada-123")).rejects.toMatchObject({ code: "ORDER_NOT_FOUND" });
-    // Lewat 120 menit tanpa dilunasi → tetap ditolak otomatis (meja tidak tertahan selamanya).
-    expect(await sweepUnpaidOrders(new Date(Date.now() + 3 * 60 * 60_000))).toContain(created.order.orderNo);
-    expect((await orderRow(created.order.id)).status).toBe("rejected");
+    // Lewat batas bayar: tetap ada + kasir/Owner diingatkan sekali (bukan ditolak).
+    await sweepUnpaidOrders(new Date(Date.now() + 5 * 60 * 60_000));
+    expect((await orderRow(created.order.id)).status).toBe("awaiting_payment");
+    const notes = await t.getDb()
+      .select()
+      .from(t.schema.staffNotifications)
+      .where(eq(t.schema.staffNotifications.dedupKey, `digital_proof_waiting:${created.order.id}`));
+    expect(notes).toEqual([expect.objectContaining({ audience: "cashier", kind: "digital_proof_waiting" })]);
   });
 });
 

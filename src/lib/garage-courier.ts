@@ -15,7 +15,6 @@ import {
   AUTO_REJECT_REASON,
   DELIVERY_STATUSES,
   isUnpaidOrderExpired,
-  unpaidLimitMinutes,
   validLatLng,
   type DeliveryStatus,
 } from "@/lib/garage-delivery-rules";
@@ -583,8 +582,45 @@ function systemSession(outlet: { id: string; code: string; name: string; timezon
 const digitalMenuOrderSql = sql`exists (select 1 from payments p where p.order_id = ${orders.id} and p.metadata->>'digitalMenu' = 'true')`;
 
 /** Sapu order belum bayar yang lewat batas. Mengembalikan nomor order yang ditolak. */
+/**
+ * Pengingat (Owner 1 Des 2026): order menu digital yang SUDAH mengirim bukti (file / WhatsApp) tapi belum dilunasi lewat
+ * batas bayar → satu notifikasi ke kasir (audiens "cashier" mencakup Owner/Manajer). Status order tidak diubah.
+ */
+async function remindProofWaiting(now: Date) {
+  const db = getDb();
+  const rows = await db
+    .select({ id: orders.id, orderNo: orders.orderNo, outletId: orders.outletId, fulfillment: orders.fulfillment, status: orders.status, createdAt: orders.createdAt })
+    .from(orders)
+    .where(
+      and(
+        digitalMenuOrderSql,
+        inArray(orders.status, ["pending_cashier", "awaiting_payment"]),
+        or(isNotNull(orders.paymentProofUrl), isNotNull(orders.paymentProofAt)),
+        lt(orders.createdAt, new Date(now.getTime() - 60_000)),
+      ),
+    )
+    .limit(50);
+  for (const order of rows) {
+    if (!order.outletId) continue;
+    const limit = (await getAppSettings(order.outletId)).unpaidOrderAutoRejectMinutes;
+    if (!isUnpaidOrderExpired(order, limit, now, { digitalMenu: true })) continue;
+    await notifyStaff({
+      outletId: order.outletId,
+      audience: "cashier",
+      kind: "digital_proof_waiting",
+      severity: "warning",
+      title: `${order.orderNo} bukti bayar belum dicek`,
+      body: `Pelanggan sudah mengirim bukti lebih dari ${limit} menit lalu. Cek BNI/DANA, lalu Final Bayar atau Tolak.`,
+      url: "/os?module=pos&qr=1",
+      orderId: order.id,
+      dedupKey: `digital_proof_waiting:${order.id}`,
+    }).catch(() => null);
+  }
+}
+
 export async function sweepUnpaidOrders(now: Date = new Date()) {
   const db = getDb();
+  await remindProofWaiting(now).catch((error) => console.error("[auto-reject] pengingat bukti gagal", error));
   const candidates = await db
     .select({
       id: orders.id,
@@ -593,8 +629,6 @@ export async function sweepUnpaidOrders(now: Date = new Date()) {
       fulfillment: orders.fulfillment,
       status: orders.status,
       createdAt: orders.createdAt,
-      paymentProofAt: orders.paymentProofAt,
-      paymentProofUrl: orders.paymentProofUrl,
       digitalMenu: sql<boolean>`${digitalMenuOrderSql}`,
     })
     .from(orders)
@@ -604,9 +638,10 @@ export async function sweepUnpaidOrders(now: Date = new Date()) {
         or(inArray(orders.fulfillment, ["takeaway", "delivery"]), digitalMenuOrderSql),
         inArray(orders.status, ["pending_cashier", "awaiting_payment"]),
         lt(orders.createdAt, new Date(now.getTime() - 60_000)),
-        // Order menu digital yang sudah mengunggah FILE bukti bayar tidak pernah ditolak otomatis — kasir yang memutuskan.
-        // Tombol WhatsApp saja (paymentProofAt tanpa file) hanya memperpanjang batas (unpaidLimitMinutes).
-        not(and(digitalMenuOrderSql, isNotNull(orders.paymentProofUrl))!),
+        // Keputusan Owner (1 Des 2026, "jangan sampai yang sudah bayar tiba-tiba hilang"): order menu digital yang sudah
+        // mengirim bukti — unggah file ATAU tombol "Kirim bukti ke WhatsApp" (paymentProofAt) — TIDAK PERNAH ditolak
+        // otomatis; hanya kasir yang menolak. Kasir diingatkan lewat remindProofWaiting.
+        not(and(digitalMenuOrderSql, or(isNotNull(orders.paymentProofUrl), isNotNull(orders.paymentProofAt)))!),
       ),
     )
     .limit(50);
@@ -618,9 +653,7 @@ export async function sweepUnpaidOrders(now: Date = new Date()) {
     const outlet = outletRows.find((row) => row.id === order.outletId) ?? outletRows[0];
     if (!outlet) continue;
     const settings = await getAppSettings(outlet.id);
-    const limit = unpaidLimitMinutes(settings.unpaidOrderAutoRejectMinutes, {
-      whatsappProof: Boolean(order.digitalMenu && order.paymentProofAt && !order.paymentProofUrl),
-    });
+    const limit = settings.unpaidOrderAutoRejectMinutes;
     const expiryOptions = { digitalMenu: Boolean(order.digitalMenu) };
     if (!isUnpaidOrderExpired(order, limit, now, expiryOptions)) {
       // Peringatan 5 menit sebelum batal otomatis.

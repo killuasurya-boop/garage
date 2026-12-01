@@ -60,7 +60,14 @@ description: Aturan WAJIB meja (nomor, status, warna, hold, join code, pindah me
   (`TABLE_ACCESS_REQUIRED`). Reset kode (alasan wajib, audit) / kosongkan meja (menghapus kolom akses) / pindah meja (kode
   sama, sesi baru) mematikan token lama. Kode hanya di data staf (`TableLiveRow.access`), tidak pernah di peta publik/audit.
   Meja kosong yang sudah dibuka = status live `seated` (pelanggan: Terisi). Umur sesi = `tableAccessMaxHours` (default 6).
-- Digital Menu V3 F3–F5 (Owner 30 Nov 2026, RENCANA — belum diterapkan; cek status fase di `docs/digital-menu-v3/AUDIT-2026-11-30.md`):
+- Digital Menu V3 F3 verifikasi BNI (DITERAPKAN 1 Des 2026): Final Bayar order `digitalMenu` wajib referensi transaksi BNI
+  DIKETIK KASIR (≥ 6 huruf/angka; referensi pelanggan tidak dipakai) + `bniChecked: true` (`digitalMenuVerificationError`);
+  metadata `verifiedBy/verifiedByName/verifiedAt/verificationNote`. `payments.reference_key` + unique index parsial
+  (captured, migrasi 0215) = satu transaksi tidak bisa melunasi 2 order. `sweepUnpaidOrders` juga menolak order menu digital
+  (termasuk dine-in) TANPA bukti setelah `unpaidOrderAutoRejectMinutes`; yang sudah kirim bukti tidak pernah ditolak otomatis.
+  POS: dialog Final Bayar (centang "Sudah dicek di BNI Merchant"), Belum Bayar filter "Perlu dicek BNI", Lihat bukti, Tolak.
+  Tiket Bar/Dapur & capture satu transaksi → tidak ada kondisi "lunas tanpa tiket" (tidak perlu kirim ulang produksi).
+- Digital Menu V3 F4–F5 (Owner 30 Nov 2026, RENCANA — belum diterapkan; cek status fase di `docs/digital-menu-v3/AUDIT-2026-11-30.md`):
   bayar-dulu-baru-produksi hanya untuk order pelanggan menu digital; menu digital hanya QRIS & Transfer (tanpa tunai);
   satu QR umum + nomor meja + kode akses dari kasir (satu sesi aktif per meja, teman satu meja = kode sama); kasir memilih
   lantai Atas/Bawah saat membuka sesi meja; tanpa full screen. Prompt kerja: `docs/digital-menu-v3/PROMPT-V3.md`.

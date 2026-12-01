@@ -89,7 +89,8 @@ Status 5 Nov 2026 (master prompt "Premium Interactive Menu & AYA 3D"):
 - AYA 3D = `aya-stage-3d.tsx` (lazy `three@0.180.0`): layer resmi V5 (`public/garage-brand/aya/v5/layers/`) berlapis + wajah
   kanvas dari koordinat layer wajah; 10 state (`aya-presence.ts`); fallback 2D (tanpa WebGL / hemat data / ≤2 core).
   Bukan GLB (paket V5 hanya SVG).
-- Welcome fullscreen (`welcome-v5.tsx`, sekali per sesi tab) + `FullscreenExitV5`; Pilih Meja info-saja di mode
+- Welcome (`welcome-v5.tsx`, sekali per sesi tab) TANPA fullscreen sejak menu digital V3 (Owner 30 Nov 2026: tidak ada
+  fitur Full Screen di menu digital; satu tombol "Mulai lihat menu" + suara AYA opsional); Pilih Meja info-saja di mode
   `waiter_list` (`table-info-v5.tsx`, hanya GET meja aktif, tidak menahan meja).
 
 Rencana fase: F1 fondasi (token #D43A3A, font, AYA V5 di semua layar + rig jalan/lari) -> F2 layout menu

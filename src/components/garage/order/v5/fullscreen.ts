@@ -1,3 +1,4 @@
+// Dipakai POS (Theme Studio). Menu digital pelanggan TIDAK lagi memakai fullscreen sejak V3 (Owner 30 Nov 2026).
 // Fullscreen API dengan prefiks lama (Safari iPad: webkit*). iPhone Safari tidak punya API ini
 // untuk elemen halaman → pemanggil memakai fallback tata letak imersif (tinggi viewport dinamis).
 type FsDocument = Document & {

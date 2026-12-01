@@ -68,7 +68,7 @@ import { flyToList, playMenuSfx } from "@/components/garage/order/v5/menu-feedba
 import { AyaChatV5 } from "@/components/garage/order/v5/aya-chat-v5";
 import type { AyaNav } from "@/components/garage/order/v5/aya-menu-assistant";
 import { AyaNavGuideV5, spotlightElement, type AyaNavGuideState } from "@/components/garage/order/v5/aya-nav-guide";
-import { FullscreenExitV5, WelcomeV5, welcomeSeen } from "@/components/garage/order/v5/welcome-v5";
+import { WelcomeV5, welcomeSeen } from "@/components/garage/order/v5/welcome-v5";
 import { TableInfoPickerV5, readTableInfo, writeTableInfo, type TableInfo } from "@/components/garage/order/v5/table-info-v5";
 import { MENU_TOAST_MS, MenuToastStackV5, SuccessCheckV5, pushMenuToast, type MenuToast } from "@/components/garage/order/v5/toast-v5";
 import { OrderHelpSheet } from "@/components/garage/order/order-help-sheet";
@@ -846,7 +846,7 @@ export function MemberOrderPage({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [navTab, setNavTab] = useState<BottomNavTab>("home");
   const [ayaChatOpen, setAyaChatOpen] = useState(false);
-  // Master prompt V5: navigasi pintar AYA, welcome fullscreen, meja info (mode Daftar Pilihan), muat ulang menu.
+  // Master prompt V5: navigasi pintar AYA, welcome (tanpa fullscreen sejak V3), meja info (mode Daftar Pilihan), muat ulang menu.
   const [ayaExpandToken, setAyaExpandToken] = useState(0);
   const [ayaNavGuide, setAyaNavGuide] = useState<AyaNavGuideState | null>(null);
   const [ayaAutoNav, setAyaAutoNav] = useState(true);
@@ -1205,7 +1205,7 @@ export function MemberOrderPage({
   const tableAccessMode = needsTable && billingSettings.tableAccessRequired !== false;
   const [accessFloor, setAccessFloor] = useState<number | null>(null);
 
-  // Welcome fullscreen (sekali per sesi tab), meja info & pilihan navigasi AYA dipulihkan dari sessionStorage.
+  // Welcome (sekali per sesi tab, tanpa fullscreen — V3), meja info & pilihan navigasi AYA dipulihkan dari sessionStorage.
   useEffect(() => {
     if (staffOrder) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage hanya ada di client
@@ -3207,7 +3207,6 @@ export function MemberOrderPage({
       {!staffOrder ? (
         <AyaNavGuideV5 guide={ayaNavGuide} onBackToAya={backToAya} onCancel={cancelAyaNav} onDismiss={dismissAyaNav} />
       ) : null}
-      {!staffOrder ? <FullscreenExitV5 /> : null}
       {welcomeOpen ? (
         <WelcomeV5
           tableLabel={effectiveOrderType === "dine-in" ? (infoTableLabel ?? qrContext.tableLabel) : null}

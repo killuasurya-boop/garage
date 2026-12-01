@@ -103,6 +103,17 @@ describe("Menu digital V3 — tidak lunas = tidak diproduksi", () => {
     expect((await ticketsFor(created.order.id)).length).toBeGreaterThan(0);
   });
 
+  it("pisah bill order belum lunas: bill pecahan tetap tidak bisa diterima ke Bar/Dapur", async () => {
+    const { eq } = await import("drizzle-orm");
+    const created = await digitalOrder({ items: [{ itemId: "itm-coffee", variantId: "reg", qty: 2 }] });
+    const [line] = await t.getDb().select().from(t.schema.orderItems).where(eq(t.schema.orderItems.orderId, created.order.id));
+    const split = await svc.splitCustomerOrder(created.order.id, { items: [{ orderItemId: line.id, qty: 1 }] }, as("Kasir"));
+    await expect(svc.updateCustomerOrderStatus(split.child.id, { action: "accept" }, as("Kasir"))).rejects.toMatchObject({
+      code: "DIGITAL_MENU_PAYMENT_REQUIRED",
+    });
+    expect(await ticketsFor(split.child.id)).toHaveLength(0);
+  });
+
   it("tolak tetap boleh dan tidak membuat tiket", async () => {
     const created = await digitalOrder({ paymentMethod: "Bank Transfer" });
     await svc.updateCustomerOrderStatus(created.order.id, { action: "reject", reason: "Transfer tidak ditemukan di BNI" }, as("Kasir"));

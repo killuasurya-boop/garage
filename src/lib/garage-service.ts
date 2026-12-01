@@ -1,7 +1,7 @@
 import { deliveryOutletScope, transitionDeliveryInTx } from "@/lib/delivery-workflow";
 import { createHash, randomBytes, randomInt, randomUUID } from "crypto";
 import { parseDigitalMenuMode } from "@/lib/digital-menu-mode";
-import { DIGITAL_MENU_CASH_MESSAGE, digitalMenuActionBlock, isDigitalMenuPaymentMethod } from "@/lib/digital-menu-v3";
+import { DIGITAL_MENU_CASH_MESSAGE, digitalMenuActionBlock, isDigitalMenuOrderPayment, isDigitalMenuPaymentMethod } from "@/lib/digital-menu-v3";
 
 import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, lte, ne, not, notIlike, notInArray, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -16705,6 +16705,8 @@ export async function splitCustomerOrder(
         invoiceStatus: "pending",
         cashFlowStatus: cashState === "waiting_customer_cash" ? cashState : null,
         splitFromOrderNo: order.orderNo,
+        // Menu digital V3: bill pecahan tetap "bayar dulu baru diproduksi" (review #287).
+        ...(paymentRows.some((payment) => isDigitalMenuOrderPayment(payment.metadata)) ? { digitalMenu: true } : {}),
       },
     });
 

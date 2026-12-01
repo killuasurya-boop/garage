@@ -779,6 +779,12 @@ export type PublicOrderStatus = {
   invoiceWebUrl?: string | null;
   whatsappInvoiceUrl?: string | null;
   tableJoin?: { tableNumber: string; tableLabel: string; joinCode: string } | null;
+  /** Menu digital V3 F4: order menu digital (tahapan bayar ditampilkan). */
+  digitalMenu?: boolean;
+  /** Pelanggan sudah mengunggah bukti bayar (belum berarti lunas). */
+  proofUploaded?: boolean;
+  /** Ditolak kasir vs kedaluwarsa (batas bayar habis). */
+  closedReason?: "rejected" | "expired" | null;
   updatedAt: string;
 };
 

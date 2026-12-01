@@ -81,6 +81,7 @@ import {
   type TableHoldState,
 } from "@/components/garage/order/customer-table-picker";
 import { TableAccessEntry, accessHold, floorText, readTableAccessStatus } from "@/components/garage/order/table-access-entry";
+import { PaymentJourney } from "@/components/garage/order/payment-journey";
 import {
   QuantityControl,
   cartKey,
@@ -2779,7 +2780,7 @@ export function MemberOrderPage({
                     <p className="mt-1 text-sm leading-6 text-garage-dim">{orderStatus.message}</p>
                   </div>
                 </div>
-                <OrderTracker status={orderStatus} />
+                {orderStatus.digitalMenu ? <PaymentJourney status={orderStatus} /> : <OrderTracker status={orderStatus} />}
                 {orderStatus.tableJoin ? (
                   <div className="mt-3">
                     <TableJoinCodeCard tableLabel={orderStatus.tableJoin.tableLabel} joinCode={orderStatus.tableJoin.joinCode} />
@@ -2812,10 +2813,12 @@ export function MemberOrderPage({
                       <div className="flex items-start gap-3">
                         <SuccessCheckV5 className="mt-0.5 size-9 shrink-0" />
                         <div className="min-w-0 flex-1">
-                          <p className="gm5-title text-lg leading-tight text-[#86efac]">Berhasil!</p>
+                          <p className="gm5-title text-lg leading-tight text-[#86efac]">
+                            {lastOrder.order.digitalMenu ? "Pesanan dibuat" : "Berhasil!"}
+                          </p>
                           <p className="text-base font-bold text-white">
-                            <span className="font-mono tabular-nums">{lastOrder.order.orderNo}</span> menunggu
-                            validasi kasir
+                            <span className="font-mono tabular-nums">{lastOrder.order.orderNo}</span>{" "}
+                            {lastOrder.order.digitalMenu ? "— belum lunas" : "menunggu validasi kasir"}
                           </p>
                           <p className="mt-1 text-sm leading-6 text-garage-dim">
                             {orderStatus?.message ??
@@ -2824,7 +2827,7 @@ export function MemberOrderPage({
                           <span className="mt-2 inline-flex rounded-sm border border-garage-line-2 px-2 py-0.5 text-xs font-bold text-garage-dim">
                             {lastOrder.order.paymentMethod ?? "Cash"}
                           </span>
-                          <OrderTracker status={orderStatus} />
+                          {orderStatus?.digitalMenu ? <PaymentJourney status={orderStatus} /> : <OrderTracker status={orderStatus} />}
                           {(orderStatus?.tableJoin?.joinCode ?? lastOrder.joinCode) && lastOrder.order.fulfillment === "dine-in" ? (
                             <div className="mt-3">
                               <TableJoinCodeCard

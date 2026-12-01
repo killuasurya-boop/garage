@@ -69,3 +69,89 @@ export function digitalMenuVerificationError(input: DigitalMenuVerificationInput
   }
   return null;
 }
+
+// ─── F4 tahapan pesanan untuk pelanggan (Owner 1 Des 2026) ───────────────────────────────────────────────────────────
+// Pelanggan harus bisa membedakan: pesanan dibuat ≠ bukti terkirim ≠ lunas ≠ sedang dibuat. Satu langkah aktif.
+
+/** Alasan tolak otomatis batas bayar (lihat AUTO_REJECT_REASON di garage-delivery-rules). */
+export function isExpiryRejection(reason: string | null | undefined) {
+  return typeof reason === "string" && /^Tidak dibayar dalam \d+ menit/.test(reason);
+}
+
+export type JourneyInput = {
+  orderStatus: string;
+  kitchenStatus: string;
+  proofUploaded: boolean;
+  closedReason?: "rejected" | "expired" | null;
+  rejectionReason?: string | null;
+};
+
+export type JourneyStep = { key: string; label: string; hint: string; state: "done" | "current" | "todo" };
+
+export type Journey = {
+  /** "closed" = ditolak/kedaluwarsa; selain itu urutan langkah normal. */
+  outcome: "open" | "closed";
+  headline: string;
+  detail: string;
+  steps: JourneyStep[];
+};
+
+const STEP_DEFS = [
+  { key: "created", label: "Pesanan dibuat", hint: "Pesananmu sudah tercatat." },
+  { key: "proof", label: "Bukti terkirim", hint: "Bukti bayar sudah kamu kirim. Belum lunas sampai kasir mengecek." },
+  { key: "checking", label: "Dicek kasir", hint: "Kasir mencocokkan transaksimu di BNI Merchant." },
+  { key: "paid", label: "Lunas", hint: "Pembayaran sudah diverifikasi kasir." },
+  { key: "making", label: "Sedang dibuat", hint: "Bar/Dapur sedang membuat pesananmu." },
+  { key: "ready", label: "Siap", hint: "Pesananmu siap." },
+  { key: "done", label: "Selesai", hint: "Terima kasih!" },
+] as const;
+
+/** Indeks langkah aktif (-1 = semua selesai). Langkah sebelum aktif = selesai. */
+function currentIndex(input: JourneyInput) {
+  const paid = input.orderStatus === "paid" || input.orderStatus === "completed";
+  if (!paid) return input.proofUploaded ? 2 : 1; // Dicek kasir / Bukti terkirim (yang harus dilakukan pelanggan)
+  if (input.kitchenStatus === "delivered" || input.kitchenStatus === "completed") return -1;
+  if (input.kitchenStatus === "ready") return 5;
+  return 4; // lunas: antre / sedang dibuat
+}
+
+/** Tahapan pesanan menu digital untuk HP pelanggan (murni, tanpa data rahasia). */
+export function paymentJourney(input: JourneyInput): Journey {
+  if (input.orderStatus === "rejected" || input.closedReason) {
+    const expired = input.closedReason === "expired" || isExpiryRejection(input.rejectionReason);
+    return {
+      outcome: "closed",
+      headline: expired ? "Pesanan kedaluwarsa" : "Pesanan ditolak",
+      detail: expired
+        ? `${input.rejectionReason ?? "Batas bayar habis"}. Tidak ada tagihan. Silakan pesan lagi bila masih ingin memesan.`
+        : `${input.rejectionReason ?? "Ditolak kasir"}. Hubungi kasir bila kamu sudah membayar.`,
+      steps: [],
+    };
+  }
+  const current = currentIndex(input);
+  const steps = STEP_DEFS.map((def, index) => ({
+    ...def,
+    state: (current === -1 || index < current ? "done" : index === current ? "current" : "todo") as JourneyStep["state"],
+  }));
+  const headline =
+    current === 1
+      ? "Bayar lalu kirim bukti"
+      : current === 2
+        ? "Bukti terkirim — menunggu dicek kasir"
+        : current === 4
+          ? "Lunas — pesanan sedang dibuat"
+          : current === 5
+            ? "Pesanan siap"
+            : "Selesai";
+  return {
+    outcome: "open",
+    headline,
+    detail:
+      current === 1
+        ? "Bayar lewat QRIS/Transfer, lalu kirim bukti di bawah. Pesanan dibuat setelah kasir mengecek pembayaranmu."
+        : current === 2
+          ? "Bukti bukan tanda lunas. Kasir mencocokkan transaksimu di BNI Merchant."
+          : STEP_DEFS[current === -1 ? 6 : current].hint,
+    steps,
+  };
+}

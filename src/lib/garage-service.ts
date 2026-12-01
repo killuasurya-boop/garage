@@ -11,7 +11,7 @@ import {
   signTableAccess,
   verifyTableAccess,
 } from "@/lib/table-access";
-import { DIGITAL_MENU_CASH_MESSAGE, digitalMenuActionBlock, digitalMenuVerificationError, isDigitalMenuOrderPayment, isDigitalMenuPaymentMethod } from "@/lib/digital-menu-v3";
+import { DIGITAL_MENU_CASH_MESSAGE, digitalMenuActionBlock, digitalMenuVerificationError, isDigitalMenuOrderPayment, isDigitalMenuPaymentMethod, isExpiryRejection } from "@/lib/digital-menu-v3";
 
 import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, lte, ne, not, notIlike, notInArray, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -8442,6 +8442,21 @@ export async function getPublicCustomerOrderStatus(id: string) {
     // Kode gabung meja untuk teman semeja — hanya lewat id order (UUID).
     tableJoin: lookedUpById ? await getJoinCodeForOrder(invoiceReadyOrder.id) : null,
     message: publicStatusMessage(invoiceReadyOrder.status, kitchenStatus),
+    // Menu digital V3 F4: tahapan bayar di HP pelanggan (bukti terkirim ≠ lunas; ditolak vs kedaluwarsa).
+    digitalMenu: (
+      await db
+        .select({ id: payments.id })
+        .from(payments)
+        .where(and(eq(payments.orderId, invoiceReadyOrder.id), sql`${payments.metadata}->>'digitalMenu' = 'true'`))
+        .limit(1)
+    ).length > 0,
+    proofUploaded: Boolean(invoiceReadyOrder.paymentProofAt),
+    closedReason:
+      invoiceReadyOrder.status === "rejected"
+        ? isExpiryRejection(invoiceReadyOrder.rejectionReason)
+          ? ("expired" as const)
+          : ("rejected" as const)
+        : null,
     updatedAt: invoiceReadyOrder.updatedAt.toISOString(),
   };
 }

@@ -5,13 +5,15 @@
 // yang sudah ada. Hanya tampilan + panggilan API; aturan ada di server (`openTableAccessSession`). Warna = token --pos-*.
 
 import { useMemo, useState } from "react";
-import { KeyRound, RefreshCw } from "lucide-react";
+import { KeyRound, Printer, RefreshCw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { garageApi } from "@/lib/api-client";
 import type { TableLiveRow } from "@/lib/garage-api-types";
 import { defaultTableFloor } from "@/lib/garage-tables";
+import { printDocument } from "@/lib/print-client";
+import { buildTableAccessSlip } from "@/lib/table-access-slip";
 
 type Opened = { tableNumber: string; tableLabel: string; floor: number | null; code: string; expiresAt: string };
 
@@ -37,6 +39,49 @@ export function openableTables(rows: TableLiveRow[], floor: number) {
       row.status === "empty" &&
       !row.needsCleaning &&
       !row.access,
+  );
+}
+
+/** Cetak slip kode meja ke printer kasir (V3 F4). Mengembalikan pesan untuk kasir. */
+async function printAccessSlip(opened: Opened) {
+  try {
+    const response = await printDocument((width) =>
+      buildTableAccessSlip(
+        { tableLabel: opened.tableLabel, floorLabel: floorName(opened.floor), code: opened.code, expiresAt: opened.expiresAt },
+        { width },
+      ),
+    );
+    return response.ok ? "Slip kode dicetak." : "Printer tidak merespons. Sebutkan kode secara langsung ke tamu.";
+  } catch {
+    return "Printer tidak merespons. Sebutkan kode secara langsung ke tamu.";
+  }
+}
+
+function PrintCodeButton({ opened }: { opened: Opened }) {
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  return (
+    <div className="grid gap-1">
+      <Button
+        type="button"
+        variant="outline"
+        className="min-h-10 gap-2"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          setNote(await printAccessSlip(opened));
+          setBusy(false);
+        }}
+        data-testid="pos-table-access-print"
+      >
+        <Printer className="size-4" aria-hidden /> {busy ? "Mencetak…" : "Cetak kode"}
+      </Button>
+      {note ? (
+        <p role="status" className="text-sm text-[var(--pos-muted)]">
+          {note}
+        </p>
+      ) : null}
+    </div>
   );
 }
 
@@ -111,6 +156,7 @@ export function PosV6TableAccessButton({ rows, onChanged }: { rows: TableLiveRow
           {opened ? (
             <div className="grid gap-3">
               <CodeDisplay opened={opened} />
+              <PrintCodeButton opened={opened} />
               <Button type="button" className="min-h-11" onClick={() => reset(false)} data-testid="pos-table-access-done">
                 Selesai
               </Button>
@@ -211,6 +257,7 @@ export function PosV6TableAccessDetail({ row, onChanged }: { row: TableLiveRow; 
   return (
     <div className="grid gap-2" data-testid="pos-table-access-detail">
       <CodeDisplay opened={current} />
+      <PrintCodeButton opened={current} />
       {resetting ? (
         <div className="grid gap-2">
           <input

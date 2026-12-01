@@ -49,7 +49,8 @@ async function orderRow(orderId: string) {
 let tableNo = 10;
 /** Kasir membuka meja (F2) lalu tamu masuk dengan kodenya → token sesi meja. */
 async function accessToken(table: string) {
-  const opened = await svc.openTableAccessSession(table, { floor: 1 }, as("Kasir"));
+  // Meja 01–25 = Lantai Bawah (1), 26–50 = Lantai Atas (2).
+  const opened = await svc.openTableAccessSession(table, { floor: Number(table) > 25 ? 2 : 1 }, as("Kasir"));
   const joined = await svc.joinTableAccess({ tableNumber: table, code: opened.code, outletId });
   return joined.token as string;
 }
@@ -273,5 +274,27 @@ describe("Menu digital V3 F3 — verifikasi pembayaran BNI", () => {
     expect(rejected).not.toContain(withProof.order.orderNo);
     expect((await orderRow(noProof.order.id)).status).toBe("rejected");
     expect((await orderRow(withProof.order.id)).status).toBe("awaiting_payment");
+  });
+});
+
+describe("Menu digital V3 F4 — status publik untuk tahapan pelanggan", () => {
+  it("digitalMenu, proofUploaded, closedReason expired vs rejected", async () => {
+    const { eq } = await import("drizzle-orm");
+    const { sweepUnpaidOrders } = await import("@/lib/garage-courier");
+    const created = await digitalOrder();
+    let status = await svc.getPublicCustomerOrderStatus(created.order.id);
+    expect(status).toMatchObject({ digitalMenu: true, proofUploaded: false, closedReason: null });
+
+    await t.getDb().update(t.schema.orders).set({ paymentProofAt: new Date() }).where(eq(t.schema.orders.id, created.order.id));
+    status = await svc.getPublicCustomerOrderStatus(created.order.id);
+    expect(status.proofUploaded).toBe(true);
+
+    const expiring = await digitalOrder();
+    await sweepUnpaidOrders(new Date(Date.now() + 2 * 60 * 60_000));
+    expect((await svc.getPublicCustomerOrderStatus(expiring.order.id)).closedReason).toBe("expired");
+
+    const rejected = await digitalOrder();
+    await svc.updateCustomerOrderStatus(rejected.order.id, { action: "reject", reason: "Pembayaran tidak ditemukan di BNI" }, as("Kasir"));
+    expect((await svc.getPublicCustomerOrderStatus(rejected.order.id)).closedReason).toBe("rejected");
   });
 });

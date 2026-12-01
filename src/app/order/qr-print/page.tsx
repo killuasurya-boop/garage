@@ -109,6 +109,9 @@ export default async function QrPrintPage({ searchParams }: QrPrintPageProps) {
   // QR menu takeaway (meja kasir / pintu / brosur): /order tanpa meja → otomatis Take away.
   const takeawayUrl = new URL("/order?source=qr_takeaway", base.baseUrl).toString();
   const takeawayQr = await QRCode.toDataURL(takeawayUrl, { width: 480, margin: 2, errorCorrectionLevel: "M" });
+  // QR UMUM menu digital V3 (Owner 30 Nov 2026): satu QR untuk semua meja; tamu mengisi nomor meja + kode dari kasir.
+  const genericUrl = new URL("/order?source=qr", base.baseUrl).toString();
+  const genericQr = await QRCode.toDataURL(genericUrl, { width: 480, margin: 2, errorCorrectionLevel: "M" });
   // QR sambung WiFi (tetap, tidak perlu cetak ulang): password harian ada di login hotspot, bukan di QR.
   const wifi = await getWifiSettings().catch(() => null);
   const wifiQr = wifi?.enabled ? await QRCode.toDataURL(wifiJoinQrPayload(wifi.ssid), { width: 480, margin: 2, errorCorrectionLevel: "M" }) : null;
@@ -188,6 +191,24 @@ export default async function QrPrintPage({ searchParams }: QrPrintPageProps) {
           Untuk percetakan: pakai PDF. PNG cocok untuk 1–5 meja (HP bisa memblokir banyak unduhan).
         </span>
       </div>
+
+      <section className="takeaway-qr" aria-label="QR umum menu digital" data-testid="qr-generic">
+        <img src={genericQr} alt="QR umum menu digital" width={160} height={160} />
+        <div className="takeaway-text">
+          <span className="info-label">QR Umum Menu Digital (semua meja)</span>
+          <p>
+            Satu QR untuk semua meja. Tamu scan → <b>Makan di Tempat</b> → isi <b>nomor meja + kode 6 angka</b> dari kasir
+            (kasir membuka meja di POS → Meja → Buka sesi meja).
+          </p>
+          <span className="info-value">{genericUrl}</span>
+          <a className="qr-btn qr-btn-ghost" href="/api/customer/qr-card?generic=1" target="_blank" rel="noreferrer">
+            <Download size={16} aria-hidden /> Kartu siap cetak (SVG)
+          </a>
+          <a className="qr-btn qr-btn-ghost" href={genericQr} download="GARAGE-QR-Umum-Menu-Digital.png">
+            <Download size={16} aria-hidden /> Unduh PNG
+          </a>
+        </div>
+      </section>
 
       <section className="takeaway-qr" aria-label="QR menu takeaway">
         <img src={takeawayQr} alt="QR menu takeaway" width={160} height={160} />

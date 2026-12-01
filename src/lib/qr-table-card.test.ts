@@ -3,7 +3,7 @@ import PDFDocument from "pdfkit";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 
-import { garageQrOrderUrl } from "@/lib/garage-qr";
+import { garageQrGenericUrl, garageQrOrderUrl } from "@/lib/garage-qr";
 import { ALL_TABLE_NUMBERS } from "@/lib/garage-tables";
 import { buildCardLayout, CARD_CONTACT, drawCardPdf, renderCardSvg, type CardItem } from "@/lib/qr-table-card";
 
@@ -53,6 +53,20 @@ describe("Kartu QR meja", () => {
       .map((item) => item.text);
     expect(texts).toEqual(expect.arrayContaining([CARD_CONTACT.whatsapp, CARD_CONTACT.website, CARD_CONTACT.phone, "MEJA", "WEBSITE"]));
     expect(CARD_CONTACT.whatsapp).toBe("+62 851-2155-2341");
+  });
+
+  it("kartu QR umum (menu digital V3): tanpa nomor meja, QR terpindai = /order?source=qr", async () => {
+    const outlet = "0f3c2a1e-5b6d-4e7f-8a9b-0c1d2e3f4a5b";
+    const url = garageQrGenericUrl(BASE, outlet);
+    const items = buildCardLayout(null, url);
+    const texts = items.filter((item): item is Extract<CardItem, { t: "text" }> => item.t === "text").map((item) => item.text);
+    expect(texts).toEqual(expect.arrayContaining(["PESAN", "Isi nomor", "meja + kode", "dari kasir"]));
+    expect(texts).not.toContain("MEJA");
+    const decoded = new URL((await scanCard(renderCardSvg(items, null))) as string);
+    expect(decoded.pathname).toBe("/order");
+    expect(decoded.searchParams.get("source")).toBe("qr");
+    expect(decoded.searchParams.get("table")).toBeNull();
+    expect(decoded.searchParams.get("outletId")).toBe(outlet);
   });
 
   it("PDF: 2 kartu per halaman A4 landscape, tanpa error", async () => {

@@ -163,4 +163,11 @@ describe("Sesi meja — order menu digital", () => {
       }),
     ).resolves.toBeTruthy();
   });
+
+  it("meja yang masih punya tagihan berjalan tidak bisa dibuka (dicek di bawah kunci baris)", async () => {
+    // Meja 13 terisi pesanan waiter dari tes sebelumnya (tagihan hidup, belum ada sesi akses).
+    await expect(svc.openTableAccessSession("13", { floor: 1 }, as("Kasir"))).rejects.toMatchObject({
+      code: "TABLE_IN_USE",
+    });
+  });
 });

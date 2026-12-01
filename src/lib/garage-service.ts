@@ -7937,6 +7937,14 @@ export async function openTableAccessSession(table: string, input: { floor: numb
     if (session?.status === "reserved") {
       throw new TableAccessError("TABLE_NOT_READY", "Meja sedang direservasi. Batalkan reservasi dulu.");
     }
+    // Meja yang masih punya tagihan hidup (pesanan kasir/waiter/alur lama) tidak boleh dibuka: kode baru akan
+    // memberi akses ke tagihan tamu lain (Codex #288). Dicek di bawah kunci baris, bukan dari daftar meja di layar.
+    if (state.occupied) {
+      throw new TableAccessError(
+        "TABLE_IN_USE",
+        "MEJA SEDANG DIGUNAKAN. Masih ada tagihan berjalan di meja ini — selesaikan atau kosongkan meja dulu.",
+      );
+    }
     if (session?.accessSessionId && !accessSessionExpired(session.accessOpenedAt, state.now, maxHours)) {
       throw new TableAccessError(
         "TABLE_IN_USE",

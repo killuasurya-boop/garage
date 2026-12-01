@@ -242,6 +242,20 @@ describe("Menu digital V3 F3 — verifikasi pembayaran BNI", () => {
     ).rejects.toBeTruthy();
   });
 
+  it("Konfirmasi lunas Owner/Manajer (admin) memakai aturan yang sama: tanpa referensi ditolak, lengkap → lunas", async () => {
+    const created = await digitalOrder();
+    await expect(
+      svc.confirmOrderPayment(created.order.id, { paymentMethod: "QRIS", reason: "cek mutasi" }, as("Owner")),
+    ).rejects.toMatchObject({ code: "DIGITAL_MENU_REFERENCE_REQUIRED" });
+    await svc.confirmOrderPayment(
+      created.order.id,
+      { paymentMethod: "QRIS", reason: "cek mutasi", paymentReference: "OWNER-QRIS-4411", bniChecked: true },
+      as("Owner"),
+    );
+    expect((await orderRow(created.order.id)).status).toBe("paid");
+    expect((await ticketsFor(created.order.id)).length).toBeGreaterThan(0);
+  });
+
   it("order non-menu-digital tidak butuh centang BNI (alur lama tetap)", async () => {
     tableNo += 1;
     const created = await svc.createCustomerOrder({

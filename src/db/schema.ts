@@ -2199,6 +2199,14 @@ export const tableSessions = pgTable(
     // Kode gabung 4 digit untuk teman semeja (dibuat saat pesanan pertama,
     // dihapus saat meja dikosongkan).
     joinCode: text("join_code"),
+    // Sesi akses meja menu digital V3 (Owner 1 Des 2026): kasir membuka meja (pilih lantai) → kode 6 digit untuk tamu.
+    // Satu baris per meja = satu sesi aktif per meja. `accessSessionId` berganti saat buka/reset kode → token HP lama
+    // tidak berlaku. Kode hanya tampil untuk staf; dikosongkan saat meja dikosongkan.
+    accessSessionId: uuid("access_session_id"),
+    accessCode: text("access_code"),
+    accessOpenedAt: timestamp("access_opened_at", { withTimezone: true }),
+    accessOpenedBy: text("access_opened_by"),
+    accessFloor: integer("access_floor"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

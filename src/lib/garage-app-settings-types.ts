@@ -85,6 +85,11 @@ export type AppSettings = {
   // Meja terisi (owner, Nov 2026): wajib kode gabung 4 angka untuk menambah pesanan dari HP lain? false = siapa saja
   // yang scan QR meja boleh menambah pesanan ke tagihan meja itu (kasir tetap menerima setiap pesanan).
   tableJoinCodeRequired: boolean;
+  // Menu digital V3 F2 (Owner 1 Des 2026): dine-in dari QR wajib nomor meja + kode 6 digit dari kasir (sesi meja dibuka di
+  // POS). Mati = cadangan darurat → alur lama (pilih meja sendiri + kode gabung). Lihat src/lib/table-access.ts.
+  tableAccessRequired: boolean;
+  /** Umur maksimal sesi meja sejak dibuka kasir (jam); lewat batas = tamu perlu kode baru dari kasir. */
+  tableAccessMaxHours: number;
   // Menu V5 (Owner, 4 Nov 2026): mode menu digital per outlet — "self_order" (pesan & bayar sendiri, bawaan)
   // atau "waiter_list" (Daftar Pilihan → Tunjukkan ke Waiter). Lihat src/lib/digital-menu-mode.ts.
   digitalMenuMode: "self_order" | "waiter_list";
@@ -289,6 +294,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   tableHoldMinutes: 5,
   tableIdleWarnHours: 3,
   tableJoinCodeRequired: false,
+  tableAccessRequired: true,
+  tableAccessMaxHours: 6,
   digitalMenuMode: "self_order",
   partnerHubEnabled: false,
   partnerCustomerSelfOrder: true,

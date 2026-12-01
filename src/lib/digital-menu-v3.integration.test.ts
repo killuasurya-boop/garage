@@ -47,11 +47,20 @@ async function orderRow(orderId: string) {
 }
 
 let tableNo = 10;
-function digitalOrder(extra: Record<string, unknown> = {}) {
+/** Kasir membuka meja (F2) lalu tamu masuk dengan kodenya → token sesi meja. */
+async function accessToken(table: string) {
+  const opened = await svc.openTableAccessSession(table, { floor: 1 }, as("Kasir"));
+  const joined = await svc.joinTableAccess({ tableNumber: table, code: opened.code, outletId });
+  return joined.token as string;
+}
+
+async function digitalOrder(extra: Record<string, unknown> = {}) {
   tableNo += 1;
+  const table = String(tableNo).padStart(2, "0");
   return svc.createCustomerOrder({
     orderType: "dine-in",
-    tableLabel: `Meja ${String(tableNo).padStart(2, "0")}`,
+    tableLabel: `Meja ${table}`,
+    tableAccessToken: await accessToken(table),
     outletId,
     customerMode: "guest",
     guestName: "Tamu V3",
@@ -141,9 +150,11 @@ describe("Menu digital V3 — tidak lunas = tidak diproduksi", () => {
 describe("Menu digital V3 — anti-dobel & harga server", () => {
   it("kunci sama + isi sama = order yang sama; isi beda = IDEMPOTENCY_MISMATCH", async () => {
     tableNo += 1;
+    const table = String(tableNo).padStart(2, "0");
     const base = {
       orderType: "dine-in",
-      tableLabel: `Meja ${String(tableNo).padStart(2, "0")}`,
+      tableLabel: `Meja ${table}`,
+      tableAccessToken: await accessToken(table),
       outletId,
       customerMode: "guest",
       guestName: "Tamu dobel",

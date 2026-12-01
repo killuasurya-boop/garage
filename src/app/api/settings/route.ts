@@ -63,6 +63,8 @@ const patchSchema = z.object({
   garageLng: z.number().min(-180).max(180).optional(),
   tableHoldMinutes: z.number().int().min(2).max(15).optional(),
   tableJoinCodeRequired: z.boolean().optional(),
+  tableAccessRequired: z.boolean().optional(),
+  tableAccessMaxHours: z.number().int().min(1).max(12).optional(),
   digitalMenuMode: z.enum(["self_order", "waiter_list"]).optional(),
   tableIdleWarnHours: z.number().int().min(1).max(12).optional(),
   partnerHubEnabled: z.boolean().optional(),

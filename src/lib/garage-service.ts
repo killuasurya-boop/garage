@@ -1,6 +1,7 @@
 import { deliveryOutletScope, transitionDeliveryInTx } from "@/lib/delivery-workflow";
 import { createHash, randomBytes, randomInt, randomUUID } from "crypto";
 import { parseDigitalMenuMode } from "@/lib/digital-menu-mode";
+import { DIGITAL_MENU_CASH_MESSAGE, digitalMenuActionBlock, isDigitalMenuOrderPayment, isDigitalMenuPaymentMethod } from "@/lib/digital-menu-v3";
 
 import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, lte, ne, not, notIlike, notInArray, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -420,6 +421,12 @@ type CustomerOrderInput = {
   voucherCode?: string;
   /** Dibuat staf (waiter "Pesankan"): tanpa promo QR self-order. */
   staffOrder?: boolean;
+  /**
+   * Order pelanggan dari menu digital V3 (Owner 30 Nov 2026): hanya QRIS/Transfer, tidak pernah ke Bar/Dapur sebelum
+   * kasir memverifikasi pembayaran (`paid`). Ditandai di metadata pembayaran `digitalMenu: true`; order lama tanpa
+   * penanda tetap mengikuti alur lama. `clientRequestKey` (sudah di-scope route) = anti-dobel durable + sidik isi.
+   */
+  digitalMenu?: boolean;
   /** Tagihan "Bayar nanti" dari POS: produk tersembunyi di menu digital (mis. rokok) tetap boleh. */
   allowHiddenItems?: boolean;
   /**
@@ -9802,6 +9809,7 @@ function eventCheckoutRequestKey(input: CustomerOrderInput) {
   // memori 60 dtk → retry setelah restart/instance lain tidak membuat bill & tiket dapur dobel.
   // Kunci sudah di-scope per user oleh route (`<userId>:<key>`).
   if (input.staffOrder) return `open-bill:${input.clientRequestKey}`;
+  if (input.digitalMenu) return `digital-menu:${input.clientRequestKey}`;
   return null;
 }
 
@@ -9862,7 +9870,7 @@ export async function createCustomerOrder(input: CustomerOrderInput) {
   try {
     return await createCustomerOrderImpl(input);
   } catch (error) {
-    if (!input.eventId && input.staffOrder && input.clientRequestKey) {
+    if (!input.eventId && (input.staffOrder || input.digitalMenu) && input.clientRequestKey) {
       // Dua kiriman kunci sama berbarengan: yang kalah (unik DB) membaca bill pemenang.
       const replay = await replayEventCheckout(db, input);
       if (replay) return replay;
@@ -9889,6 +9897,10 @@ async function createCustomerOrderImpl(input: CustomerOrderInput) {
   if (eventCheckoutRequestKey(input)) {
     const replay = await replayEventCheckout(db, input);
     if (replay) return replay;
+  }
+  // Menu digital V3: tanpa tunai — QRIS / Transfer saja (bayar tunai = pesan langsung ke kasir).
+  if (input.digitalMenu && !input.staffOrder && !isDigitalMenuPaymentMethod(input.paymentMethod)) {
+    throw Object.assign(new Error(DIGITAL_MENU_CASH_MESSAGE), { code: "DIGITAL_MENU_PAYMENT_METHOD" });
   }
   const resolveCheckout = async (executor: GarageDb | GarageTx, reserveQuota: boolean, outletId?: string) => {
     if (!input.eventId) return null;
@@ -10284,6 +10296,7 @@ async function createCustomerOrderImpl(input: CustomerOrderInput) {
           // "Bayar nanti" dari kasir: metode belum dipilih pelanggan (kolom method wajib diisi → "Cash" placeholder).
           // Penjualan QRIS offline: metodenya sudah pasti QRIS (bukan placeholder) dan wajib dicek mutasinya.
           ...(input.staffOrder && !input.offline ? { staffOrder: true } : {}),
+          ...(input.digitalMenu && !input.staffOrder ? { digitalMenu: true } : {}),
           ...(input.offline
             ? {
                 offlineSale: true,
@@ -10606,6 +10619,19 @@ async function updateCustomerOrderStatusImpl(
         metadata: { orderId: order.id, from: order.deliveryStatus, to: next },
       });
       return { order: customerOrderResponse(updated, itemRows, latestPayment), ticketNos: [] as string[] };
+    }
+
+    // Menu digital V3 (Owner 30 Nov 2026): tidak lunas terverifikasi = tidak diproduksi. Order bertanda `digitalMenu`
+    // hanya ke Bar/Dapur lewat `paid` (Final Bayar); terima/open bill/cash waiter ditolak, termasuk dine-in.
+    if (input.action !== "paid" && input.action !== "reject") {
+      const [firstPayment] = await tx
+        .select({ metadata: payments.metadata })
+        .from(payments)
+        .where(eq(payments.orderId, order.id))
+        .orderBy(asc(payments.createdAt))
+        .limit(1);
+      const blocked = digitalMenuActionBlock(options.openBill ? "accept" : input.action, firstPayment?.metadata);
+      if (blocked) throw Object.assign(new Error(blocked), { code: "DIGITAL_MENU_PAYMENT_REQUIRED" });
     }
 
     // Take away & delivery: WAJIB lunas dulu baru pesanan dibuat (keputusan owner).
@@ -16679,6 +16705,8 @@ export async function splitCustomerOrder(
         invoiceStatus: "pending",
         cashFlowStatus: cashState === "waiting_customer_cash" ? cashState : null,
         splitFromOrderNo: order.orderNo,
+        // Menu digital V3: bill pecahan tetap "bayar dulu baru diproduksi" (review #287).
+        ...(paymentRows.some((payment) => isDigitalMenuOrderPayment(payment.metadata)) ? { digitalMenu: true } : {}),
       },
     });
 

@@ -298,3 +298,22 @@ describe("Menu digital V3 F4 — status publik untuk tahapan pelanggan", () => {
     expect((await svc.getPublicCustomerOrderStatus(rejected.order.id)).closedReason).toBe("rejected");
   });
 });
+
+describe("Menu digital V3 F5 — uji penerimaan #13", () => {
+  it("order menu digital yang belum lunas tidak masuk metrik pendapatan; setelah verifikasi BNI masuk", async () => {
+    const paidCount = async () => {
+      const dash = await svc.getDashboardData();
+      const revenue = dash.headlineMetrics.find((metric: any) => metric.id === "revenue");
+      return Number(String(revenue.delta).match(/\d+/)?.[0] ?? 0);
+    };
+    const before = await paidCount();
+    const created = await digitalOrder();
+    expect(await paidCount()).toBe(before);
+    await svc.updateCustomerOrderStatus(
+      created.order.id,
+      { action: "paid", paymentMethod: "QRIS", paymentReference: "F5-REVENUE-0013", bniChecked: true },
+      as("Kasir"),
+    );
+    expect(await paidCount()).toBe(before + 1);
+  });
+});

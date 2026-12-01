@@ -73,7 +73,5 @@ description: Aturan WAJIB meja (nomor, status, warna, hold, join code, pindah me
   WA bukti format baku `buildPaymentProofMessage`. Tanpa Full Screen di menu digital (Welcome: "Mulai lihat menu").
   QR umum `/order?source=qr` + kartu `/api/customer/qr-card?generic=1` & `/order/qr-print`. Slip kode meja
   `buildTableAccessSlip` (POS "Cetak kode").
-- Digital Menu V3 F5 (Owner 30 Nov 2026, RENCANA — belum diterapkan; cek status fase di `docs/digital-menu-v3/AUDIT-2026-11-30.md`):
-  bayar-dulu-baru-produksi hanya untuk order pelanggan menu digital; menu digital hanya QRIS & Transfer (tanpa tunai);
-  satu QR umum + nomor meja + kode akses dari kasir (satu sesi aktif per meja, teman satu meja = kode sama); kasir memilih
-  lantai Atas/Bawah saat membuka sesi meja; tanpa full screen. Prompt kerja: `docs/digital-menu-v3/PROMPT-V3.md`.
+- Digital Menu V3 F5 (1 Des 2026): uji penerimaan 31 butir `docs/digital-menu-v3/F5-UJI-PENERIMAAN.md`, panduan kasir
+  `PANDUAN-KASIR.md`, laporan Owner `LAPORAN-OWNER.md`. Prompt kerja asli: `docs/digital-menu-v3/PROMPT-V3.md`.

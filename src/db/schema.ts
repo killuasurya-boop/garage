@@ -1241,11 +1241,18 @@ export const payments = pgTable(
       .$type<Record<string, unknown>>()
       .notNull()
       .default(sql`'{}'::jsonb`),
+    // Menu digital V3 F3 (Owner 1 Des 2026): kunci referensi transaksi (huruf/angka) yang sudah melunasi. Index unik parsial
+    // = satu transaksi BNI tidak bisa melunasi dua order (pengaman DB di belakang assertPaymentReferencesUnused). Diisi saat
+    // capture non-tunai mulai 0215 (tanpa backfill: data lama tidak disentuh). Dikosongkan bila pembayaran dibatalkan.
+    referenceKey: text("reference_key"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => ({
     orderIdx: index("payments_order_id_idx").on(table.orderId),
     cashSessionIdx: index("payments_cash_session_id_idx").on(table.cashSessionId),
+    referenceKeyIdx: uniqueIndex("payments_captured_reference_key_idx")
+      .on(table.referenceKey)
+      .where(sql`${table.status} = 'captured' and ${table.referenceKey} is not null`),
   }),
 );
 
@@ -2199,6 +2206,14 @@ export const tableSessions = pgTable(
     // Kode gabung 4 digit untuk teman semeja (dibuat saat pesanan pertama,
     // dihapus saat meja dikosongkan).
     joinCode: text("join_code"),
+    // Sesi akses meja menu digital V3 (Owner 1 Des 2026): kasir membuka meja (pilih lantai) → kode 6 digit untuk tamu.
+    // Satu baris per meja = satu sesi aktif per meja. `accessSessionId` berganti saat buka/reset kode → token HP lama
+    // tidak berlaku. Kode hanya tampil untuk staf; dikosongkan saat meja dikosongkan.
+    accessSessionId: uuid("access_session_id"),
+    accessCode: text("access_code"),
+    accessOpenedAt: timestamp("access_opened_at", { withTimezone: true }),
+    accessOpenedBy: text("access_opened_by"),
+    accessFloor: integer("access_floor"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

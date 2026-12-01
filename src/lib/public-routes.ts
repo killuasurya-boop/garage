@@ -29,6 +29,7 @@ export const PUBLIC_API_ROUTES: Record<string, PublicRoute> = {
   "customer/qr-cards/pdf": { reason: "PDF kartu QR meja (hanya URL publik meja)", abuseGuard: "rateLimit" },
   "customer/tables/live": { reason: "Peta meja publik (tanpa kode gabung)", abuseGuard: "rateLimit" },
   "customer/tables/hold": { reason: "Pelanggan memegang meja sementara", abuseGuard: "rateLimit" },
+  "customer/tables/access": { reason: "Tamu masuk meja dengan nomor + kode 6 digit dari kasir (menu digital V3)", abuseGuard: "rateLimit" },
   "customer/service-requests": { reason: "Panggil waiter dari meja", abuseGuard: "rateLimit" },
   "customer/chat": { reason: "Chat pelanggan ↔ kasir", abuseGuard: "rateLimit" },
   "customer/chat/upload": { reason: "Lampiran chat pelanggan", abuseGuard: "rateLimit" },

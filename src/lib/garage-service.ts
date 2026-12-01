@@ -1,7 +1,17 @@
 import { deliveryOutletScope, transitionDeliveryInTx } from "@/lib/delivery-workflow";
 import { createHash, randomBytes, randomInt, randomUUID } from "crypto";
 import { parseDigitalMenuMode } from "@/lib/digital-menu-mode";
-import { DIGITAL_MENU_CASH_MESSAGE, digitalMenuActionBlock, isDigitalMenuOrderPayment, isDigitalMenuPaymentMethod } from "@/lib/digital-menu-v3";
+import {
+  DEFAULT_TABLE_ACCESS_MAX_HOURS,
+  accessCodeMatches,
+  accessSessionExpired,
+  accessSessionExpiresAt,
+  newAccessCode,
+  normalizeAccessCode,
+  signTableAccess,
+  verifyTableAccess,
+} from "@/lib/table-access";
+import { DIGITAL_MENU_CASH_MESSAGE, digitalMenuActionBlock, digitalMenuVerificationError, isDigitalMenuOrderPayment, isDigitalMenuPaymentMethod, isExpiryRejection } from "@/lib/digital-menu-v3";
 
 import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, lte, ne, not, notIlike, notInArray, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -282,7 +292,7 @@ import {
 } from "@/lib/payment-status";
 import { customerTableStatusFor } from "@/lib/garage-table-status";
 import { assertPaymentReferencesUnused } from "@/lib/payment-reference-guard";
-import { normalizePaymentReference, planTender, referenceNeedsUniqueness } from "@/lib/tender-guard";
+import { TenderGuardError, normalizePaymentReference, paymentReferenceKey, planTender, referenceNeedsUniqueness } from "@/lib/tender-guard";
 import { isQuickRetailProduct, QUICK_RETAIL_CHANNEL } from "@/lib/quick-retail";
 import { canUseApi, canUseApiAs } from "@/lib/role-access";
 import type { GarageSession } from "@/lib/server-auth";
@@ -453,6 +463,11 @@ type CustomerOrderInput = {
   enforceTableClaim?: boolean;
   tableHoldToken?: string;
   tableJoinCode?: string;
+  /**
+   * Token sesi meja (cookie `garage_table_access`, menu digital V3 F2). Saat setting `tableAccessRequired` aktif, order
+   * dine-in `digitalMenu` wajib token sah untuk meja itu & sesi akses yang masih aktif (menggantikan pilih meja/kode gabung).
+   */
+  tableAccessToken?: string | null;
   items: OrderInput["items"];
 };
 
@@ -475,6 +490,10 @@ type CustomerOrderActionInput = {
   cashReceived?: number;
   cashDeposited?: number;
   paymentNote?: string;
+  /** Menu digital V3 F3: kasir sudah mencocokkan transaksi di BNI Merchant (wajib untuk order menu digital). */
+  bniChecked?: boolean;
+  /** Catatan verifikasi pembayaran (opsional). */
+  verificationNote?: string;
 };
 
 type MovementInput = {
@@ -1205,6 +1224,8 @@ function customerOrderResponse(
     cashierConfirmedAt,
     // Tagihan dibuat staf (Bayar nanti/waiter): metode bayar belum dipilih pelanggan.
     staffOrder: metadata.staffOrder === true,
+    // Menu digital V3: Final Bayar wajib referensi BNI + centang cek BNI (F3).
+    digitalMenu: metadata.digitalMenu === true,
     // Penjualan offline (Fase 4): nomor sementara di struk & QRIS yang wajib dicek mutasinya.
     offlineNo: typeof metadata.offlineNo === "string" ? metadata.offlineNo : null,
     qrisNeedsMutationCheck: metadata.qrisVerification === "needs_mutation_check",
@@ -7179,7 +7200,9 @@ export async function getTableLiveData(options: { outletId?: string | null; tabl
   const sessionByTable = new Map(sessionRows.map((row) => [row.tableNumber, row]));
   const orderById = new Map(latestOrders.map((order) => [order.id, order]));
   const now = new Date();
-  const idleWarnHours = (await getAppSettings(outletId)).tableIdleWarnHours;
+  const liveSettings = await getAppSettings(outletId);
+  const idleWarnHours = liveSettings.tableIdleWarnHours;
+  const accessMaxHours = liveSettings.tableAccessMaxHours || DEFAULT_TABLE_ACCESS_MAX_HOURS;
 
   // Semua order meja hari ini per meja (untuk multi-bill dalam satu sesi).
   const ordersByTable = new Map<string, typeof todayTableOrders>();
@@ -7262,6 +7285,12 @@ export async function getTableLiveData(options: { outletId?: string | null; tabl
       status = tableStatusFromOrder(order, ticketStatus, needsCleaning && openBillCount === 0);
     }
 
+    // Sesi akses meja V3 F2: dibuka kasir & belum kedaluwarsa. Meja kosong yang sudah dibuka = "seated" (pelanggan: Terisi).
+    const accessOpen = Boolean(
+      session?.accessSessionId && !accessSessionExpired(session.accessOpenedAt, now, accessMaxHours),
+    );
+    if (status === "empty" && accessOpen) status = "seated";
+
     // Kunci menu digital: meja kosong yang sedang dipilih pelanggan (belum checkout).
     const heldUntil =
       status === "empty" && session?.heldUntil && session.heldUntil > now ? session.heldUntil : null;
@@ -7315,6 +7344,18 @@ export async function getTableLiveData(options: { outletId?: string | null; tabl
       heldUntil: heldUntil?.toISOString() ?? null,
       // Kode gabung teman semeja — hanya untuk staf (peta publik tidak menyalin kolom ini).
       joinCode: status === "empty" || status === "held" ? null : session?.joinCode ?? null,
+      // Sesi akses meja (staf saja; peta publik tidak menyalin kolom ini).
+      access: accessOpen && session
+        ? {
+            code: session.accessCode,
+            floor: session.accessFloor,
+            openedAt: session.accessOpenedAt?.toISOString() ?? null,
+            openedBy: session.accessOpenedBy,
+            expiresAt: session.accessOpenedAt
+              ? accessSessionExpiresAt(session.accessOpenedAt, accessMaxHours).toISOString()
+              : null,
+          }
+        : null,
       idleMinutes,
       idleWarning: idleWarnHours > 0 && idleMinutes >= idleWarnHours * 60,
     };
@@ -7601,6 +7642,12 @@ export async function updateTableStatus(
     updateSet.joinCode = null;
     updateSet.heldUntil = null;
     updateSet.heldTokenHash = null;
+    // Menu digital V3 F2: sesi akses meja ditutup → token HP tamu tidak berlaku lagi.
+    updateSet.accessSessionId = null;
+    updateSet.accessCode = null;
+    updateSet.accessOpenedAt = null;
+    updateSet.accessOpenedBy = null;
+    updateSet.accessFloor = null;
   }
 
   const [row] = await db
@@ -7838,6 +7885,221 @@ export async function releaseTableHoldByStaff(table: string, garage: GarageSessi
   return { tableNumber };
 }
 
+// ─── Sesi akses meja — menu digital V3 F2 (Owner 1 Des 2026) ─────────────────────────────────────────────────────────
+// Kasir membuka meja (pilih lantai → meja) → kode 6 digit. Tamu: nomor meja + kode → token (cookie) terikat ke
+// `accessSessionId`. Satu baris `table_sessions` per meja (dikunci FOR UPDATE) = satu sesi aktif per meja.
+
+export class TableAccessError extends Error {
+  constructor(
+    public code:
+      | "TABLE_IN_USE"
+      | "TABLE_NOT_OPENED"
+      | "TABLE_ACCESS_INVALID"
+      | "TABLE_ACCESS_REQUIRED"
+      | "TABLE_FLOOR_MISMATCH"
+      | "TABLE_NOT_READY",
+    message: string,
+    public status = 409,
+  ) {
+    super(message);
+    this.name = "TableAccessError";
+  }
+}
+
+function staffActor(garage: GarageSession) {
+  return `${garage.user.name} / ${roleDisplayName[garage.profile.role]}`;
+}
+
+/** Kasir membuka sesi meja. Meja yang masih punya sesi aktif ditolak ("MEJA SEDANG DIGUNAKAN"). */
+export async function openTableAccessSession(table: string, input: { floor: number }, garage: GarageSession) {
+  const tableNumber = parseTableNumber(table);
+  if (!tableNumber) throw new Error(TABLE_NUMBER_RANGE_MESSAGE);
+  const outletId = garage.profile.outlet.id;
+  await assertTableActive(tableNumber, outletId);
+  const { tables } = await getOutletTables(outletId);
+  const tableFloor = tables.find((row) => row.tableNumber === tableNumber)?.floor ?? defaultTableFloor(tableNumber);
+  if (tableFloor !== input.floor) {
+    throw new TableAccessError(
+      "TABLE_FLOOR_MISMATCH",
+      `${tableLabelForNumber(tableNumber)} ada di ${tableFloor === 1 ? "Lantai Bawah" : tableFloor === 2 ? "Lantai Atas" : `Lantai ${tableFloor}`}.`,
+      400,
+    );
+  }
+  const settings = await getAppSettings(outletId);
+  const maxHours = settings.tableAccessMaxHours || DEFAULT_TABLE_ACCESS_MAX_HOURS;
+  const actor = staffActor(garage);
+  const result = await getDb().transaction(async (tx) => {
+    const state = await lockTableSession(tx, outletId, tableNumber);
+    const session = state.session;
+    if (session?.needsCleaning || session?.status === "cleaning" || session?.status === "needs_cleaning") {
+      throw new TableAccessError("TABLE_NOT_READY", "Meja masih perlu dibersihkan. Selesaikan dulu sebelum dibuka.");
+    }
+    if (session?.status === "reserved") {
+      throw new TableAccessError("TABLE_NOT_READY", "Meja sedang direservasi. Batalkan reservasi dulu.");
+    }
+    // Meja yang masih punya tagihan hidup (pesanan kasir/waiter/alur lama) tidak boleh dibuka: kode baru akan
+    // memberi akses ke tagihan tamu lain (Codex #288). Dicek di bawah kunci baris, bukan dari daftar meja di layar.
+    if (state.occupied) {
+      throw new TableAccessError(
+        "TABLE_IN_USE",
+        "MEJA SEDANG DIGUNAKAN. Masih ada tagihan berjalan di meja ini — selesaikan atau kosongkan meja dulu.",
+      );
+    }
+    if (session?.accessSessionId && !accessSessionExpired(session.accessOpenedAt, state.now, maxHours)) {
+      throw new TableAccessError(
+        "TABLE_IN_USE",
+        "MEJA SEDANG DIGUNAKAN. Pakai kode yang sudah ada, Reset kode, atau kosongkan meja dulu.",
+      );
+    }
+    const accessSessionId = randomUUID();
+    const accessCode = newAccessCode();
+    await tx
+      .update(tableSessions)
+      .set({
+        accessSessionId,
+        accessCode,
+        accessOpenedAt: state.now,
+        accessOpenedBy: actor,
+        accessFloor: input.floor,
+        // Kasir yang membuka meja mengalahkan kunci "sedang dipilih" lama dari alur pilih meja.
+        heldUntil: null,
+        heldTokenHash: null,
+        lastStatusAt: state.now,
+        updatedAt: state.now,
+      })
+      .where(and(eq(tableSessions.outletId, outletId), eq(tableSessions.tableNumber, tableNumber)));
+    await tx.insert(auditLogs).values({
+      time: nowTimeLabel(),
+      actor,
+      action: `Buka sesi ${tableLabelForNumber(tableNumber)}`,
+      object: tableLabelForNumber(tableNumber),
+      device: garage.profile.deviceLabel,
+      status: "opened",
+      // Kode akses tidak dicatat di audit (rahasia tamu).
+      metadata: { tableNumber, floor: input.floor, accessSessionId },
+    });
+    return { accessCode, openedAt: state.now };
+  });
+  publishProductionChange();
+  return {
+    tableNumber,
+    tableLabel: tableLabelForNumber(tableNumber),
+    floor: input.floor,
+    code: result.accessCode,
+    openedAt: result.openedAt.toISOString(),
+    expiresAt: accessSessionExpiresAt(result.openedAt, maxHours).toISOString(),
+  };
+}
+
+/** Kasir mengganti kode (mis. kode bocor). Sesi baru → semua HP lama harus masuk ulang. Alasan wajib (audit). */
+export async function resetTableAccessCode(table: string, input: { reason: string }, garage: GarageSession) {
+  const tableNumber = parseTableNumber(table);
+  if (!tableNumber) throw new Error(TABLE_NUMBER_RANGE_MESSAGE);
+  const reason = input.reason.trim();
+  if (reason.length < 3) throw new TableAccessError("TABLE_ACCESS_INVALID", "Tulis alasan reset kode.", 400);
+  const outletId = garage.profile.outlet.id;
+  const settings = await getAppSettings(outletId);
+  const maxHours = settings.tableAccessMaxHours || DEFAULT_TABLE_ACCESS_MAX_HOURS;
+  const actor = staffActor(garage);
+  const result = await getDb().transaction(async (tx) => {
+    const state = await lockTableSession(tx, outletId, tableNumber);
+    if (!state.session?.accessSessionId) {
+      throw new TableAccessError("TABLE_NOT_OPENED", "Meja ini belum dibuka. Pakai Buka sesi meja.", 404);
+    }
+    const accessSessionId = randomUUID();
+    const accessCode = newAccessCode();
+    // Reset juga memperpanjang umur sesi dari sekarang (kode baru = sesi baru).
+    await tx
+      .update(tableSessions)
+      .set({ accessSessionId, accessCode, accessOpenedAt: state.now, accessOpenedBy: actor, updatedAt: state.now })
+      .where(and(eq(tableSessions.outletId, outletId), eq(tableSessions.tableNumber, tableNumber)));
+    await tx.insert(auditLogs).values({
+      time: nowTimeLabel(),
+      actor,
+      action: `Reset kode ${tableLabelForNumber(tableNumber)}`,
+      object: tableLabelForNumber(tableNumber),
+      device: garage.profile.deviceLabel,
+      status: "reset",
+      metadata: { tableNumber, reason, previousAccessSessionId: state.session.accessSessionId, accessSessionId },
+    });
+    return { accessCode, openedAt: state.now, floor: state.session.accessFloor };
+  });
+  publishProductionChange();
+  return {
+    tableNumber,
+    tableLabel: tableLabelForNumber(tableNumber),
+    floor: result.floor,
+    code: result.accessCode,
+    openedAt: result.openedAt.toISOString(),
+    expiresAt: accessSessionExpiresAt(result.openedAt, maxHours).toISOString(),
+  };
+}
+
+/** Tamu memasukkan nomor meja + kode dari kasir → token sesi (untuk cookie httpOnly). */
+export async function joinTableAccess(input: { tableNumber: string; code: string; outletId?: string }) {
+  const tableNumber = parseTableNumber(input.tableNumber);
+  if (!tableNumber) throw new TableAccessError("TABLE_ACCESS_INVALID", TABLE_NUMBER_RANGE_MESSAGE, 400);
+  const code = normalizeAccessCode(input.code);
+  if (!code) throw new TableAccessError("TABLE_ACCESS_INVALID", "Kode meja 6 angka dari kasir.", 400);
+  const { outlet, open } = await resolveQrOutletShift(input.outletId);
+  if (!outlet) throw new Error("Outlet tidak ditemukan.");
+  if (!open) throw new Error("Outlet belum open shift. Silakan hubungi kasir.");
+  const settings = await getAppSettings(outlet.id);
+  const maxHours = settings.tableAccessMaxHours || DEFAULT_TABLE_ACCESS_MAX_HOURS;
+  const [session] = await getDb()
+    .select()
+    .from(tableSessions)
+    .where(and(eq(tableSessions.outletId, outlet.id), eq(tableSessions.tableNumber, tableNumber)))
+    .limit(1);
+  const now = new Date();
+  if (!session?.accessSessionId || !session.accessOpenedAt || accessSessionExpired(session.accessOpenedAt, now, maxHours)) {
+    throw new TableAccessError(
+      "TABLE_NOT_OPENED",
+      `${tableLabelForNumber(tableNumber)} belum dibuka kasir. Minta kode meja ke kasir.`,
+      404,
+    );
+  }
+  if (!accessCodeMatches(session.accessCode, code)) {
+    throw new TableAccessError("TABLE_ACCESS_INVALID", "Nomor meja atau kode salah. Cek lagi kode dari kasir.", 401);
+  }
+  const expiresAt = accessSessionExpiresAt(session.accessOpenedAt, maxHours);
+  const token = signTableAccess({
+    outletId: outlet.id,
+    tableNumber,
+    accessSessionId: session.accessSessionId,
+    exp: Math.floor(expiresAt.getTime() / 1000),
+  });
+  return {
+    token,
+    tableNumber,
+    tableLabel: tableLabelForNumber(tableNumber),
+    floor: session.accessFloor ?? defaultTableFloor(tableNumber),
+    expiresAt: expiresAt.toISOString(),
+  };
+}
+
+/** Status token HP (untuk banner "Meja 07 · Lantai Bawah"); tanpa kode. null = tidak sah / sesi sudah ditutup. */
+export async function readTableAccess(token: string | null | undefined) {
+  const claims = verifyTableAccess(token);
+  if (!claims) return null;
+  const [session] = await getDb()
+    .select({
+      accessSessionId: tableSessions.accessSessionId,
+      accessFloor: tableSessions.accessFloor,
+    })
+    .from(tableSessions)
+    .where(and(eq(tableSessions.outletId, claims.outletId), eq(tableSessions.tableNumber, claims.tableNumber)))
+    .limit(1);
+  if (!session || session.accessSessionId !== claims.accessSessionId) return null;
+  return {
+    outletId: claims.outletId,
+    tableNumber: claims.tableNumber,
+    tableLabel: tableLabelForNumber(claims.tableNumber),
+    floor: session.accessFloor ?? defaultTableFloor(claims.tableNumber),
+    expiresAt: new Date(claims.exp * 1000).toISOString(),
+  };
+}
+
 /** Kode gabung meja untuk halaman status pesanan pelanggan (hanya meja sesi order itu). */
 export async function getJoinCodeForOrder(orderId: string) {
   const db = getDb();
@@ -7984,7 +8246,26 @@ async function moveTableImpl(
       );
 
     // Kode gabung ikut pindah ke meja baru (teman semeja tetap bisa gabung).
-    const carriedJoinCode = locked.find((row) => row.tableNumber === fromNumber)?.joinCode ?? null;
+    const sourceSession = locked.find((row) => row.tableNumber === fromNumber);
+    const carriedJoinCode = sourceSession?.joinCode ?? null;
+    // Sesi akses meja V3 F2 ikut pindah: kode sama, sesi baru (token terikat nomor meja → tamu masuk ulang dengan
+    // nomor meja baru + kode yang sama). Lantai = lantai meja tujuan.
+    const carriedAccess = sourceSession?.accessSessionId
+      ? {
+          accessSessionId: randomUUID(),
+          accessCode: sourceSession.accessCode,
+          accessOpenedAt: sourceSession.accessOpenedAt,
+          accessOpenedBy: sourceSession.accessOpenedBy,
+          accessFloor:
+            (
+              await tx
+                .select({ floor: diningTables.floor })
+                .from(diningTables)
+                .where(and(eq(diningTables.outletId, outletId), eq(diningTables.tableNumber, toNumber)))
+                .limit(1)
+            )[0]?.floor ?? defaultTableFloor(toNumber),
+        }
+      : null;
     // Tutup sesi sumber: kosong + cleanedAt=now (bill window sumber selesai).
     await tx
       .update(tableSessions)
@@ -7995,6 +8276,11 @@ async function moveTableImpl(
         joinCode: null,
         heldUntil: null,
         heldTokenHash: null,
+        accessSessionId: null,
+        accessCode: null,
+        accessOpenedAt: null,
+        accessOpenedBy: null,
+        accessFloor: null,
         cleanedAt: now,
         lastStatusAt: now,
         updatedAt: now,
@@ -8016,6 +8302,7 @@ async function moveTableImpl(
         currentOrderId,
         needsCleaning: false,
         joinCode: carriedJoinCode,
+        ...(carriedAccess ?? {}),
         heldUntil: null,
         heldTokenHash: null,
         cleanedAt: new Date(new Date(oldestBill.createdAt).getTime() - 1),
@@ -8163,6 +8450,21 @@ export async function getPublicCustomerOrderStatus(id: string) {
     // Kode gabung meja untuk teman semeja — hanya lewat id order (UUID).
     tableJoin: lookedUpById ? await getJoinCodeForOrder(invoiceReadyOrder.id) : null,
     message: publicStatusMessage(invoiceReadyOrder.status, kitchenStatus),
+    // Menu digital V3 F4: tahapan bayar di HP pelanggan (bukti terkirim ≠ lunas; ditolak vs kedaluwarsa).
+    digitalMenu: (
+      await db
+        .select({ id: payments.id })
+        .from(payments)
+        .where(and(eq(payments.orderId, invoiceReadyOrder.id), sql`${payments.metadata}->>'digitalMenu' = 'true'`))
+        .limit(1)
+    ).length > 0,
+    proofUploaded: Boolean(invoiceReadyOrder.paymentProofAt),
+    closedReason:
+      invoiceReadyOrder.status === "rejected"
+        ? isExpiryRejection(invoiceReadyOrder.rejectionReason)
+          ? ("expired" as const)
+          : ("rejected" as const)
+        : null,
     updatedAt: invoiceReadyOrder.updatedAt.toISOString(),
   };
 }
@@ -9740,6 +10042,8 @@ export async function getCustomerOrderBillingSettings(outletId?: string) {
   const digitalMenuMode = parseDigitalMenuMode(settings.digitalMenuMode);
   return {
     digitalMenuMode,
+    // Menu digital V3 F2: dine-in pakai nomor meja + kode dari kasir (bukan pilih meja sendiri).
+    tableAccessRequired: settings.tableAccessRequired,
     // Produk mitra boleh dipesan pelanggan (masuk kasir dulu) — server tetap memvalidasi ulang.
     partnerCustomerSelfOrder: settings.partnerCustomerSelfOrder,
     serviceChargePct: settings.serviceChargePct,
@@ -10170,7 +10474,27 @@ async function createCustomerOrderImpl(input: CustomerOrderInput) {
     let joinCode: string | null = null;
     if (dineInTableNumber) {
       const state = await lockTableSession(tx, outlet.id, dineInTableNumber);
-      if (input.enforceTableClaim) {
+      const requireAccess = Boolean(input.digitalMenu && !input.staffOrder && settings.tableAccessRequired);
+      if (requireAccess) {
+        // Sesi meja dari kasir (dicek di dalam kunci baris): token harus milik meja & outlet ini, dan sesi aksesnya
+        // masih sama (belum direset/dikosongkan) serta belum kedaluwarsa.
+        const claims = verifyTableAccess(input.tableAccessToken ?? null, state.now);
+        const session = state.session;
+        const maxHours = settings.tableAccessMaxHours || DEFAULT_TABLE_ACCESS_MAX_HOURS;
+        const valid =
+          claims &&
+          claims.outletId === outlet.id &&
+          claims.tableNumber === dineInTableNumber &&
+          session?.accessSessionId === claims.accessSessionId &&
+          !accessSessionExpired(session.accessOpenedAt, state.now, maxHours);
+        if (!valid) {
+          throw new TableAccessError(
+            "TABLE_ACCESS_REQUIRED",
+            "Masukkan nomor meja dan kode meja dari kasir dulu sebelum memesan.",
+            403,
+          );
+        }
+      } else if (input.enforceTableClaim) {
         assertTableClaimable(
           state,
           dineInTableNumber,
@@ -11249,6 +11573,33 @@ async function updateCustomerOrderStatusImpl(
         );
       // Tunai Final Bayar: "kosong = uang pas" tetap (keputusan Owner), jadi
       // planTender hanya untuk tender non-tunai.
+      // Menu digital V3 F3: lunas hanya setelah kasir mengecek BNI Merchant — referensi wajib diketik kasir
+      // (referensi pelanggan tidak dihitung) + centang cek BNI; selain itu ditolak sebelum apa pun disimpan.
+      const digitalMenuOrder = existingPayments.some((payment) => isDigitalMenuOrderPayment(payment.metadata));
+      if (digitalMenuOrder && order.status !== "paid" && order.status !== "completed") {
+        const verificationError = digitalMenuVerificationError({
+          cashierReference: input.paymentReference,
+          bniChecked: input.bniChecked,
+        });
+        if (verificationError) {
+          throw Object.assign(new Error(verificationError.message), { code: verificationError.code });
+        }
+      }
+      const verificationMeta =
+        digitalMenuOrder && order.status !== "paid" && order.status !== "completed"
+          ? {
+              bniChecked: true,
+              verifiedBy: garage.user.id,
+              verifiedByName: garage.user.name,
+              verifiedAt: new Date().toISOString(),
+              verificationNote: input.verificationNote?.trim().slice(0, 200) || null,
+            }
+          : {};
+      // Kunci referensi untuk index unik DB (0215): hanya non-tunai, cukup panjang, satu baris per pelunasan.
+      const capturedReferenceKey =
+        !confirmingIsCash && referenceNeedsUniqueness(confirmingMethod, confirmingReference)
+          ? paymentReferenceKey(confirmingReference)
+          : null;
       if (!confirmingIsCash && order.status !== "paid" && order.status !== "completed") {
         planTender({
           method: confirmingMethod,
@@ -11336,7 +11687,9 @@ async function updateCustomerOrderStatusImpl(
             cashierConfirmedBy: garage.user.id,
             cashierConfirmedByName: garage.user.name,
             cashierConfirmedAt: invoiceIssuedAt,
+            ...verificationMeta,
           },
+          referenceKey: capturedReferenceKey,
         });
       } else {
         for (const [rowIndex, pendingPayment] of pendingRows.entries()) {
@@ -11376,6 +11729,7 @@ async function updateCustomerOrderStatusImpl(
             cashierConfirmedBy: garage.user.id,
             cashierConfirmedByName: garage.user.name,
             cashierConfirmedAt: invoiceIssuedAt,
+            ...verificationMeta,
           };
           capturedNowAmount += pendingPayment.amount;
           await tx
@@ -11385,6 +11739,7 @@ async function updateCustomerOrderStatusImpl(
               status: "captured",
               cashSessionId: cashierOpenSession?.id ?? pendingPayment.cashSessionId,
               metadata,
+              ...(rowIndex === 0 && capturedReferenceKey ? { referenceKey: capturedReferenceKey } : {}),
             })
             .where(eq(payments.id, pendingPayment.id));
         }
@@ -24005,7 +24360,20 @@ export async function getStaffLeaderboard(): Promise<LeaderboardEntry[]> {
 export const createOrder = notifyingProduction(createOrderImpl);
 export const updateCustomerOrderStatus = notifyingProduction(
   async (...args: Parameters<typeof updateCustomerOrderStatusImpl>) => {
-    const result = await updateCustomerOrderStatusImpl(...args);
+    let result: Awaited<ReturnType<typeof updateCustomerOrderStatusImpl>>;
+    try {
+      result = await updateCustomerOrderStatusImpl(...args);
+    } catch (error) {
+      // Index unik referensi (0215) = pengaman terakhir di DB: tampilkan pesan yang sama dengan guard aplikasi.
+      const cause = (error as { cause?: { code?: string; constraint?: string } })?.cause ?? (error as { code?: string; constraint?: string });
+      if (cause?.code === "23505" && cause.constraint === "payments_captured_reference_key_idx") {
+        throw new TenderGuardError(
+          "REFERENCE_DUPLICATE_IN_ORDER",
+          "Referensi transaksi ini sudah melunasi order lain. Cek lagi di BNI Merchant — satu transaksi hanya untuk satu order.",
+        );
+      }
+      throw error;
+    }
     // V2: "Order baru" / "batal otomatis" tidak lagi perlu aksi setelah kasir memutuskan.
     const action = args[1].action;
     // Hanya bila update benar-benar terjadi: null = order di luar outlet staf / tidak ditemukan,
@@ -24147,7 +24515,15 @@ export async function revertOrderPayment(idOrOrderNo: string, reason: string, ga
  */
 export async function confirmOrderPayment(
   idOrOrderNo: string,
-  input: { paymentMethod: string; cashReceived?: number | null; paymentReference?: string | null; reason: string },
+  input: {
+    paymentMethod: string;
+    cashReceived?: number | null;
+    paymentReference?: string | null;
+    reason: string;
+    /** Menu digital V3 F3: wajib untuk order menu digital. */
+    bniChecked?: boolean;
+    verificationNote?: string | null;
+  },
   garage: GarageSession,
 ) {
   assertOwnerOrManager(garage);
@@ -24166,6 +24542,8 @@ export async function confirmOrderPayment(
       cashReceived: input.cashReceived ?? undefined,
       // Referensi mutasi QRIS/transfer yang dicek Owner/Manajer (mis. QRIS offline).
       paymentReference: input.paymentReference?.trim() || undefined,
+      bniChecked: input.bniChecked,
+      verificationNote: input.verificationNote?.trim() || undefined,
     },
     garage,
     { adminConfirm: true },

@@ -158,6 +158,46 @@ export function buildGarageOrderNotice(
     .join("\n");
 }
 
+/**
+ * Menu digital V3 F4 (Owner 30 Nov 2026): pesan bukti bayar ke WA Admin Garage dengan format baku. WhatsApp hanya
+ * pendukung — bukan tanda lunas; status tetap menunggu kasir mencocokkan transaksi di BNI Merchant.
+ */
+export function buildPaymentProofMessage(input: {
+  orderNo: string;
+  tableLabel?: string | null;
+  fulfillment?: string | null;
+  paymentMethod?: string | null;
+  total: number;
+  createdAt: string | Date;
+}): string {
+  const table =
+    input.fulfillment === "delivery" ? "Delivery" : input.fulfillment === "takeaway" ? "Take away" : input.tableLabel || "-";
+  const method = /qris/i.test(input.paymentMethod ?? "") ? "QRIS" : /transfer/i.test(input.paymentMethod ?? "") ? "Transfer" : input.paymentMethod || "-";
+  const time = new Intl.DateTimeFormat("id-ID", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Asia/Jakarta",
+  }).format(new Date(input.createdAt));
+  return [
+    "Halo Admin Garage Coffee.",
+    "",
+    "Saya ingin mengirimkan bukti pembayaran.",
+    "",
+    `Order ID: ${input.orderNo}`,
+    `Meja: ${table}`,
+    `Metode: ${method}`,
+    `Total: ${rupiah(input.total)}`,
+    `Waktu: ${time} WIB`,
+    "",
+    "Bukti pembayaran saya lampirkan.",
+    "",
+    "Terima kasih.",
+  ].join("\n");
+}
+
 export type InvitationWhatsappInput = {
   guestName: string;
   eventTitle: string;

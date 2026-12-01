@@ -17,8 +17,10 @@ import {
   QrCode,
   RefreshCw,
   Search,
+  ShieldCheck,
   UserRound,
   Wallet,
+  XCircle,
 } from "lucide-react";
 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -31,6 +33,7 @@ import { componentLabel, groupOrderLines } from "@/lib/order-package-lines";
 import { quickCashOptions } from "@/lib/pos-cash";
 import { finalPayLabel } from "@/lib/pos-final-pay-label";
 import { normalizePaymentReference } from "@/lib/tender-guard";
+import { digitalMenuVerificationError } from "@/lib/digital-menu-v3";
 import {
   classifyPendingBill,
   formatAge,
@@ -142,6 +145,8 @@ export function PosV6PendingBills({
     { value: "cash", label: "Cash pending", icon: <Banknote className="size-4" aria-hidden />, hint: currency.format(view.totals.cash) },
     { value: "digital", label: "QRIS & Transfer", icon: <QrCode className="size-4" aria-hidden />, hint: currency.format(view.totals.digital) },
     { value: "overdue", label: "Lewat 30 mnt", icon: <AlertTriangle className="size-4" aria-hidden /> },
+    // Menu digital V3 F3: bukti sudah dikirim pelanggan → cocokkan di BNI Merchant lalu Final Bayar.
+    { value: "bni", label: "Perlu dicek BNI", icon: <ShieldCheck className="size-4" aria-hidden /> },
   ];
 
   return (
@@ -271,6 +276,7 @@ export function PosV6PendingBillDetail({
   onPrimary,
   onPrint,
   printing,
+  onReject,
 }: {
   order: CustomerOrder | null;
   theme?: string;
@@ -278,6 +284,8 @@ export function PosV6PendingBillDetail({
   onPrimary: (bill: PendingBill) => void;
   onPrint: (order: CustomerOrder) => void;
   printing: boolean;
+  /** Tolak pesanan (alasan wajib, dialog tolak yang sudah ada). Menu digital V3 F3: pembayaran tidak ditemukan di BNI. */
+  onReject?: (order: CustomerOrder) => void;
 }) {
   const now = useMinuteClock();
   const bill = order ? classifyPendingBill(order, now) : null;
@@ -339,8 +347,24 @@ export function PosV6PendingBillDetail({
                   {bill.cashWithWaiter
                     ? `Dipegang ${order.cashHeldBy ?? "waiter"}${order.cashReceivedAt ? ` sejak ${timeFmt.format(new Date(order.cashReceivedAt))}` : ""} — belum di kasir`
                     : order.paymentProofUrl
-                      ? "Bukti dikirim pelanggan — cek notifikasi merchant"
+                      ? order.digitalMenu
+                        ? "Bukti dikirim pelanggan — cocokkan di BNI Merchant (bukti bukan tanda lunas)"
+                        : "Bukti dikirim pelanggan — cek notifikasi merchant"
                       : "Belum diterima"}
+                  {order.paymentProofUrl ? (
+                    <>
+                      {" "}
+                      <a
+                        href={order.paymentProofUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-semibold underline underline-offset-2"
+                        data-testid="pos-pending-proof-link"
+                      >
+                        Lihat bukti
+                      </a>
+                    </>
+                  ) : null}
                 </dd>
               </div>
               {order.paymentReference ? (
@@ -402,6 +426,16 @@ export function PosV6PendingBillDetail({
                 </a>
               ) : null}
             </div>
+            {onReject && order.digitalMenu ? (
+              <button
+                type="button"
+                className="pos-v6-btn-outline justify-center"
+                onClick={() => onReject(order)}
+                data-testid="pos-pending-detail-reject"
+              >
+                <XCircle className="size-4" aria-hidden /> Tolak — pembayaran tidak ditemukan
+              </button>
+            ) : null}
           </>
         ) : null}
       </DialogContent>
@@ -429,6 +463,10 @@ export function PosV6FinalizeDialog({
   pending = false,
   error = null,
   cashAllowed = true,
+  bniChecked = false,
+  setBniChecked,
+  verificationNote = "",
+  setVerificationNote,
 }: {
   target: CustomerOrder | null;
   theme?: string;
@@ -451,11 +489,23 @@ export function PosV6FinalizeDialog({
   error?: string | null;
   /** false = tanpa shift buka (mode Owner): Tunai tidak ditawarkan. */
   cashAllowed?: boolean;
+  /** Menu digital V3 F3: centang "sudah dicek di BNI Merchant" (wajib untuk order menu digital). */
+  bniChecked?: boolean;
+  setBniChecked?: (value: boolean) => void;
+  verificationNote?: string;
+  setVerificationNote?: (value: string) => void;
 }) {
   const total = target?.total ?? 0;
   const cashValue = Number(cash.replace(/\D/g, "")) || 0;
   const cashReady = cash !== "" && cashValue >= total;
-  const referenceMissing = method === "QRIS" && referenceRequired && !normalizePaymentReference(reference);
+  // Menu digital V3 F3: referensi BNI diketik kasir + centang cek BNI wajib (QRIS & Transfer); tanpa tunai.
+  const digitalMenu = Boolean(target?.digitalMenu);
+  const digitalVerification = digitalMenu
+    ? digitalMenuVerificationError({ cashierReference: reference, bniChecked })
+    : null;
+  const referenceMissing = digitalMenu
+    ? Boolean(digitalVerification)
+    : method === "QRIS" && referenceRequired && !normalizePaymentReference(reference);
   const label = finalPayLabel({
     method,
     cashReceived: cash,
@@ -467,7 +517,12 @@ export function PosV6FinalizeDialog({
   // QRIS tanpa gambar QRIS resmi terpasang tidak bisa dikonfirmasi (K11); delivery dibayar pelanggan lebih dulu.
   const qrisUnavailable = method === "QRIS" && !qrisImageReady && target?.fulfillment !== "delivery";
   const disabled = pending || qrisUnavailable || (method === "Cash" ? !cashReady || !cashAllowed : referenceMissing);
-  const methods = target?.fulfillment === "delivery" ? (["QRIS"] as PaymentMethod[]) : paymentMethods;
+  const methods =
+    target?.fulfillment === "delivery"
+      ? (["QRIS"] as PaymentMethod[])
+      : digitalMenu
+        ? (["QRIS", "Bank Transfer"] as PaymentMethod[])
+        : paymentMethods;
 
   return (
     <Dialog open={Boolean(target)} onOpenChange={(next) => (next ? null : onClose())}>
@@ -524,7 +579,7 @@ export function PosV6FinalizeDialog({
                 paymentReference={reference}
                 onPaymentReferenceChange={setReference}
                 totalDue={total}
-                referenceRequired={referenceRequired}
+                referenceRequired={referenceRequired || digitalMenu}
               />
             ) : (
               <div className="space-y-2">
@@ -535,11 +590,42 @@ export function PosV6FinalizeDialog({
                   className="pos-v6-pend-input"
                   value={reference}
                   onChange={(event) => setReference(event.target.value.slice(0, 80))}
-                  placeholder="No. referensi / nama pengirim (opsional)"
+                  placeholder={digitalMenu ? "No. referensi transaksi BNI (wajib)" : "No. referensi / nama pengirim (opsional)"}
                   aria-label="Referensi pembayaran"
                 />
               </div>
             )}
+            {digitalMenu ? (
+              <div className="space-y-2 rounded-lg border border-[var(--pos-border)] p-3" data-testid="finalize-bni-check">
+                <p className="text-sm font-semibold text-[var(--pos-text)]">Pesanan menu digital — wajib cek BNI Merchant</p>
+                <p className="text-sm text-[var(--pos-muted)]">
+                  Cari transaksi {currency.format(total)} di BNI Merchant, ketik nomor referensinya di atas. Screenshot / WhatsApp
+                  pelanggan bukan bukti lunas.
+                </p>
+                <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-semibold text-[var(--pos-text)]">
+                  <input
+                    type="checkbox"
+                    className="size-5 accent-[var(--pos-accent)]"
+                    checked={bniChecked}
+                    onChange={(event) => setBniChecked?.(event.target.checked)}
+                    disabled={pending}
+                    data-testid="finalize-bni-checked"
+                  />
+                  Sudah dicek di BNI Merchant — nominal & waktu cocok
+                </label>
+                <input
+                  className="pos-v6-pend-input"
+                  value={verificationNote}
+                  onChange={(event) => setVerificationNote?.(event.target.value.slice(0, 200))}
+                  placeholder="Catatan verifikasi (opsional)"
+                  aria-label="Catatan verifikasi"
+                  disabled={pending}
+                />
+                {digitalVerification ? (
+                  <p className="text-sm text-[var(--pos-muted)]" data-testid="finalize-bni-hint">{digitalVerification.message}</p>
+                ) : null}
+              </div>
+            ) : null}
             {!cashAllowed && target.fulfillment !== "delivery" ? (
               <p className="pos-v6-pend-flag !text-sm" data-testid="finalize-no-cash">
                 Tanpa shift buka: Tunai tidak bisa dipakai (uang harus masuk laci). Pilih QRIS/Transfer atau Mulai Shift.

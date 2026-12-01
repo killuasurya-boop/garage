@@ -23,6 +23,8 @@ import { POS_NAV_ICONS, PosV6MoreSheet, PosV6NavGroups, PosV6NavList } from "@/c
 import { posNavModel, type PosNavId } from "@/lib/pos-nav";
 import { PosV6ThemeCustomStyle } from "@/components/garage/pos/pos-v6-theme-custom-style";
 import { PosV6ConnectionChip, PosV6QcPanel } from "@/components/garage/pos/pos-v6-qc";
+import { PosV6TableAccessButton } from "@/components/garage/pos/pos-v6-table-access";
+import { digitalMenuVerificationError } from "@/lib/digital-menu-v3";
 import {
 AlertTriangle,
 Archive,
@@ -959,6 +961,8 @@ export function PosView({
   const [finalizeError, setFinalizeError] = useState<string | null>(null);
   const [finalizeCash, setFinalizeCash] = useState("");
   const [finalizeReference, setFinalizeReference] = useState("");
+  const [finalizeBniChecked, setFinalizeBniChecked] = useState(false);
+  const [finalizeVerificationNote, setFinalizeVerificationNote] = useState("");
   // Split bill per produk: bill meja (pisah) & keranjang kasir (bayar per tamu).
   const [tableSplitBill, setTableSplitBill] = useState<TableOrderBill | null>(null);
   const [cartSplitOpen, setCartSplitOpen] = useState(false);
@@ -2663,6 +2667,9 @@ export function PosView({
       paymentMethod?: PaymentMethod;
       // Referensi QRIS/transfer yang dicek kasir (menimpa referensi pelanggan).
       paymentReference?: string;
+      // Menu digital V3 F3: kasir sudah mencocokkan transaksi di BNI Merchant + catatan.
+      bniChecked?: boolean;
+      verificationNote?: string;
     } = {},
   ): Promise<boolean> {
     if (customerOrderActionId) {
@@ -2698,8 +2705,11 @@ export function PosView({
           paymentReference:
             action === "paid"
               ? normalizePaymentReference(options.paymentReference) ??
-                (!methodChanged ? customerOrderPaymentReference(order) : undefined)
+                // Order menu digital: referensi wajib diketik kasir — referensi pelanggan tidak dipakai diam-diam.
+                (!methodChanged && !order.digitalMenu ? customerOrderPaymentReference(order) : undefined)
               : undefined,
+          bniChecked: action === "paid" ? options.bniChecked : undefined,
+          verificationNote: action === "paid" ? options.verificationNote?.trim() || undefined : undefined,
           cashReceived: finalCashReceived,
           cashDeposited: finalCashDeposited,
           paymentNote: options.paymentNote,
@@ -2770,7 +2780,8 @@ export function PosView({
   // Reject & Final Bayar = aksi susah-dibalik → buka dialog konfirmasi dulu.
   function openRejectDialog(order: CustomerOrder) {
     setRejectOrderTarget(order);
-    setRejectReasonChoice("Stok habis");
+    // Menu digital V3 F3: pesanan menu digital yang ditolak hampir selalu karena transaksinya tidak ada di BNI.
+    setRejectReasonChoice(order.digitalMenu ? "Pembayaran tidak ditemukan di BNI" : "Stok habis");
     setRejectReasonOther("");
   }
 
@@ -2845,11 +2856,15 @@ export function PosView({
     // Owner tanpa shift: tunai pasti ditolak server (uang harus masuk laci) → jangan ditawarkan (K4).
     // QRIS hanya bila gambar QRIS resmi terpasang (K11); selain itu Transfer.
     const nonCash: PaymentMethod = qrisImageReady ? "QRIS" : "Bank Transfer";
-    setFinalizeMethod(preferred === "Cash" && !shiftOpen ? nonCash : preferred);
+    // Menu digital V3: hanya QRIS/Transfer, tanpa tunai.
+    setFinalizeMethod(preferred === "Cash" && (!shiftOpen || order.digitalMenu) ? nonCash : preferred);
     setFinalizeError(null);
     setCustomerOrderError(null);
     setFinalizeCash("");
-    setFinalizeReference(customerOrderPaymentReference(order) ?? "");
+    // Menu digital V3 F3: referensi diketik kasir dari BNI Merchant (tidak diisi dari pelanggan) + centang cek BNI.
+    setFinalizeReference(order.digitalMenu ? "" : customerOrderPaymentReference(order) ?? "");
+    setFinalizeBniChecked(false);
+    setFinalizeVerificationNote("");
     setFinalizeOrderTarget(order);
   }
 
@@ -2868,8 +2883,10 @@ export function PosView({
     finalizeMethod === "Cash" &&
     finalizeCash !== "" &&
     finalizeCashValue < (finalizeOrderTarget?.total ?? 0);
-  const finalizeReferenceMissing =
-    finalizeMethod === "QRIS" && settings.qrisReferenceRequired && !normalizePaymentReference(finalizeReference);
+  const finalizeDigitalMenu = Boolean(finalizeOrderTarget?.digitalMenu);
+  const finalizeReferenceMissing = finalizeDigitalMenu
+    ? Boolean(digitalMenuVerificationError({ cashierReference: finalizeReference, bniChecked: finalizeBniChecked }))
+    : finalizeMethod === "QRIS" && settings.qrisReferenceRequired && !normalizePaymentReference(finalizeReference);
 
   async function confirmFinalizeOrder() {
     if (!finalizeOrderTarget || finalizeCashShort || finalizeReferenceMissing || finalizePending) return;
@@ -2890,6 +2907,8 @@ export function PosView({
         paymentMethod: finalizeMethod,
         cashReceived: finalizeMethod === "Cash" ? finalizeCashValue : undefined,
         paymentReference: finalizeMethod === "Cash" ? undefined : finalizeReference,
+        bniChecked: finalizeDigitalMenu ? finalizeBniChecked : undefined,
+        verificationNote: finalizeDigitalMenu ? finalizeVerificationNote : undefined,
       });
       if (saved) setFinalizeOrderTarget(null);
     } finally {
@@ -5677,6 +5696,7 @@ export function PosView({
           printProvisionalBill={printProvisionalBill}
           reprintTableBillChit={reprintTableBillChit}
           requestTableBill={requestTableBill}
+          refreshTables={() => void loadTableLiveData({ silent: true })}
         />
       ) : null}
 
@@ -5708,6 +5728,10 @@ export function PosView({
         qrisImageReady={qrisImageReady}
         setQrisImageReady={setQrisImageReady}
         referenceRequired={settings.qrisReferenceRequired}
+        bniChecked={finalizeBniChecked}
+        setBniChecked={setFinalizeBniChecked}
+        verificationNote={finalizeVerificationNote}
+        setVerificationNote={setFinalizeVerificationNote}
         handoverNote={finalizeHandoverNote}
         onConfirm={() => void confirmFinalizeOrder()}
         pending={finalizePending}
@@ -5748,6 +5772,10 @@ export function PosView({
         onPrimary={handlePendingPrimary}
         onPrint={(order) => void printProvisionalBill({ id: order.id, orderNo: order.orderNo })}
         printing={Boolean(pendingDetail && provisionalBillBusyId === pendingDetail.id)}
+        onReject={(order) => {
+          setPendingDetail(null);
+          openRejectDialog(order);
+        }}
       />
 
       {/* Dialog konfirmasi/alasan in-app reusable (pengganti window.confirm/prompt). */}
@@ -7157,7 +7185,9 @@ export function PosView({
                   <UpdatedAgo atRef={tableLiveUpdatedAtRef} />
                 </div>
                 {/* Ringkasan cepat: kosong / terisi / perlu bersih */}
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {/* Menu digital V3 F2: kasir membuka meja (lantai → meja → kode 6 angka untuk tamu). */}
+                  <PosV6TableAccessButton rows={tableMapRows} onChanged={() => void loadTableLiveData({ silent: true })} />
                   <span className="inline-flex items-center gap-1.5 rounded-md border border-[#22c55e]/45 bg-[#22c55e]/12 px-2 py-1 text-[11px] font-semibold text-[#dcfce7]">
                     <span className="size-2 rounded-full bg-[#22c55e]" />
                     {tableMapCounts.empty} kosong

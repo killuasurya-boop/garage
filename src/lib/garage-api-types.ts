@@ -722,6 +722,8 @@ export type CustomerOrder = {
   cashierConfirmedAt: string | null;
   /** Tagihan dibuat staf ("Bayar nanti"/waiter) — metode bayar belum dipilih pelanggan. */
   staffOrder?: boolean;
+  /** Order pelanggan menu digital V3: Final Bayar wajib referensi BNI + centang "sudah dicek di BNI Merchant". */
+  digitalMenu?: boolean;
   /** Nomor sementara penjualan offline (OFF-…), bila order berasal dari mode offline POS. */
   offlineNo?: string | null;
   /** QRIS statis saat offline: Owner/Manajer wajib cek mutasi sebelum Final Bayar. */
@@ -777,6 +779,12 @@ export type PublicOrderStatus = {
   invoiceWebUrl?: string | null;
   whatsappInvoiceUrl?: string | null;
   tableJoin?: { tableNumber: string; tableLabel: string; joinCode: string } | null;
+  /** Menu digital V3 F4: order menu digital (tahapan bayar ditampilkan). */
+  digitalMenu?: boolean;
+  /** Pelanggan sudah mengunggah bukti bayar (belum berarti lunas). */
+  proofUploaded?: boolean;
+  /** Ditolak kasir vs kedaluwarsa (batas bayar habis). */
+  closedReason?: "rejected" | "expired" | null;
   updatedAt: string;
 };
 
@@ -885,6 +893,16 @@ export type TableLiveRow = {
   heldUntil?: string | null;
   /** Kode gabung 4 angka untuk teman semeja (staf saja; null bila meja kosong / belum ada pesanan tamu). */
   joinCode?: string | null;
+  /** Lantai meja (1 = Bawah, 2 = Atas). */
+  floor?: number;
+  /** Sesi meja dari kasir (menu digital V3 F2, staf saja): kode 6 angka untuk tamu. */
+  access?: {
+    code: string | null;
+    floor: number | null;
+    openedAt: string | null;
+    openedBy: string | null;
+    expiresAt: string | null;
+  } | null;
   /** Menit sejak aktivitas terakhir meja (0 bila kosong). */
   idleMinutes?: number;
   /** Meja terisi melewati batas "meja lupa ditutup" (Pengaturan → Meja). */

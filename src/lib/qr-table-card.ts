@@ -77,7 +77,11 @@ export function qrModules(url: string): boolean[][] {
 }
 
 /** Tata letak lengkap satu kartu meja. */
-export function buildCardLayout(table: string, orderUrl: string): CardItem[] {
+/**
+ * `table` null = kartu QR UMUM (menu digital V3, Owner 30 Nov 2026): satu QR untuk semua meja; pelanggan mengisi nomor
+ * meja + kode 6 angka dari kasir setelah scan.
+ */
+export function buildCardLayout(table: string | null, orderUrl: string): CardItem[] {
   const items: CardItem[] = [];
   const add = (...next: CardItem[]) => items.push(...next);
 
@@ -167,8 +171,15 @@ export function buildCardLayout(table: string, orderUrl: string): CardItem[] {
   // ── Kanan: banner MEJA + nomor besar ──
   const rx = 462;
   add({ t: "poly", pts: [[378, 58], [570, 58], [552, 100], [360, 100]], fill: RED });
-  add({ t: "text", x: rx - 3, y: 92, text: "MEJA", size: 32, color: "#ffffff", bold: true, anchor: "middle", spacing: 9 });
-  add({ t: "text", x: rx, y: 292, text: table, size: 196, color: INK, bold: true, anchor: "middle", spacing: -6 });
+  if (table) {
+    add({ t: "text", x: rx - 3, y: 92, text: "MEJA", size: 32, color: "#ffffff", bold: true, anchor: "middle", spacing: 9 });
+    add({ t: "text", x: rx, y: 292, text: table, size: 196, color: INK, bold: true, anchor: "middle", spacing: -6 });
+  } else {
+    add({ t: "text", x: rx - 3, y: 92, text: "PESAN", size: 32, color: "#ffffff", bold: true, anchor: "middle", spacing: 9 });
+    add({ t: "text", x: rx, y: 176, text: "Isi nomor", size: 38, color: INK, bold: true, anchor: "middle" });
+    add({ t: "text", x: rx, y: 226, text: "meja + kode", size: 38, color: RED, bold: true, anchor: "middle" });
+    add({ t: "text", x: rx, y: 276, text: "dari kasir", size: 38, color: INK, bold: true, anchor: "middle" });
+  }
 
   // ── Kanan: ajakan + QR ──
   add({ t: "text", x: 352, y: 334, text: "Login to our", size: 19, color: INK });

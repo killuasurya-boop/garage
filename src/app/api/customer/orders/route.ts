@@ -4,6 +4,7 @@ import { fail, ok, readJson } from "@/lib/api-response";
 import { VIEW_ONLY_MESSAGE, selfOrderAllowed } from "@/lib/digital-menu-mode";
 import { sweepUnpaidOrdersLazily } from "@/lib/garage-courier";
 import {
+  TableAccessError,
   TableClaimError,
   createCustomerOrder,
   getCustomerOrderData,
@@ -13,9 +14,10 @@ import { DIGITAL_MENU_CASH_MESSAGE, isDigitalMenuPaymentMethod } from "@/lib/dig
 import { readIdempotencyKey } from "@/lib/idempotency";
 import { eventCartItemSchema } from "@/lib/event-menu-service";
 import { EventError } from "@/lib/event-service";
-import { requireMemberAuth } from "@/lib/member-auth";
+import { parseCookies, requireMemberAuth } from "@/lib/member-auth";
 import { rateLimit } from "@/lib/rate-limit";
 import { requirePermission } from "@/lib/server-auth";
+import { TABLE_ACCESS_COOKIE } from "@/lib/table-access";
 
 export const runtime = "nodejs";
 
@@ -136,11 +138,14 @@ export async function POST(request: Request) {
       memberCustomerId,
       clientRequestKey: scopedKey,
       digitalMenu: true,
+      // Sesi meja dari kasir (V3 F2): cookie httpOnly dari /api/customer/tables/access.
+      tableAccessToken: parseCookies(request)[TABLE_ACCESS_COOKIE] ?? null,
       // Dine-in dari menu digital wajib kunci meja / kode gabung (bukan order staf).
       enforceTableClaim: body.data.orderType === "dine-in",
     });
     return ok(result, { status: 201 });
   } catch (error) {
+    if (error instanceof TableAccessError) return fail(error.status, error.code, error.message);
     if (error instanceof TableClaimError) {
       return fail(409, error.code, error.message);
     }

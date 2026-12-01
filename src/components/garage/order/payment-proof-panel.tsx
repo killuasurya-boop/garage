@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { CheckCircle2, Loader2, MessageCircle, Upload } from "lucide-react";
 
 import type { CustomerOrder } from "@/lib/garage-api-types";
-import { buildGarageOrderNotice, waLink } from "@/lib/whatsapp-link";
+import { buildGarageOrderNotice, buildPaymentProofMessage, waLink } from "@/lib/whatsapp-link";
 
 // Setelah checkout QRIS/Transfer: unggah bukti bayar lalu kirim ringkasan
 // pesanan ke WhatsApp Garage (link wa.me, gratis). Berlaku untuk dine-in,
@@ -45,9 +45,19 @@ export function PaymentProofPanel({
     }
   }
 
+  // Menu digital V3 F4: format baku bukti bayar ke Admin (WA bukan tanda lunas).
   const waUrl = waLink(
     garageWhatsapp,
-    buildGarageOrderNotice(
+    order.digitalMenu
+      ? buildPaymentProofMessage({
+          orderNo: order.orderNo,
+          tableLabel: order.tableLabel,
+          fulfillment: order.fulfillment ?? null,
+          paymentMethod: order.paymentMethod,
+          total: order.total,
+          createdAt: order.createdAt,
+        })
+      : buildGarageOrderNotice(
       {
         orderNo: order.orderNo,
         tableLabel: order.tableLabel,
@@ -68,7 +78,9 @@ export function PaymentProofPanel({
     <div className="mt-4 rounded-lg border border-garage-amber/45 bg-garage-amber/[0.07] p-3" data-testid="payment-proof-panel">
       <p className="text-sm font-bold text-white">Sudah transfer / scan QRIS?</p>
       <p className="mt-0.5 text-sm text-garage-dim">
-        Unggah bukti bayar supaya kasir cepat mengonfirmasi, lalu kabari Garage lewat WhatsApp.
+        {order.digitalMenu
+          ? "Unggah bukti lalu kirim ke Admin lewat WhatsApp. Bukti & WhatsApp bukan tanda lunas — kasir tetap mencocokkan transaksimu di BNI."
+          : "Unggah bukti bayar supaya kasir cepat mengonfirmasi, lalu kabari Garage lewat WhatsApp."}
       </p>
       <div className="mt-3 flex flex-col gap-2 sm:flex-row">
         <button

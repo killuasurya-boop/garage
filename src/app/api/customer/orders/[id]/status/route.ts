@@ -25,6 +25,9 @@ const decisionSchema = z.object({
   cashReceived: z.number().int().nonnegative().optional(),
   cashDeposited: z.number().int().nonnegative().optional(),
   paymentNote: z.string().trim().max(240).optional(),
+  // Menu digital V3 F3: kasir sudah mencocokkan transaksi di BNI Merchant + catatan verifikasi.
+  bniChecked: z.boolean().optional(),
+  verificationNote: z.string().trim().max(200).optional(),
 });
 
 export async function PATCH(

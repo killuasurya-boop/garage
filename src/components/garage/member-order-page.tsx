@@ -68,7 +68,7 @@ import { flyToList, playMenuSfx } from "@/components/garage/order/v5/menu-feedba
 import { AyaChatV5 } from "@/components/garage/order/v5/aya-chat-v5";
 import type { AyaNav } from "@/components/garage/order/v5/aya-menu-assistant";
 import { AyaNavGuideV5, spotlightElement, type AyaNavGuideState } from "@/components/garage/order/v5/aya-nav-guide";
-import { FullscreenExitV5, WelcomeV5, welcomeSeen } from "@/components/garage/order/v5/welcome-v5";
+import { WelcomeV5, welcomeSeen } from "@/components/garage/order/v5/welcome-v5";
 import { TableInfoPickerV5, readTableInfo, writeTableInfo, type TableInfo } from "@/components/garage/order/v5/table-info-v5";
 import { MENU_TOAST_MS, MenuToastStackV5, SuccessCheckV5, pushMenuToast, type MenuToast } from "@/components/garage/order/v5/toast-v5";
 import { OrderHelpSheet } from "@/components/garage/order/order-help-sheet";
@@ -80,6 +80,8 @@ import {
   requestTableHold,
   type TableHoldState,
 } from "@/components/garage/order/customer-table-picker";
+import { TableAccessEntry, accessHold, floorText, readTableAccessStatus } from "@/components/garage/order/table-access-entry";
+import { PaymentJourney } from "@/components/garage/order/payment-journey";
 import {
   QuantityControl,
   cartKey,
@@ -844,7 +846,7 @@ export function MemberOrderPage({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [navTab, setNavTab] = useState<BottomNavTab>("home");
   const [ayaChatOpen, setAyaChatOpen] = useState(false);
-  // Master prompt V5: navigasi pintar AYA, welcome fullscreen, meja info (mode Daftar Pilihan), muat ulang menu.
+  // Master prompt V5: navigasi pintar AYA, welcome (tanpa fullscreen sejak V3), meja info (mode Daftar Pilihan), muat ulang menu.
   const [ayaExpandToken, setAyaExpandToken] = useState(0);
   const [ayaNavGuide, setAyaNavGuide] = useState<AyaNavGuideState | null>(null);
   const [ayaAutoNav, setAyaAutoNav] = useState(true);
@@ -1199,8 +1201,11 @@ export function MemberOrderPage({
   // Mode Daftar Pilihan (Menu V5): pelanggan tidak checkout → tidak perlu kunci meja (yang butuh shift buka);
   // nomor meja dari QR tetap dipakai untuk layar "Tunjukkan ke Waiter".
   const needsTable = qrContext.orderType === "dine-in" && !staffOrder && !qrContext.tableIssue && !waiterList;
+  // Menu digital V3 F2: dine-in masuk dengan nomor meja + kode dari kasir (cookie httpOnly), bukan pilih meja sendiri.
+  const tableAccessMode = needsTable && billingSettings.tableAccessRequired !== false;
+  const [accessFloor, setAccessFloor] = useState<number | null>(null);
 
-  // Welcome fullscreen (sekali per sesi tab), meja info & pilihan navigasi AYA dipulihkan dari sessionStorage.
+  // Welcome (sekali per sesi tab, tanpa fullscreen — V3), meja info & pilihan navigasi AYA dipulihkan dari sessionStorage.
   useEffect(() => {
     if (staffOrder) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage hanya ada di client
@@ -1253,6 +1258,36 @@ export function MemberOrderPage({
     setTableHoldRestored(true);
   }, [needsTable, qrContext.outletId, qrContext.presetTable, tableHoldKey, tableHoldRestored]);
 
+  // Sesi meja dari kasir (V3 F2): cookie di server adalah sumber kebenaran. Sudah masuk → pakai; ditutup kasir /
+  // kedaluwarsa → kosongkan supaya layar "Masuk meja" muncul lagi. QR meja lain → wajib masuk ulang.
+  useEffect(() => {
+    if (!tableAccessMode || !tableHoldRestored) return;
+    let alive = true;
+    void readTableAccessStatus().then((access) => {
+      if (!alive) return;
+      const otherTable = Boolean(access && qrContext.presetTable && access.tableNumber !== qrContext.presetTable);
+      if (access && !otherTable) {
+        setAccessFloor(access.floor);
+        saveTableHold(accessHold(access));
+      } else {
+        setAccessFloor(null);
+        setTableHold((current) => {
+          if (current) {
+            try {
+              window.sessionStorage.removeItem(tableHoldKey);
+            } catch {
+              /* sessionStorage tidak tersedia */
+            }
+          }
+          return null;
+        });
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [tableAccessMode, tableHoldRestored, qrContext.presetTable, saveTableHold, tableHoldKey]);
+
   // Perpanjang kunci meja tiap 2 menit selama pelanggan masih memilih menu.
   const holdToken = tableHold?.mode === "new" ? tableHold.token : null;
   const holdTable = tableHold?.tableNumber ?? null;
@@ -1300,6 +1335,22 @@ export function MemberOrderPage({
     }
     setTypeChosen(true);
   }
+
+  // QR umum (V3 F2): HP yang masih punya sesi meja sah langsung kembali ke meja itu (tanpa memilih tipe pesanan lagi).
+  useEffect(() => {
+    if (!qrContext.chooseType || typeChosen || staffOrder || waiterList || billingSettings.tableAccessRequired === false) return;
+    let alive = true;
+    void readTableAccessStatus().then((access) => {
+      if (!alive || !access) return;
+      setQrContext((context) => ({ ...context, orderType: "dine-in", tableLabel: access.tableLabel, tableHint: undefined }));
+      setTypeChosen(true);
+    });
+    return () => {
+      alive = false;
+    };
+    // Sekali saat halaman dibuka (pilihan tipe pesanan berikutnya milik pelanggan).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Take away ↔ Delivery hanya untuk order dari link (bukan QR meja / mode waiter).
   const canChooseFulfillment = qrContext.orderType === "takeaway" && !staffOrder;
@@ -2597,7 +2648,12 @@ export function MemberOrderPage({
                 {needsTable && tableHold ? (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-white/12 bg-garage-bg-1 px-3 py-2">
                     <p className="min-w-0 text-sm text-garage-dim">
-                      {tableHold.mode === "join" ? (
+                      {tableHold.mode === "access" ? (
+                        <>
+                          Kamu di <strong className="text-white">{tableHold.tableLabel}</strong>
+                          {accessFloor ? ` · ${floorText(accessFloor)}` : ""}. Pesanan masuk ke tagihan meja ini.
+                        </>
+                      ) : tableHold.mode === "join" ? (
                         <>
                           Gabung di <strong className="text-white">{tableHold.tableLabel}</strong> dengan kode teman semeja.
                         </>
@@ -2724,7 +2780,7 @@ export function MemberOrderPage({
                     <p className="mt-1 text-sm leading-6 text-garage-dim">{orderStatus.message}</p>
                   </div>
                 </div>
-                <OrderTracker status={orderStatus} />
+                {orderStatus.digitalMenu ? <PaymentJourney status={orderStatus} /> : <OrderTracker status={orderStatus} />}
                 {orderStatus.tableJoin ? (
                   <div className="mt-3">
                     <TableJoinCodeCard tableLabel={orderStatus.tableJoin.tableLabel} joinCode={orderStatus.tableJoin.joinCode} />
@@ -2757,10 +2813,12 @@ export function MemberOrderPage({
                       <div className="flex items-start gap-3">
                         <SuccessCheckV5 className="mt-0.5 size-9 shrink-0" />
                         <div className="min-w-0 flex-1">
-                          <p className="gm5-title text-lg leading-tight text-[#86efac]">Berhasil!</p>
+                          <p className="gm5-title text-lg leading-tight text-[#86efac]">
+                            {lastOrder.order.digitalMenu ? "Pesanan dibuat" : "Berhasil!"}
+                          </p>
                           <p className="text-base font-bold text-white">
-                            <span className="font-mono tabular-nums">{lastOrder.order.orderNo}</span> menunggu
-                            validasi kasir
+                            <span className="font-mono tabular-nums">{lastOrder.order.orderNo}</span>{" "}
+                            {lastOrder.order.digitalMenu ? "— belum lunas" : "menunggu validasi kasir"}
                           </p>
                           <p className="mt-1 text-sm leading-6 text-garage-dim">
                             {orderStatus?.message ??
@@ -2769,7 +2827,7 @@ export function MemberOrderPage({
                           <span className="mt-2 inline-flex rounded-sm border border-garage-line-2 px-2 py-0.5 text-xs font-bold text-garage-dim">
                             {lastOrder.order.paymentMethod ?? "Cash"}
                           </span>
-                          <OrderTracker status={orderStatus} />
+                          {orderStatus?.digitalMenu ? <PaymentJourney status={orderStatus} /> : <OrderTracker status={orderStatus} />}
                           {(orderStatus?.tableJoin?.joinCode ?? lastOrder.joinCode) && lastOrder.order.fulfillment === "dine-in" ? (
                             <div className="mt-3">
                               <TableJoinCodeCard
@@ -3149,7 +3207,6 @@ export function MemberOrderPage({
       {!staffOrder ? (
         <AyaNavGuideV5 guide={ayaNavGuide} onBackToAya={backToAya} onCancel={cancelAyaNav} onDismiss={dismissAyaNav} />
       ) : null}
-      {!staffOrder ? <FullscreenExitV5 /> : null}
       {welcomeOpen ? (
         <WelcomeV5
           tableLabel={effectiveOrderType === "dine-in" ? (infoTableLabel ?? qrContext.tableLabel) : null}
@@ -3257,7 +3314,25 @@ export function MemberOrderPage({
           onAskAya={() => setAyaChatOpen(true)}
         />
       ) : null}
-      {showTablePicker ? (
+      {showTablePicker && tableAccessMode ? (
+        <TableAccessEntry
+          outletId={qrContext.outletId}
+          presetTable={qrContext.presetTable}
+          onEntered={(hold, floor) => {
+            setAccessFloor(floor);
+            saveTableHold(hold);
+            setTablePickerRequested(false);
+            setMessage("");
+          }}
+          onClose={
+            tableHold
+              ? () => setTablePickerRequested(false)
+              : qrContext.chooseType
+                ? () => setTypeChosen(false)
+                : undefined
+          }
+        />
+      ) : showTablePicker ? (
         <CustomerTablePicker
           outletId={qrContext.outletId}
           current={tableHold}

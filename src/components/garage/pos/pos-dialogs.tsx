@@ -796,7 +796,7 @@ export function PosRejectOrderDialog({
             Alasan
           </p>
           <div className="grid grid-cols-2 gap-1.5">
-            {["Stok habis", "Salah pesan", "Pelanggan batal", "Duplikat", "Lainnya"].map(
+            {["Stok habis", "Pembayaran tidak ditemukan di BNI", "Salah pesan", "Pelanggan batal", "Duplikat", "Lainnya"].map(
               (option) => (
                 <Button
                   key={option}

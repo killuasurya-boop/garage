@@ -2,6 +2,7 @@ import { readFileSync } from "fs";
 import { join } from "path";
 
 import {
+  garageQrGenericUrl,
   garageQrOrderUrl,
   normalizeGarageBaseUrl,
   normalizeQrTableNumber,
@@ -51,7 +52,7 @@ function logoDataUri(): string | null {
  * Kartu QR meja (SVG vektor 600×900) — desain "Scan & Pesan dari Meja".
  * Tata letak tunggal di lib/qr-table-card (dipakai juga oleh PDF cetak).
  */
-async function buildQrCardSvg(table: string, orderUrl: string): Promise<string> {
+async function buildQrCardSvg(table: string | null, orderUrl: string): Promise<string> {
   return renderCardSvg(buildCardLayout(table, orderUrl), logoDataUri());
 }
 
@@ -66,6 +67,14 @@ export async function GET(request: Request) {
   if (limited) return limited;
 
   const url = new URL(request.url);
+  // ?generic=1 = kartu QR umum menu digital V3 (tanpa nomor meja).
+  if (url.searchParams.get("generic") === "1") {
+    const baseUrl = configuredPublicOrigin() ?? requestOrigin(request);
+    const orderUrl = garageQrGenericUrl(baseUrl, qrOutletId(url));
+    return new Response(await buildQrCardSvg(null, orderUrl), {
+      headers: { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "no-store", "X-Garage-Order-Url": orderUrl },
+    });
+  }
   const table = normalizeQrTableNumber(url.searchParams.get("table"));
   if (!table) {
     return Response.json(

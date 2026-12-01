@@ -33,6 +33,18 @@ export function garageQrOrderUrl(baseUrl: string, table: string, outletId?: stri
   return new URL(garageQrOrderPath(table, outletId), normalizeGarageBaseUrl(baseUrl)).toString();
 }
 
+/** QR UMUM menu digital V3 (satu untuk semua meja): pelanggan memilih tipe pesanan, dine-in → nomor meja + kode kasir. */
+export function garageQrGenericPath(outletId?: string | null) {
+  const params = new URLSearchParams();
+  params.set("source", "qr");
+  if (outletId) params.set("outletId", outletId);
+  return `/order?${params.toString()}`;
+}
+
+export function garageQrGenericUrl(baseUrl: string, outletId?: string | null) {
+  return new URL(garageQrGenericPath(outletId), normalizeGarageBaseUrl(baseUrl)).toString();
+}
+
 export function isLocalQrBaseUrl(baseUrl: string) {
   try {
     const host = new URL(baseUrl).hostname.toLowerCase();

@@ -108,6 +108,10 @@ export function OrderAdminActions({
   const [reason, setReason] = useState("");
   const [method, setMethod] = useState<string>("QRIS");
   const [cashReceived, setCashReceived] = useState("");
+  // Menu digital V3 F3: pelunasan non-tunai wajib referensi BNI yang diketik + centang sudah dicek (server menolak
+  // order menu digital tanpa keduanya; order lain boleh kosong).
+  const [reference, setReference] = useState("");
+  const [bniChecked, setBniChecked] = useState(false);
   const [name, setName] = useState(target.customerName ?? "");
   const [phone, setPhone] = useState(target.customerPhone ?? "");
   const [note, setNote] = useState(target.customerNote ?? "");
@@ -125,6 +129,8 @@ export function OrderAdminActions({
     setError(null);
     setReason("");
     setCashReceived("");
+    setReference("");
+    setBniChecked(false);
     setName(target.customerName ?? "");
     setPhone(target.customerPhone ?? "");
     setNote(target.customerNote ?? "");
@@ -170,7 +176,12 @@ export function OrderAdminActions({
       } else if (mode === "confirm") {
         const cash = method === "Cash" ? Number(cashReceived.replace(/\D/g, "")) || target.total : null;
         if (cash != null && cash < target.total) throw new Error("Uang diterima kurang dari total.");
-        await garageApi.post(`${base}/payment/confirm`, { paymentMethod: method, cashReceived: cash, reason });
+        await garageApi.post(`${base}/payment/confirm`, {
+          paymentMethod: method,
+          cashReceived: cash,
+          reason,
+          ...(method === "Cash" ? {} : { paymentReference: reference.trim() || null, bniChecked }),
+        });
         done(
           `${target.orderNo} LUNAS (${method})${cash != null && cash > target.total ? ` · kembalian ${currency.format(cash - target.total)}` : ""}.`,
         );
@@ -391,6 +402,32 @@ export function OrderAdminActions({
                       className="h-11"
                     />
                   </label>
+                ) : null}
+                {mode === "confirm" && method !== "Cash" ? (
+                  <div className="space-y-2" data-testid="order-admin-bni">
+                    <label className="block space-y-1 text-sm font-semibold text-[#e4e4ea]">
+                      Referensi transaksi dari BNI Merchant
+                      <Input
+                        value={reference}
+                        onChange={(e) => setReference(e.target.value)}
+                        className="h-11 font-mono"
+                        maxLength={80}
+                        autoComplete="off"
+                        data-testid="order-admin-reference"
+                      />
+                    </label>
+                    <label className="flex min-h-11 items-start gap-2 text-sm font-semibold text-[#e4e4ea]">
+                      <input
+                        type="checkbox"
+                        checked={bniChecked}
+                        onChange={(e) => setBniChecked(e.target.checked)}
+                        className="mt-0.5 h-5 w-5 accent-[#e5484d]"
+                        data-testid="order-admin-bni-checked"
+                      />
+                      Sudah dicek di BNI Merchant: nominal &amp; waktu cocok
+                    </label>
+                    <p className="text-xs text-[#c4c4cc]">Wajib untuk pesanan menu digital (QR pelanggan).</p>
+                  </div>
                 ) : null}
                 <label className="block space-y-1 text-sm font-semibold text-[#e4e4ea]">
                   Alasan (wajib, tercatat di audit)

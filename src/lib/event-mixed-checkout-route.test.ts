@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ create: vi.fn(), menuMode: vi.fn() }));
-vi.mock("@/lib/garage-service", () => ({ createCustomerOrder: mocks.create, getCustomerOrderData: vi.fn(), getDigitalMenuMode: mocks.menuMode, TableClaimError: class extends Error {} }));
+vi.mock("@/lib/garage-service", () => ({ createCustomerOrder: mocks.create, getCustomerOrderData: vi.fn(), getDigitalMenuMode: mocks.menuMode, TableClaimError: class extends Error {}, TableAccessError: class extends Error {} }));
 vi.mock("@/lib/server-auth", () => ({ requirePermission: vi.fn() }));
-vi.mock("@/lib/member-auth", () => ({ requireMemberAuth: vi.fn() }));
+vi.mock("@/lib/member-auth", () => ({ requireMemberAuth: vi.fn(), parseCookies: () => ({}) }));
 vi.mock("@/lib/garage-courier", () => ({ sweepUnpaidOrdersLazily: vi.fn() }));
 vi.mock("@/lib/rate-limit", () => ({ rateLimit: () => null }));
 import { POST } from "@/app/api/customer/orders/route";

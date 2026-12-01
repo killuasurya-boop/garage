@@ -22,7 +22,8 @@ import { filterTables, floorsOf, noTableAvailable, occupancySummary, tableFloor,
 export type TableHoldState = {
   tableNumber: string;
   tableLabel: string;
-  mode: "new" | "join";
+  /** "access" = masuk dengan nomor meja + kode dari kasir (V3 F2); token ada di cookie httpOnly, bukan di sini. */
+  mode: "new" | "join" | "access";
   /** Token kunci (mode "new"). */
   token: string | null;
   /** Kode gabung (mode "join", atau setelah pesanan pertama). */
@@ -654,7 +655,7 @@ export function OrderTypeChooser({
       value: "dine-in" as const,
       icon: UtensilsCrossed,
       title: "Makan di tempat",
-      hint: "Pilih meja kosong dulu, lalu pesan dari meja.",
+      hint: "Isi nomor meja & kode dari kasir, lalu pesan dari meja.",
       disabled: false,
     },
     {

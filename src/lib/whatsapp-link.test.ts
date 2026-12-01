@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { parseBankAccounts } from "@/lib/bank-accounts";
-import { buildGarageOrderNotice, buildInvoiceWhatsappMessage, normalizeWaNumber } from "@/lib/whatsapp-link";
+import { buildGarageOrderNotice, buildInvoiceWhatsappMessage, buildPaymentProofMessage, normalizeWaNumber } from "@/lib/whatsapp-link";
 
 const order = {
   orderNo: "QR-0012",
@@ -45,5 +45,35 @@ describe("pesan WhatsApp", () => {
       { id: "BNI-0", bank: "BNI", number: "1234567890", holder: "GARAGE Coffee" },
       { id: "BCA-1", bank: "BCA", number: "9876543210", holder: "GARAGE Coffee" },
     ]);
+  });
+});
+
+describe("bukti bayar menu digital V3 (format baku)", () => {
+  it("Order ID / Meja / Metode / Total / Waktu WIB + lampiran", () => {
+    const text = buildPaymentProofMessage({
+      orderNo: "QR-0101",
+      tableLabel: "Meja 07",
+      fulfillment: "dine-in",
+      paymentMethod: "Bank Transfer",
+      total: 52_000,
+      createdAt: "2026-12-01T05:30:00Z",
+    });
+    expect(text).toBe(
+      [
+        "Halo Admin Garage Coffee.",
+        "",
+        "Saya ingin mengirimkan bukti pembayaran.",
+        "",
+        "Order ID: QR-0101",
+        "Meja: Meja 07",
+        "Metode: Transfer",
+        "Total: Rp52.000",
+        `Waktu: ${new Intl.DateTimeFormat("id-ID", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(new Date("2026-12-01T05:30:00Z"))} WIB`,
+        "",
+        "Bukti pembayaran saya lampirkan.",
+        "",
+        "Terima kasih.",
+      ].join("\n"),
+    );
   });
 });

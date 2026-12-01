@@ -176,3 +176,7 @@ description: Aturan WAJIB modul POS Garage OS: kasir, keranjang, order/invoice a
 - Tanpa voucher & tanpa Promo QR (Owner 25 Nov 2026, `src/lib/voucher-policy.ts`): POS tidak punya kotak kode voucher; order
   bervoucher (klien lama/antrean offline) ditolak server dengan pesan jelas. Potongan yang tersisa: diskon kasir manual
   (+ approval) dan tukar poin member. `qrPromoDiscount` selalu 0; isian Promo QR & cap voucher dihapus dari Pengaturan.
+
+- Menu digital V3 (Des 2026): order pelanggan menu digital (`CustomerOrder.digitalMenu`) hanya QRIS/Transfer, tidak bisa
+  Terima/Bayar nanti sebelum lunas, Final Bayar wajib referensi BNI diketik kasir + centang cek BNI. Detail di skill
+  `garage-meja-menu` dan `docs/digital-menu-v3/AUDIT-2026-11-30.md`.

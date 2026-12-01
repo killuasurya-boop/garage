@@ -201,9 +201,11 @@ export function isUnpaidOrderExpired(
   order: { fulfillment: string | null; status: string; createdAt: Date | string },
   limitMinutes: number,
   now: Date = new Date(),
+  /** Order menu digital V3 (Owner 1 Des 2026): batas bayar berlaku juga untuk dine-in. */
+  options: { digitalMenu?: boolean } = {},
 ) {
   if (!limitMinutes || limitMinutes <= 0) return false;
-  if (order.fulfillment !== "takeaway" && order.fulfillment !== "delivery") return false;
+  if (!options.digitalMenu && order.fulfillment !== "takeaway" && order.fulfillment !== "delivery") return false;
   if (order.status !== "pending_cashier" && order.status !== "awaiting_payment") return false;
   return now.getTime() - new Date(order.createdAt).getTime() >= limitMinutes * 60_000;
 }

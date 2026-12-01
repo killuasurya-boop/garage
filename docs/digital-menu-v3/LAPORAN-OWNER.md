@@ -5,7 +5,7 @@
 > 1. Tamu memilih menu.
 > 2. Saat checkout tamu mengisi nama, memilih meja, menulis catatan, dan memilih cara bayar: QRIS, Transfer bank, atau DANA.
 > 3. Tamu menekan **Kirim bukti ke WhatsApp**. Detail pesanan sudah terisi otomatis.
-> 4. Tombol itu juga mencatat bahwa bukti sudah dikirim. Pesanan tidak ditolak otomatis dan masuk ke tab kasir "Perlu dicek".
+> 4. Tombol itu juga mencatat bahwa bukti sudah dikirim. Pesanan masuk ke tab kasir "Perlu dicek" dan batas bayarnya diperpanjang jadi 2 jam. Lewat dari itu tanpa dilunasi, pesanan tetap ditolak otomatis supaya meja tidak tertahan.
 >
 > Kasir tetap wajib mencocokkan pembayaran sebelum pesanan dibuat. Mitra tutup otomatis jam 00.00.
 

@@ -211,3 +211,15 @@ export function isUnpaidOrderExpired(
 }
 
 export const AUTO_REJECT_REASON = (minutes: number) => `Tidak dibayar dalam ${minutes} menit`;
+
+/**
+ * Tombol "Kirim bukti ke WhatsApp" (Owner 1 Des 2026) hanya membuka WhatsApp — belum tentu pesan benar-benar terkirim.
+ * Jadi tidak membebaskan selamanya (beda dengan file bukti yang diunggah): batas bayar diperpanjang jadi minimal
+ * `WA_PROOF_GRACE_MINUTES` supaya kasir sempat mengecek WA Admin, lalu tetap ditolak otomatis bila tak dilunasi.
+ */
+export const WA_PROOF_GRACE_MINUTES = 120;
+
+export function unpaidLimitMinutes(baseMinutes: number, options: { whatsappProof?: boolean } = {}) {
+  if (!baseMinutes || baseMinutes <= 0) return baseMinutes;
+  return options.whatsappProof ? Math.max(baseMinutes, WA_PROOF_GRACE_MINUTES) : baseMinutes;
+}

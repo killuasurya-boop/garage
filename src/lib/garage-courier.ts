@@ -15,6 +15,7 @@ import {
   AUTO_REJECT_REASON,
   DELIVERY_STATUSES,
   isUnpaidOrderExpired,
+  unpaidLimitMinutes,
   validLatLng,
   type DeliveryStatus,
 } from "@/lib/garage-delivery-rules";
@@ -592,6 +593,8 @@ export async function sweepUnpaidOrders(now: Date = new Date()) {
       fulfillment: orders.fulfillment,
       status: orders.status,
       createdAt: orders.createdAt,
+      paymentProofAt: orders.paymentProofAt,
+      paymentProofUrl: orders.paymentProofUrl,
       digitalMenu: sql<boolean>`${digitalMenuOrderSql}`,
     })
     .from(orders)
@@ -601,9 +604,9 @@ export async function sweepUnpaidOrders(now: Date = new Date()) {
         or(inArray(orders.fulfillment, ["takeaway", "delivery"]), digitalMenuOrderSql),
         inArray(orders.status, ["pending_cashier", "awaiting_payment"]),
         lt(orders.createdAt, new Date(now.getTime() - 60_000)),
-        // Order menu digital yang sudah mengirim bukti bayar (file ATAU tombol WhatsApp → paymentProofAt, Owner 1 Des 2026)
-        // tidak pernah ditolak otomatis — kasir yang memutuskan.
-        not(and(digitalMenuOrderSql, or(isNotNull(orders.paymentProofUrl), isNotNull(orders.paymentProofAt)))!),
+        // Order menu digital yang sudah mengunggah FILE bukti bayar tidak pernah ditolak otomatis — kasir yang memutuskan.
+        // Tombol WhatsApp saja (paymentProofAt tanpa file) hanya memperpanjang batas (unpaidLimitMinutes).
+        not(and(digitalMenuOrderSql, isNotNull(orders.paymentProofUrl))!),
       ),
     )
     .limit(50);
@@ -615,7 +618,9 @@ export async function sweepUnpaidOrders(now: Date = new Date()) {
     const outlet = outletRows.find((row) => row.id === order.outletId) ?? outletRows[0];
     if (!outlet) continue;
     const settings = await getAppSettings(outlet.id);
-    const limit = settings.unpaidOrderAutoRejectMinutes;
+    const limit = unpaidLimitMinutes(settings.unpaidOrderAutoRejectMinutes, {
+      whatsappProof: Boolean(order.digitalMenu && order.paymentProofAt && !order.paymentProofUrl),
+    });
     const expiryOptions = { digitalMenu: Boolean(order.digitalMenu) };
     if (!isUnpaidOrderExpired(order, limit, now, expiryOptions)) {
       // Peringatan 5 menit sebelum batal otomatis.

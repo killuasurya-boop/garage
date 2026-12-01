@@ -334,13 +334,16 @@ describe("Menu digital V3 F3 — verifikasi pembayaran BNI", () => {
     expect(first.sentAt).toBeTruthy();
     // Ditekan lagi: waktu bukti pertama tidak berubah.
     expect((await markPaymentProofViaWhatsapp(row.token!)).sentAt).toBe(first.sentAt);
-    const rejected = await sweepUnpaidOrders(new Date(Date.now() + 2 * 60 * 60_000));
-    expect(rejected).not.toContain(created.order.orderNo);
+    // Codex #289: membuka WA belum tentu terkirim → bukan bebas selamanya; batas diperpanjang jadi 120 menit.
+    expect(await sweepUnpaidOrders(new Date(Date.now() + 60 * 60_000))).not.toContain(created.order.orderNo);
     const after = await orderRow(created.order.id);
     expect(after).toMatchObject({ status: "awaiting_payment", paymentProofUrl: null });
     expect(after.paymentProofAt).toBeTruthy();
     expect(await ticketsFor(created.order.id)).toHaveLength(0);
     await expect(markPaymentProofViaWhatsapp("token-tidak-ada-123")).rejects.toMatchObject({ code: "ORDER_NOT_FOUND" });
+    // Lewat 120 menit tanpa dilunasi → tetap ditolak otomatis (meja tidak tertahan selamanya).
+    expect(await sweepUnpaidOrders(new Date(Date.now() + 3 * 60 * 60_000))).toContain(created.order.orderNo);
+    expect((await orderRow(created.order.id)).status).toBe("rejected");
   });
 });
 

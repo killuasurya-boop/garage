@@ -17,4 +17,10 @@ describe("rekening & e-wallet menu digital (Owner 1 Des 2026)", () => {
     expect(isEwalletAccount({ bank: "BCA" })).toBe(false);
     expect(isEwalletAccount({ bank: "DANAMON" })).toBe(false);
   });
+
+  it("hanya DANA yang ditawarkan sebagai e-wallet; OVO tidak masuk Transfer bank maupun e-wallet", () => {
+    const { banks, ewallets } = splitPaymentAccounts(parseBankAccounts(`${text}\nOVO | 0812000111 | Suryadi`));
+    expect(ewallets.map((row) => row.bank)).toEqual(["DANA"]);
+    expect(banks.map((row) => row.bank)).toEqual(["BNI", "BANK JAGO"]);
+  });
 });

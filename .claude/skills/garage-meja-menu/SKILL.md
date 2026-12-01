@@ -83,6 +83,8 @@ description: Aturan WAJIB meja (nomor, status, warna, hold, join code, pindah me
   (`splitPaymentAccounts` di `src/lib/bank-accounts.ts`); verifikasi kasir sama (referensi + centang, label "BNI Merchant /
   aplikasi DANA"). Layar hasil: `PayToCard` (QRIS / nomor tujuan + Salin) + tombol utama "Kirim bukti ke WhatsApp" — pesan
   `buildPaymentProofMessage` terisi nama, meja, item, catatan, total, metode + tujuan, waktu, link invoice (WA tidak dibuka
-  paksa; satu ketukan). Kartu kode gabung 4 digit hanya tampil bila `tableJoinCodeRequired` nyala. POS: tombol "Buka sesi
+  paksa; satu ketukan). Ketukan WA dicatat (`POST /api/customer/orders/proof-whatsapp` → `paymentProofAt` tanpa file):
+  masuk tab kasir "Perlu dicek" dan batas bayar diperpanjang jadi ≥ 120 menit (`unpaidLimitMinutes`; file bukti =
+  bebas tolak-otomatis), lalu tetap ditolak otomatis bila tak dilunasi. E-wallet menu digital = DANA saja. Kartu kode gabung 4 digit hanya tampil bila `tableJoinCodeRequired` nyala. POS: tombol "Buka sesi
   meja" hanya saat `tableAccessRequired` nyala.
 

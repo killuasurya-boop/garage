@@ -26,6 +26,23 @@ export function PaymentProofPanel({
   const [uploading, setUploading] = useState(false);
   const [uploaded, setUploaded] = useState(Boolean(order.paymentProofUrl));
   const [error, setError] = useState<string | null>(null);
+  const [waSent, setWaSent] = useState(false);
+
+  /** Tombol WA = bukti dikirim (Owner 1 Des 2026): dicatat tanpa menunggu supaya WhatsApp tetap langsung terbuka. */
+  function markWhatsappSent() {
+    if (!order.digitalMenu) return;
+    setWaSent(true);
+    try {
+      void fetch("/api/customer/orders/proof-whatsapp", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token }),
+        keepalive: true,
+      }).catch(() => undefined);
+    } catch {
+      /* abaikan: WA tetap terbuka */
+    }
+  }
 
   async function upload(file: File) {
     setUploading(true);
@@ -88,6 +105,7 @@ export function PaymentProofPanel({
       href={waUrl}
       target="_blank"
       rel="noreferrer"
+      onClick={markWhatsappSent}
       data-testid="garage-wa-notice"
       className={`garage-press inline-flex flex-1 items-center justify-center gap-2 rounded-md bg-[#25d366] px-4 font-bold text-black ${
         order.digitalMenu ? "min-h-12 text-base" : "h-11 text-sm"
@@ -128,6 +146,11 @@ export function PaymentProofPanel({
             {waButton}
             {uploadButton}
           </div>
+          {waSent ? (
+            <p role="status" className="mt-2 text-sm font-semibold text-[#86efac]" data-testid="wa-proof-sent">
+              Terkirim ke WhatsApp? Kasir sedang mengecek pembayaranmu.
+            </p>
+          ) : null}
           <p className="mt-2 text-xs text-garage-dim">
             WhatsApp & bukti bukan tanda lunas — kasir mencocokkan transaksimu dulu, lalu pesanan dibuat.
           </p>

@@ -8,9 +8,17 @@ export type PendingLane = "cash" | "digital";
 // "bni" = menu digital V3 F3: pesanan menu digital yang sudah mengirim bukti → kasir cocokkan di BNI Merchant.
 export type PendingFilter = "all" | PendingLane | "overdue" | "bni";
 
-/** Pesanan menu digital dengan bukti bayar terkirim: perlu dicocokkan kasir di BNI Merchant. */
-export function needsBniCheck(order: Pick<CustomerOrder, "digitalMenu" | "paymentProofUrl">) {
-  return Boolean(order.digitalMenu && order.paymentProofUrl);
+/**
+ * Pelanggan sudah mengirim bukti: file diunggah (`paymentProofUrl`) ATAU menekan "Kirim bukti ke WhatsApp"
+ * (`paymentProofAt` tanpa file, Owner 1 Des 2026). Bukti bukan tanda lunas.
+ */
+export function hasPaymentProof(order: Pick<CustomerOrder, "paymentProofUrl" | "paymentProofAt">) {
+  return Boolean(order.paymentProofUrl || order.paymentProofAt);
+}
+
+/** Pesanan menu digital dengan bukti bayar terkirim: perlu dicocokkan kasir di BNI Merchant / aplikasi DANA. */
+export function needsBniCheck(order: Pick<CustomerOrder, "digitalMenu" | "paymentProofUrl" | "paymentProofAt">) {
+  return Boolean(order.digitalMenu && hasPaymentProof(order));
 }
 export type PendingAge = "fresh" | "warn" | "late" | "stale";
 
@@ -18,7 +26,7 @@ export type PendingAge = "fresh" | "warn" | "late" | "stale";
 export const PENDING_WARN_MINUTES = 30;
 export const PENDING_LATE_MINUTES = 60;
 
-export type PendingMethodLabel = "Tunai" | "QRIS" | "Transfer" | "E-Wallet" | "Belum dipilih";
+export type PendingMethodLabel = "Tunai" | "QRIS" | "Transfer" | "E-Wallet" | "DANA" | "Belum dipilih";
 
 export type PendingNextAction =
   | { kind: "collect_cash"; label: string; hint: string }
@@ -46,7 +54,9 @@ export function isPendingBill(order: CustomerOrder) {
   return paymentStatusOf(order) === "pending" && ["pending_cashier", "awaiting_payment", "accepted"].includes(order.status);
 }
 
-export function methodLabelOf(order: Pick<CustomerOrder, "paymentMethod" | "staffOrder">): PendingMethodLabel {
+export function methodLabelOf(
+  order: Pick<CustomerOrder, "paymentMethod" | "staffOrder"> & { paymentProvider?: string | null },
+): PendingMethodLabel {
   const method = (order.paymentMethod ?? "").trim();
   // "Bayar nanti" kasir menyimpan "Cash" sebagai placeholder (kolom wajib): metode sebenarnya belum dipilih.
   if (order.staffOrder) {
@@ -54,12 +64,12 @@ export function methodLabelOf(order: Pick<CustomerOrder, "paymentMethod" | "staf
   }
   if (method === "QRIS") return "QRIS";
   if (method === "Bank Transfer" || method === "Transfer") return "Transfer";
-  if (method === "E-Wallet") return "E-Wallet";
+  if (method === "E-Wallet") return /^dana\b/i.test(order.paymentProvider?.trim() ?? "") ? "DANA" : "E-Wallet";
   return "Tunai";
 }
 
 export function laneOf(method: PendingMethodLabel): PendingLane {
-  return method === "QRIS" || method === "Transfer" || method === "E-Wallet" ? "digital" : "cash";
+  return method === "QRIS" || method === "Transfer" || method === "E-Wallet" || method === "DANA" ? "digital" : "cash";
 }
 
 function startOfJakartaDay(ms: number) {
@@ -92,8 +102,14 @@ export function itemsSummaryOf(order: Pick<CustomerOrder, "items">) {
 
 export function nextActionFor(order: CustomerOrder, lane: PendingLane, cashWithWaiter: boolean): PendingNextAction {
   if (order.status === "pending_cashier" || order.status === "awaiting_payment") {
-    if (lane === "digital" && order.paymentProofUrl) {
-      return { kind: "verify_proof", label: "Cek bukti bayar", hint: "Pelanggan mengirim bukti. Cocokkan dengan notifikasi merchant/bank sebelum lunas." };
+    if (lane === "digital" && hasPaymentProof(order)) {
+      return {
+        kind: "verify_proof",
+        label: "Cek bukti bayar",
+        hint: order.paymentProofUrl
+          ? "Pelanggan mengirim bukti. Cocokkan dengan notifikasi merchant/bank sebelum lunas."
+          : "Pelanggan mengirim bukti lewat WhatsApp Admin. Cocokkan dengan mutasi BNI/DANA sebelum lunas.",
+      };
     }
     if (order.status === "pending_cashier") {
       return { kind: "accept_first", label: "Terima pesanan", hint: "Pesanan belum diterima kasir. Terima dulu, lalu tagih." };

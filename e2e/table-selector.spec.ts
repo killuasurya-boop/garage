@@ -61,7 +61,8 @@ test("Tanpa kode meja: menu → checkout (nama, meja, catatan, DANA) → WhatsAp
   await page.getByTestId("checkout-pick-table").click();
   const picker = page.getByTestId("table-picker");
   await expect(picker).toBeVisible({ timeout: 30_000 });
-  await picker.locator('[data-testid^="table-card-"]:not([disabled])').first().click();
+  // Meja kosong (meja yang sudah dipakai tes lain membuka lembar "gabung", bukan konfirmasi).
+  await picker.locator('[data-testid^="table-card-"][aria-label*="Kosong"]:not([disabled])').first().click();
   await page.getByTestId("table-confirm-sheet").getByRole("button").first().click();
   await expect(picker).toHaveCount(0, { timeout: 30_000 });
   await expect(tableField).toBeVisible({ timeout: 30_000 });
@@ -89,6 +90,14 @@ test("Tanpa kode meja: menu → checkout (nama, meja, catatan, DANA) → WhatsAp
   expect(text).toContain("Pesanan:");
   expect(text).toContain("Catatan: Es sedikit");
   expect(text).toMatch(/Metode: DANA \(DANA \d+\)/);
+  // Tombol WA juga mencatat "bukti dikirim" (supaya tidak ditolak otomatis); halaman wa.me sendiri tidak diuji.
+  await page.context().route(/wa\.me|whatsapp\.com/, (route) => route.fulfill({ status: 200, body: "ok" }));
+  const proofSaved = page.waitForResponse((res) => res.url().includes("/api/customer/orders/proof-whatsapp") && res.ok());
+  const popup = page.waitForEvent("popup");
+  await wa.click();
+  await proofSaved;
+  await (await popup).close();
+  await expect(page.getByTestId("wa-proof-sent")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
   if (process.env.V3_SHOTS) {
     await page.getByTestId("pay-to-card").locator("xpath=ancestor::section[1]").screenshot({ path: `${process.env.V3_SHOTS}/result-dana.png` });

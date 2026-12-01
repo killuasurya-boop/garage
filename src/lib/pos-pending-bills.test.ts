@@ -126,3 +126,19 @@ describe("Menu digital V3 F3 — filter Perlu dicek BNI", () => {
     expect(view.bills.map((bill) => bill.order.orderNo)).toEqual(["A"]);
   });
 });
+
+describe("Bukti via WhatsApp & label DANA (Owner 1 Des 2026)", () => {
+  it("tombol WhatsApp (paymentProofAt tanpa file) = bukti terkirim → Perlu dicek, aksi Cek bukti", () => {
+    const viaWa = order({ id: "w", orderNo: "W", status: "awaiting_payment", paymentMethod: "E-Wallet", paymentProvider: "DANA 081396186251", digitalMenu: true, paymentProofUrl: null, paymentProofAt: new Date().toISOString() });
+    expect(needsBniCheck(viaWa)).toBe(true);
+    const bill = classifyPendingBill(viaWa, Date.now());
+    expect(bill.method).toBe("DANA");
+    expect(bill.next.kind).toBe("verify_proof");
+    expect(bill.next.hint).toMatch(/WhatsApp/);
+  });
+
+  it("E-Wallet lain tetap berlabel E-Wallet", () => {
+    expect(methodLabelOf({ paymentMethod: "E-Wallet", staffOrder: false, paymentProvider: "OVO 0812" })).toBe("E-Wallet");
+  });
+});
+

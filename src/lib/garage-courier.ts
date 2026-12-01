@@ -601,8 +601,9 @@ export async function sweepUnpaidOrders(now: Date = new Date()) {
         or(inArray(orders.fulfillment, ["takeaway", "delivery"]), digitalMenuOrderSql),
         inArray(orders.status, ["pending_cashier", "awaiting_payment"]),
         lt(orders.createdAt, new Date(now.getTime() - 60_000)),
-        // Order menu digital yang sudah mengirim bukti bayar tidak pernah ditolak otomatis — kasir yang memutuskan.
-        not(and(digitalMenuOrderSql, isNotNull(orders.paymentProofUrl))!),
+        // Order menu digital yang sudah mengirim bukti bayar (file ATAU tombol WhatsApp → paymentProofAt, Owner 1 Des 2026)
+        // tidak pernah ditolak otomatis — kasir yang memutuskan.
+        not(and(digitalMenuOrderSql, or(isNotNull(orders.paymentProofUrl), isNotNull(orders.paymentProofAt)))!),
       ),
     )
     .limit(50);

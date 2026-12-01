@@ -164,6 +164,7 @@ export const API_ROUTE_CATALOG: ApiRouteEntry[] = [
   {"path":"/api/customer/orders/{id}/status","methods":["PATCH"],"note":""},
   {"path":"/api/customer/orders/insights","methods":["GET"],"note":""},
   {"path":"/api/customer/orders/payment-proof","methods":["POST"],"note":""},
+  {"path":"/api/customer/orders/proof-whatsapp","methods":["POST"],"note":""},
   {"path":"/api/customer/orders","methods":["GET","POST"],"note":""},
   {"path":"/api/customer/qr","methods":["GET"],"note":""},
   {"path":"/api/customer/qr-card","methods":["GET"],"note":""},

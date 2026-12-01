@@ -40,7 +40,7 @@ export function OrderLandingCrystal({
     disabled: boolean;
     tone: "red" | "amber" | "steel";
   }> = [
-    { value: "dine-in", icon: UtensilsCrossed, title: "Makan di Tempat", hint: "Isi nomor meja & kode dari kasir, lalu pesan dari meja.", disabled: false, tone: "red" },
+    { value: "dine-in", icon: UtensilsCrossed, title: "Makan di Tempat", hint: "Pilih menu, lalu pilih meja saat checkout.", disabled: false, tone: "red" },
     { value: "takeaway", icon: ShoppingBag, title: "Take Away", hint: "Pesan sekarang, ambil di kasir. Bayar dulu.", disabled: false, tone: "amber" },
     {
       value: "delivery",

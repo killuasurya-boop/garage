@@ -2916,12 +2916,23 @@ export function MemberOrderPage({
                           </p>
                           <p className="mt-1 text-sm leading-6 text-garage-dim">
                             {orderStatus?.message ??
-                              `${qrContext.tableLabel} sudah diterima sistem. Kasir akan accept sebelum masuk kitchen.`}
+                              (lastOrder.order.digitalMenu
+                                ? "Bayar sesuai total, lalu tekan Kirim bukti ke WhatsApp. Pesanan dibuat setelah kasir mengecek pembayaranmu."
+                                : `${qrContext.tableLabel} sudah diterima sistem. Kasir akan accept sebelum masuk kitchen.`)}
                           </p>
                           <span className="mt-2 inline-flex rounded-sm border border-garage-line-2 px-2 py-0.5 text-xs font-bold text-garage-dim">
                             {lastOrder.order.digitalMenu ? paymentMethodLabel(lastOrder.order.paymentMethod) : (lastOrder.order.paymentMethod ?? "Cash")}
                           </span>
-                          {orderStatus?.digitalMenu ? <PaymentJourney status={orderStatus} /> : <OrderTracker status={orderStatus} />}
+                          {orderStatus?.digitalMenu ? (
+                            <PaymentJourney status={orderStatus} />
+                          ) : lastOrder.order.digitalMenu && !orderStatus ? (
+                            // Sebelum status pertama (±8 dtk): tahapan dari data order baru (belum lunas, belum ada bukti).
+                            <PaymentJourney
+                              status={{ orderStatus: lastOrder.order.status, kitchenStatus: null, proofUploaded: false, closedReason: null, rejectionReason: null } as unknown as PublicOrderStatus}
+                            />
+                          ) : (
+                            <OrderTracker status={orderStatus} />
+                          )}
                           {billingSettings.tableJoinCodeRequired && (orderStatus?.tableJoin?.joinCode ?? lastOrder.joinCode) && lastOrder.order.fulfillment === "dine-in" ? (
                             <div className="mt-3">
                               <TableJoinCodeCard
@@ -3396,7 +3407,9 @@ export function MemberOrderPage({
             <SheetDescription className="text-sm text-garage-dim">
               {staffOrder
                 ? "Cek pesanan lalu kirim ke kasir."
-                : "Cek pesanan, isi nama, pilih pembayaran, lalu kirim ke kasir."}
+                : needsTable
+                  ? "Cek pesanan, isi nama, pilih meja & pembayaran, lalu kirim ke kasir."
+                  : "Cek pesanan, isi nama, pilih pembayaran, lalu kirim ke kasir."}
             </SheetDescription>
           </SheetHeader>
           <div className="min-h-0 flex-1 overflow-y-auto">

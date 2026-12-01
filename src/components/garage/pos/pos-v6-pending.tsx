@@ -251,7 +251,11 @@ function PendingRow({
                 <Hand className="size-3.5" aria-hidden /> Uang di {order.cashHeldBy ?? "waiter"}
               </span>
             ) : null}
-            {order.paymentProofUrl ? <span className="pos-v6-pend-flag">Bukti bayar masuk</span> : null}
+            {order.paymentProofUrl ? (
+              <span className="pos-v6-pend-flag">Bukti bayar masuk</span>
+            ) : order.paymentProofAt ? (
+              <span className="pos-v6-pend-flag">Bukti via WhatsApp</span>
+            ) : null}
             {partnerRejected ? (
               <span className="pos-v6-pend-flag" data-partner-rejected="true" data-testid="pos-pending-partner-rejected">
                 <AlertTriangle className="size-3.5" aria-hidden /> Ada item ditolak mitra — keluarkan di Partner Hub sebelum bayar
@@ -350,7 +354,9 @@ export function PosV6PendingBillDetail({
                       ? order.digitalMenu
                         ? "Bukti dikirim pelanggan — cocokkan di BNI Merchant / DANA (bukti bukan tanda lunas)"
                         : "Bukti dikirim pelanggan — cek notifikasi merchant"
-                      : "Belum diterima"}
+                      : order.paymentProofAt
+                        ? "Pelanggan mengirim bukti lewat WhatsApp Admin — cek di WA, lalu cocokkan di BNI Merchant / DANA"
+                        : "Belum diterima"}
                   {order.paymentProofUrl ? (
                     <>
                       {" "}
@@ -521,7 +527,7 @@ export function PosV6FinalizeDialog({
     target?.fulfillment === "delivery"
       ? (["QRIS"] as PaymentMethod[])
       : digitalMenu
-        ? (["QRIS", "Bank Transfer"] as PaymentMethod[])
+        ? (["QRIS", "Bank Transfer", "E-Wallet"] as PaymentMethod[]) // + DANA (Owner 1 Des 2026)
         : paymentMethods;
 
   return (
@@ -555,7 +561,7 @@ export function PosV6FinalizeDialog({
                   title={value === "Cash" && !cashAllowed ? "Tunai butuh shift yang sedang buka" : undefined}
                   onClick={() => setMethod(value)}
                 >
-                  {value === "Cash" ? "Tunai" : value === "Bank Transfer" ? "Transfer" : value}
+                  {value === "Cash" ? "Tunai" : value === "Bank Transfer" ? "Transfer" : value === "E-Wallet" && digitalMenu ? "DANA" : value}
                 </button>
               ))}
             </div>

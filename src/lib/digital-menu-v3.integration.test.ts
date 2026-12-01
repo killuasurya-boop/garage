@@ -323,6 +323,25 @@ describe("Menu digital V3 F3 — verifikasi pembayaran BNI", () => {
     expect((await orderRow(noProof.order.id)).status).toBe("rejected");
     expect((await orderRow(withProof.order.id)).status).toBe("awaiting_payment");
   });
+
+  it("tombol Kirim bukti ke WhatsApp: tercatat tanpa file, tidak ditolak otomatis, tetap belum lunas & tanpa tiket", async () => {
+    const { eq } = await import("drizzle-orm");
+    const { sweepUnpaidOrders } = await import("@/lib/garage-courier");
+    const { markPaymentProofViaWhatsapp } = await import("@/lib/payment-proof");
+    const created = await digitalOrder();
+    const [row] = await t.getDb().select({ token: t.schema.orders.invoiceTrackingToken }).from(t.schema.orders).where(eq(t.schema.orders.id, created.order.id));
+    const first = await markPaymentProofViaWhatsapp(row.token!);
+    expect(first.sentAt).toBeTruthy();
+    // Ditekan lagi: waktu bukti pertama tidak berubah.
+    expect((await markPaymentProofViaWhatsapp(row.token!)).sentAt).toBe(first.sentAt);
+    const rejected = await sweepUnpaidOrders(new Date(Date.now() + 2 * 60 * 60_000));
+    expect(rejected).not.toContain(created.order.orderNo);
+    const after = await orderRow(created.order.id);
+    expect(after).toMatchObject({ status: "awaiting_payment", paymentProofUrl: null });
+    expect(after.paymentProofAt).toBeTruthy();
+    expect(await ticketsFor(created.order.id)).toHaveLength(0);
+    await expect(markPaymentProofViaWhatsapp("token-tidak-ada-123")).rejects.toMatchObject({ code: "ORDER_NOT_FOUND" });
+  });
 });
 
 describe("Menu digital V3 F4 — status publik untuk tahapan pelanggan", () => {

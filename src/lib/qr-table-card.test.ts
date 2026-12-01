@@ -60,7 +60,7 @@ describe("Kartu QR meja", () => {
     const url = garageQrGenericUrl(BASE, outlet);
     const items = buildCardLayout(null, url);
     const texts = items.filter((item): item is Extract<CardItem, { t: "text" }> => item.t === "text").map((item) => item.text);
-    expect(texts).toEqual(expect.arrayContaining(["PESAN", "Isi nomor", "meja + kode", "dari kasir"]));
+    expect(texts).toEqual(expect.arrayContaining(["PESAN", "Scan,", "pilih menu", "& meja"]));
     expect(texts).not.toContain("MEJA");
     const decoded = new URL((await scanCard(renderCardSvg(items, null))) as string);
     expect(decoded.pathname).toBe("/order");

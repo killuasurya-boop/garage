@@ -109,7 +109,7 @@ export default async function QrPrintPage({ searchParams }: QrPrintPageProps) {
   // QR menu takeaway (meja kasir / pintu / brosur): /order tanpa meja → otomatis Take away.
   const takeawayUrl = new URL("/order?source=qr_takeaway", base.baseUrl).toString();
   const takeawayQr = await QRCode.toDataURL(takeawayUrl, { width: 480, margin: 2, errorCorrectionLevel: "M" });
-  // QR UMUM menu digital V3 (Owner 30 Nov 2026): satu QR untuk semua meja; tamu mengisi nomor meja + kode dari kasir.
+  // QR UMUM menu digital V3 (Owner 30 Nov 2026): satu QR untuk semua meja; sejak 1 Des 2026 tamu memilih meja di checkout.
   const genericUrl = new URL("/order?source=qr", base.baseUrl).toString();
   const genericQr = await QRCode.toDataURL(genericUrl, { width: 480, margin: 2, errorCorrectionLevel: "M" });
   // QR sambung WiFi (tetap, tidak perlu cetak ulang): password harian ada di login hotspot, bukan di QR.
@@ -197,8 +197,8 @@ export default async function QrPrintPage({ searchParams }: QrPrintPageProps) {
         <div className="takeaway-text">
           <span className="info-label">QR Umum Menu Digital (semua meja)</span>
           <p>
-            Satu QR untuk semua meja. Tamu scan → <b>Makan di Tempat</b> → isi <b>nomor meja + kode 6 angka</b> dari kasir
-            (kasir membuka meja di POS → Meja → Buka sesi meja).
+            Satu QR untuk semua meja. Tamu scan → <b>Makan di Tempat</b> → pilih menu → <b>pilih meja saat checkout</b>.
+            (Bila Owner menyalakan kode meja: kasir membuka meja di POS → Meja → Buka sesi meja.)
           </p>
           <span className="info-value">{genericUrl}</span>
           <a className="qr-btn qr-btn-ghost" href="/api/customer/qr-card?generic=1" target="_blank" rel="noreferrer">

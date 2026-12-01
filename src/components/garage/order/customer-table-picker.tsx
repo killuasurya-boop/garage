@@ -655,7 +655,7 @@ export function OrderTypeChooser({
       value: "dine-in" as const,
       icon: UtensilsCrossed,
       title: "Makan di tempat",
-      hint: "Pilih meja kosong dulu, lalu pesan dari meja.",
+      hint: "Isi nomor meja & kode dari kasir, lalu pesan dari meja.",
       disabled: false,
     },
     {

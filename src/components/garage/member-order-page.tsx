@@ -1335,6 +1335,22 @@ export function MemberOrderPage({
     setTypeChosen(true);
   }
 
+  // QR umum (V3 F2): HP yang masih punya sesi meja sah langsung kembali ke meja itu (tanpa memilih tipe pesanan lagi).
+  useEffect(() => {
+    if (!qrContext.chooseType || typeChosen || staffOrder || waiterList || billingSettings.tableAccessRequired === false) return;
+    let alive = true;
+    void readTableAccessStatus().then((access) => {
+      if (!alive || !access) return;
+      setQrContext((context) => ({ ...context, orderType: "dine-in", tableLabel: access.tableLabel, tableHint: undefined }));
+      setTypeChosen(true);
+    });
+    return () => {
+      alive = false;
+    };
+    // Sekali saat halaman dibuka (pilihan tipe pesanan berikutnya milik pelanggan).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Take away ↔ Delivery hanya untuk order dari link (bukan QR meja / mode waiter).
   const canChooseFulfillment = qrContext.orderType === "takeaway" && !staffOrder;
   const deliveryAvailable = canChooseFulfillment && billingSettings.deliveryEnabled;

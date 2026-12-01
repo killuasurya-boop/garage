@@ -52,7 +52,15 @@ description: Aturan WAJIB meja (nomor, status, warna, hold, join code, pindah me
   (Cash → 400 `DIGITAL_MENU_PAYMENT_METHOD`), aturan murni `src/lib/digital-menu-v3.ts`: `accept`/open bill/cash waiter ditolak
   (`DIGITAL_MENU_PAYMENT_REQUIRED`), tiket Bar/Dapur hanya lewat `paid` (Final Bayar). Kunci checkout durable
   `digital-menu:<scope>:<key>` + sidik isi (`IDEMPOTENCY_MISMATCH` 409). Order lama tanpa penanda & order staf tidak berubah.
-- Digital Menu V3 F2–F5 (Owner 30 Nov 2026, RENCANA — belum diterapkan; cek status fase di `docs/digital-menu-v3/AUDIT-2026-11-30.md`):
+- Digital Menu V3 F2 sesi meja (DITERAPKAN 1 Des 2026): setting `tableAccessRequired` (default nyala; mati = cadangan darurat
+  → alur pilih meja lama). Kasir: POS Meja (F3) → "Buka sesi meja" → Lantai Bawah(1)/Atas(2) → meja kosong → kode 6 angka
+  (`openTableAccessSession`; meja dengan sesi aktif = `TABLE_IN_USE`). Tamu: QR umum `/order` → Makan di Tempat → nomor meja +
+  kode (`POST /api/customer/tables/access`, cookie httpOnly `garage_table_access`, HMAC `src/lib/table-access.ts`, 6 percobaan
+  per meja/IP/10 mnt). Order dine-in `digitalMenu` wajib token = meja & `table_sessions.access_session_id` yang sama
+  (`TABLE_ACCESS_REQUIRED`). Reset kode (alasan wajib, audit) / kosongkan meja (menghapus kolom akses) / pindah meja (kode
+  sama, sesi baru) mematikan token lama. Kode hanya di data staf (`TableLiveRow.access`), tidak pernah di peta publik/audit.
+  Meja kosong yang sudah dibuka = status live `seated` (pelanggan: Terisi). Umur sesi = `tableAccessMaxHours` (default 6).
+- Digital Menu V3 F3–F5 (Owner 30 Nov 2026, RENCANA — belum diterapkan; cek status fase di `docs/digital-menu-v3/AUDIT-2026-11-30.md`):
   bayar-dulu-baru-produksi hanya untuk order pelanggan menu digital; menu digital hanya QRIS & Transfer (tanpa tunai);
   satu QR umum + nomor meja + kode akses dari kasir (satu sesi aktif per meja, teman satu meja = kode sama); kasir memilih
   lantai Atas/Bawah saat membuka sesi meja; tanpa full screen. Prompt kerja: `docs/digital-menu-v3/PROMPT-V3.md`.

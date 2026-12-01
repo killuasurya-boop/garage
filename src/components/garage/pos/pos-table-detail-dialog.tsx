@@ -10,6 +10,7 @@ import {
 } from "@/components/garage/garage-app-helpers";
 import type { InvoiceDeleteTarget } from "@/components/garage/pos-invoice-delete-dialog";
 import { billStatusLabel, kitchenStatusLabel, kitchenStatusTone, statusClass, type QrWorkTab } from "@/components/garage/pos/pos-status";
+import { PosV6TableAccessDetail } from "@/components/garage/pos/pos-v6-table-access";
 import { StaffTableJoinCode } from "@/components/garage/staff-table-join-code";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -54,6 +55,7 @@ export function PosTableDetailDialog({
   printProvisionalBill,
   reprintTableBillChit,
   requestTableBill,
+  refreshTables,
 }: {
   tableDetail: TableLiveRow | null;
   setTableDetail: Dispatch<SetStateAction<TableLiveRow | null>>;
@@ -79,6 +81,8 @@ export function PosTableDetailDialog({
   printProvisionalBill: (bill: Pick<TableOrderBill, "id" | "orderNo">) => Promise<void>;
   reprintTableBillChit: (bill: TableOrderBill, tableLabel: string) => void;
   requestTableBill: () => Promise<void>;
+  /** Muat ulang peta meja (mis. setelah reset kode sesi meja). */
+  refreshTables?: () => void;
 }) {
   return (
     <Dialog
@@ -182,6 +186,8 @@ export function PosTableDetailDialog({
                         </span>
                       </div>
                     ) : null}
+                    {/* Sesi meja V3 F2: kode 6 angka dari kasir + Reset kode. */}
+                    <PosV6TableAccessDetail row={tableDetail} onChanged={() => refreshTables?.()} />
                     <StaffTableJoinCode joinCode={tableDetail.joinCode} tableLabel={tableDetail.tableLabel} />
                     {/* Ringkasan meja: bill terbuka/lunas + jumlah item. */}
                     {(tableDetail.openBillCount ?? 0) +

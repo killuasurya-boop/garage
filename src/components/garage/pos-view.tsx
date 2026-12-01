@@ -23,6 +23,7 @@ import { POS_NAV_ICONS, PosV6MoreSheet, PosV6NavGroups, PosV6NavList } from "@/c
 import { posNavModel, type PosNavId } from "@/lib/pos-nav";
 import { PosV6ThemeCustomStyle } from "@/components/garage/pos/pos-v6-theme-custom-style";
 import { PosV6ConnectionChip, PosV6QcPanel } from "@/components/garage/pos/pos-v6-qc";
+import { PosV6TableAccessButton } from "@/components/garage/pos/pos-v6-table-access";
 import {
 AlertTriangle,
 Archive,
@@ -5677,6 +5678,7 @@ export function PosView({
           printProvisionalBill={printProvisionalBill}
           reprintTableBillChit={reprintTableBillChit}
           requestTableBill={requestTableBill}
+          refreshTables={() => void loadTableLiveData({ silent: true })}
         />
       ) : null}
 
@@ -7157,7 +7159,9 @@ export function PosView({
                   <UpdatedAgo atRef={tableLiveUpdatedAtRef} />
                 </div>
                 {/* Ringkasan cepat: kosong / terisi / perlu bersih */}
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {/* Menu digital V3 F2: kasir membuka meja (lantai → meja → kode 6 angka untuk tamu). */}
+                  <PosV6TableAccessButton rows={tableMapRows} onChanged={() => void loadTableLiveData({ silent: true })} />
                   <span className="inline-flex items-center gap-1.5 rounded-md border border-[#22c55e]/45 bg-[#22c55e]/12 px-2 py-1 text-[11px] font-semibold text-[#dcfce7]">
                     <span className="size-2 rounded-full bg-[#22c55e]" />
                     {tableMapCounts.empty} kosong

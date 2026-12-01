@@ -10013,6 +10013,8 @@ export async function getCustomerOrderBillingSettings(outletId?: string) {
   const digitalMenuMode = parseDigitalMenuMode(settings.digitalMenuMode);
   return {
     digitalMenuMode,
+    // Menu digital V3 F2: dine-in pakai nomor meja + kode dari kasir (bukan pilih meja sendiri).
+    tableAccessRequired: settings.tableAccessRequired,
     // Produk mitra boleh dipesan pelanggan (masuk kasir dulu) — server tetap memvalidasi ulang.
     partnerCustomerSelfOrder: settings.partnerCustomerSelfOrder,
     serviceChargePct: settings.serviceChargePct,

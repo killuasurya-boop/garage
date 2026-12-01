@@ -80,6 +80,7 @@ import {
   requestTableHold,
   type TableHoldState,
 } from "@/components/garage/order/customer-table-picker";
+import { TableAccessEntry, accessHold, floorText, readTableAccessStatus } from "@/components/garage/order/table-access-entry";
 import {
   QuantityControl,
   cartKey,
@@ -1199,6 +1200,9 @@ export function MemberOrderPage({
   // Mode Daftar Pilihan (Menu V5): pelanggan tidak checkout → tidak perlu kunci meja (yang butuh shift buka);
   // nomor meja dari QR tetap dipakai untuk layar "Tunjukkan ke Waiter".
   const needsTable = qrContext.orderType === "dine-in" && !staffOrder && !qrContext.tableIssue && !waiterList;
+  // Menu digital V3 F2: dine-in masuk dengan nomor meja + kode dari kasir (cookie httpOnly), bukan pilih meja sendiri.
+  const tableAccessMode = needsTable && billingSettings.tableAccessRequired !== false;
+  const [accessFloor, setAccessFloor] = useState<number | null>(null);
 
   // Welcome fullscreen (sekali per sesi tab), meja info & pilihan navigasi AYA dipulihkan dari sessionStorage.
   useEffect(() => {
@@ -1252,6 +1256,36 @@ export function MemberOrderPage({
     }
     setTableHoldRestored(true);
   }, [needsTable, qrContext.outletId, qrContext.presetTable, tableHoldKey, tableHoldRestored]);
+
+  // Sesi meja dari kasir (V3 F2): cookie di server adalah sumber kebenaran. Sudah masuk → pakai; ditutup kasir /
+  // kedaluwarsa → kosongkan supaya layar "Masuk meja" muncul lagi. QR meja lain → wajib masuk ulang.
+  useEffect(() => {
+    if (!tableAccessMode || !tableHoldRestored) return;
+    let alive = true;
+    void readTableAccessStatus().then((access) => {
+      if (!alive) return;
+      const otherTable = Boolean(access && qrContext.presetTable && access.tableNumber !== qrContext.presetTable);
+      if (access && !otherTable) {
+        setAccessFloor(access.floor);
+        saveTableHold(accessHold(access));
+      } else {
+        setAccessFloor(null);
+        setTableHold((current) => {
+          if (current) {
+            try {
+              window.sessionStorage.removeItem(tableHoldKey);
+            } catch {
+              /* sessionStorage tidak tersedia */
+            }
+          }
+          return null;
+        });
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [tableAccessMode, tableHoldRestored, qrContext.presetTable, saveTableHold, tableHoldKey]);
 
   // Perpanjang kunci meja tiap 2 menit selama pelanggan masih memilih menu.
   const holdToken = tableHold?.mode === "new" ? tableHold.token : null;
@@ -2597,7 +2631,12 @@ export function MemberOrderPage({
                 {needsTable && tableHold ? (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-white/12 bg-garage-bg-1 px-3 py-2">
                     <p className="min-w-0 text-sm text-garage-dim">
-                      {tableHold.mode === "join" ? (
+                      {tableHold.mode === "access" ? (
+                        <>
+                          Kamu di <strong className="text-white">{tableHold.tableLabel}</strong>
+                          {accessFloor ? ` · ${floorText(accessFloor)}` : ""}. Pesanan masuk ke tagihan meja ini.
+                        </>
+                      ) : tableHold.mode === "join" ? (
                         <>
                           Gabung di <strong className="text-white">{tableHold.tableLabel}</strong> dengan kode teman semeja.
                         </>
@@ -3257,7 +3296,25 @@ export function MemberOrderPage({
           onAskAya={() => setAyaChatOpen(true)}
         />
       ) : null}
-      {showTablePicker ? (
+      {showTablePicker && tableAccessMode ? (
+        <TableAccessEntry
+          outletId={qrContext.outletId}
+          presetTable={qrContext.presetTable}
+          onEntered={(hold, floor) => {
+            setAccessFloor(floor);
+            saveTableHold(hold);
+            setTablePickerRequested(false);
+            setMessage("");
+          }}
+          onClose={
+            tableHold
+              ? () => setTablePickerRequested(false)
+              : qrContext.chooseType
+                ? () => setTypeChosen(false)
+                : undefined
+          }
+        />
+      ) : showTablePicker ? (
         <CustomerTablePicker
           outletId={qrContext.outletId}
           current={tableHold}

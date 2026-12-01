@@ -885,6 +885,16 @@ export type TableLiveRow = {
   heldUntil?: string | null;
   /** Kode gabung 4 angka untuk teman semeja (staf saja; null bila meja kosong / belum ada pesanan tamu). */
   joinCode?: string | null;
+  /** Lantai meja (1 = Bawah, 2 = Atas). */
+  floor?: number;
+  /** Sesi meja dari kasir (menu digital V3 F2, staf saja): kode 6 angka untuk tamu. */
+  access?: {
+    code: string | null;
+    floor: number | null;
+    openedAt: string | null;
+    openedBy: string | null;
+    expiresAt: string | null;
+  } | null;
   /** Menit sejak aktivitas terakhir meja (0 bila kosong). */
   idleMinutes?: number;
   /** Meja terisi melewati batas "meja lupa ditutup" (Pengaturan → Meja). */

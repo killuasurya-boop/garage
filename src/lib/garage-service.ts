@@ -11,7 +11,7 @@ import {
   signTableAccess,
   verifyTableAccess,
 } from "@/lib/table-access";
-import { DIGITAL_MENU_CASH_MESSAGE, digitalMenuActionBlock, isDigitalMenuOrderPayment, isDigitalMenuPaymentMethod } from "@/lib/digital-menu-v3";
+import { DIGITAL_MENU_CASH_MESSAGE, digitalMenuActionBlock, digitalMenuVerificationError, isDigitalMenuOrderPayment, isDigitalMenuPaymentMethod } from "@/lib/digital-menu-v3";
 
 import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, lte, ne, not, notIlike, notInArray, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -292,7 +292,7 @@ import {
 } from "@/lib/payment-status";
 import { customerTableStatusFor } from "@/lib/garage-table-status";
 import { assertPaymentReferencesUnused } from "@/lib/payment-reference-guard";
-import { normalizePaymentReference, planTender, referenceNeedsUniqueness } from "@/lib/tender-guard";
+import { TenderGuardError, normalizePaymentReference, paymentReferenceKey, planTender, referenceNeedsUniqueness } from "@/lib/tender-guard";
 import { isQuickRetailProduct, QUICK_RETAIL_CHANNEL } from "@/lib/quick-retail";
 import { canUseApi, canUseApiAs } from "@/lib/role-access";
 import type { GarageSession } from "@/lib/server-auth";
@@ -490,6 +490,10 @@ type CustomerOrderActionInput = {
   cashReceived?: number;
   cashDeposited?: number;
   paymentNote?: string;
+  /** Menu digital V3 F3: kasir sudah mencocokkan transaksi di BNI Merchant (wajib untuk order menu digital). */
+  bniChecked?: boolean;
+  /** Catatan verifikasi pembayaran (opsional). */
+  verificationNote?: string;
 };
 
 type MovementInput = {
@@ -1220,6 +1224,8 @@ function customerOrderResponse(
     cashierConfirmedAt,
     // Tagihan dibuat staf (Bayar nanti/waiter): metode bayar belum dipilih pelanggan.
     staffOrder: metadata.staffOrder === true,
+    // Menu digital V3: Final Bayar wajib referensi BNI + centang cek BNI (F3).
+    digitalMenu: metadata.digitalMenu === true,
     // Penjualan offline (Fase 4): nomor sementara di struk & QRIS yang wajib dicek mutasinya.
     offlineNo: typeof metadata.offlineNo === "string" ? metadata.offlineNo : null,
     qrisNeedsMutationCheck: metadata.qrisVerification === "needs_mutation_check",
@@ -11544,6 +11550,33 @@ async function updateCustomerOrderStatusImpl(
         );
       // Tunai Final Bayar: "kosong = uang pas" tetap (keputusan Owner), jadi
       // planTender hanya untuk tender non-tunai.
+      // Menu digital V3 F3: lunas hanya setelah kasir mengecek BNI Merchant — referensi wajib diketik kasir
+      // (referensi pelanggan tidak dihitung) + centang cek BNI; selain itu ditolak sebelum apa pun disimpan.
+      const digitalMenuOrder = existingPayments.some((payment) => isDigitalMenuOrderPayment(payment.metadata));
+      if (digitalMenuOrder && order.status !== "paid" && order.status !== "completed") {
+        const verificationError = digitalMenuVerificationError({
+          cashierReference: input.paymentReference,
+          bniChecked: input.bniChecked,
+        });
+        if (verificationError) {
+          throw Object.assign(new Error(verificationError.message), { code: verificationError.code });
+        }
+      }
+      const verificationMeta =
+        digitalMenuOrder && order.status !== "paid" && order.status !== "completed"
+          ? {
+              bniChecked: true,
+              verifiedBy: garage.user.id,
+              verifiedByName: garage.user.name,
+              verifiedAt: new Date().toISOString(),
+              verificationNote: input.verificationNote?.trim().slice(0, 200) || null,
+            }
+          : {};
+      // Kunci referensi untuk index unik DB (0215): hanya non-tunai, cukup panjang, satu baris per pelunasan.
+      const capturedReferenceKey =
+        !confirmingIsCash && referenceNeedsUniqueness(confirmingMethod, confirmingReference)
+          ? paymentReferenceKey(confirmingReference)
+          : null;
       if (!confirmingIsCash && order.status !== "paid" && order.status !== "completed") {
         planTender({
           method: confirmingMethod,
@@ -11631,7 +11664,9 @@ async function updateCustomerOrderStatusImpl(
             cashierConfirmedBy: garage.user.id,
             cashierConfirmedByName: garage.user.name,
             cashierConfirmedAt: invoiceIssuedAt,
+            ...verificationMeta,
           },
+          referenceKey: capturedReferenceKey,
         });
       } else {
         for (const [rowIndex, pendingPayment] of pendingRows.entries()) {
@@ -11671,6 +11706,7 @@ async function updateCustomerOrderStatusImpl(
             cashierConfirmedBy: garage.user.id,
             cashierConfirmedByName: garage.user.name,
             cashierConfirmedAt: invoiceIssuedAt,
+            ...verificationMeta,
           };
           capturedNowAmount += pendingPayment.amount;
           await tx
@@ -11680,6 +11716,7 @@ async function updateCustomerOrderStatusImpl(
               status: "captured",
               cashSessionId: cashierOpenSession?.id ?? pendingPayment.cashSessionId,
               metadata,
+              ...(rowIndex === 0 && capturedReferenceKey ? { referenceKey: capturedReferenceKey } : {}),
             })
             .where(eq(payments.id, pendingPayment.id));
         }
@@ -24300,7 +24337,20 @@ export async function getStaffLeaderboard(): Promise<LeaderboardEntry[]> {
 export const createOrder = notifyingProduction(createOrderImpl);
 export const updateCustomerOrderStatus = notifyingProduction(
   async (...args: Parameters<typeof updateCustomerOrderStatusImpl>) => {
-    const result = await updateCustomerOrderStatusImpl(...args);
+    let result: Awaited<ReturnType<typeof updateCustomerOrderStatusImpl>>;
+    try {
+      result = await updateCustomerOrderStatusImpl(...args);
+    } catch (error) {
+      // Index unik referensi (0215) = pengaman terakhir di DB: tampilkan pesan yang sama dengan guard aplikasi.
+      const cause = (error as { cause?: { code?: string; constraint?: string } })?.cause ?? (error as { code?: string; constraint?: string });
+      if (cause?.code === "23505" && cause.constraint === "payments_captured_reference_key_idx") {
+        throw new TenderGuardError(
+          "REFERENCE_DUPLICATE_IN_ORDER",
+          "Referensi transaksi ini sudah melunasi order lain. Cek lagi di BNI Merchant — satu transaksi hanya untuk satu order.",
+        );
+      }
+      throw error;
+    }
     // V2: "Order baru" / "batal otomatis" tidak lagi perlu aksi setelah kasir memutuskan.
     const action = args[1].action;
     // Hanya bila update benar-benar terjadi: null = order di luar outlet staf / tidak ditemukan,
@@ -24442,7 +24492,15 @@ export async function revertOrderPayment(idOrOrderNo: string, reason: string, ga
  */
 export async function confirmOrderPayment(
   idOrOrderNo: string,
-  input: { paymentMethod: string; cashReceived?: number | null; paymentReference?: string | null; reason: string },
+  input: {
+    paymentMethod: string;
+    cashReceived?: number | null;
+    paymentReference?: string | null;
+    reason: string;
+    /** Menu digital V3 F3: wajib untuk order menu digital. */
+    bniChecked?: boolean;
+    verificationNote?: string | null;
+  },
   garage: GarageSession,
 ) {
   assertOwnerOrManager(garage);
@@ -24461,6 +24519,8 @@ export async function confirmOrderPayment(
       cashReceived: input.cashReceived ?? undefined,
       // Referensi mutasi QRIS/transfer yang dicek Owner/Manajer (mis. QRIS offline).
       paymentReference: input.paymentReference?.trim() || undefined,
+      bniChecked: input.bniChecked,
+      verificationNote: input.verificationNote?.trim() || undefined,
     },
     garage,
     { adminConfirm: true },

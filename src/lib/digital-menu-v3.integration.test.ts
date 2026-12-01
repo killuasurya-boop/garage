@@ -105,7 +105,7 @@ describe("Menu digital V3 — tidak lunas = tidak diproduksi", () => {
 
     await svc.updateCustomerOrderStatus(
       created.order.id,
-      { action: "paid", paymentMethod: "QRIS", paymentReference: "BNI-V3-0001" },
+      { action: "paid", paymentMethod: "QRIS", paymentReference: "BNI-V3-0001", bniChecked: true },
       as("Kasir"),
     );
     expect((await orderRow(created.order.id)).status).toBe("paid");
@@ -182,5 +182,96 @@ describe("Menu digital V3 — anti-dobel & harga server", () => {
     const created = await digitalOrder({ price: 1, total: 1, items: [{ itemId: "itm-coffee", variantId: "reg", qty: 2, price: 1 }] });
     const row = await orderRow(created.order.id);
     expect(row.subtotal).toBe(variant.price * 2);
+  });
+});
+
+describe("Menu digital V3 F3 — verifikasi pembayaran BNI", () => {
+  it("Final Bayar tanpa referensi kasir / tanpa centang BNI ditolak (referensi pelanggan tidak dihitung), tanpa tiket", async () => {
+    const created = await digitalOrder({ paymentReference: "REF-DARI-PELANGGAN-1" });
+    await expect(
+      svc.updateCustomerOrderStatus(created.order.id, { action: "paid", paymentMethod: "QRIS" }, as("Kasir")),
+    ).rejects.toMatchObject({ code: "DIGITAL_MENU_REFERENCE_REQUIRED" });
+    await expect(
+      svc.updateCustomerOrderStatus(created.order.id, { action: "paid", paymentMethod: "QRIS", paymentReference: "BN-12" }, as("Kasir")),
+    ).rejects.toMatchObject({ code: "DIGITAL_MENU_REFERENCE_REQUIRED" });
+    await expect(
+      svc.updateCustomerOrderStatus(created.order.id, { action: "paid", paymentMethod: "QRIS", paymentReference: "BNI-V3-1001" }, as("Kasir")),
+    ).rejects.toMatchObject({ code: "DIGITAL_MENU_BNI_CHECK_REQUIRED" });
+    expect(await ticketsFor(created.order.id)).toHaveLength(0);
+    expect((await orderRow(created.order.id)).status).toBe("awaiting_payment");
+  });
+
+  it("verifikasi lengkap → lunas + data verifikasi tersimpan + kunci referensi; referensi sama ditolak di order lain", async () => {
+    const { eq } = await import("drizzle-orm");
+    const first = await digitalOrder({ paymentMethod: "Bank Transfer" });
+    await svc.updateCustomerOrderStatus(
+      first.order.id,
+      { action: "paid", paymentMethod: "Bank Transfer", paymentReference: "bni trf 778899", bniChecked: true, verificationNote: "cocok 10:02" },
+      as("Kasir"),
+    );
+    const [payment] = await t.getDb().select().from(t.schema.payments).where(eq(t.schema.payments.orderId, first.order.id));
+    expect(payment.status).toBe("captured");
+    expect(payment.referenceKey).toBe("BNITRF778899");
+    expect(payment.metadata).toMatchObject({ bniChecked: true, verifiedByName: "Kasir Test", verificationNote: "cocok 10:02" });
+    expect((await ticketsFor(first.order.id)).length).toBeGreaterThan(0);
+
+    const second = await digitalOrder({ paymentMethod: "Bank Transfer" });
+    await expect(
+      svc.updateCustomerOrderStatus(
+        second.order.id,
+        { action: "paid", paymentMethod: "Bank Transfer", paymentReference: "BNI-TRF-778899", bniChecked: true },
+        as("Kasir"),
+      ),
+    ).rejects.toMatchObject({ code: "REFERENCE_DUPLICATE_IN_ORDER" });
+    expect(await ticketsFor(second.order.id)).toHaveLength(0);
+  });
+
+  it("index unik DB menolak referensi yang sama walau guard aplikasi terlewati", async () => {
+    const { eq } = await import("drizzle-orm");
+    const a = await digitalOrder();
+    await svc.updateCustomerOrderStatus(
+      a.order.id,
+      { action: "paid", paymentMethod: "QRIS", paymentReference: "QRIS-DB-5566", bniChecked: true },
+      as("Kasir"),
+    );
+    const b = await digitalOrder();
+    const [paymentB] = await t.getDb().select().from(t.schema.payments).where(eq(t.schema.payments.orderId, b.order.id));
+    await expect(
+      t.getDb().update(t.schema.payments).set({ status: "captured", referenceKey: "QRISDB5566" }).where(eq(t.schema.payments.id, paymentB.id)),
+    ).rejects.toBeTruthy();
+  });
+
+  it("order non-menu-digital tidak butuh centang BNI (alur lama tetap)", async () => {
+    tableNo += 1;
+    const created = await svc.createCustomerOrder({
+      orderType: "takeaway",
+      outletId,
+      customerMode: "guest",
+      guestName: "Bayar nanti",
+      source: "qr_takeaway",
+      staffOrder: true,
+      paymentMethod: "Cash",
+      items: [{ itemId: "itm-coffee", variantId: "reg", qty: 1 }],
+    });
+    await expect(
+      svc.updateCustomerOrderStatus(created.order.id, { action: "paid", paymentMethod: "QRIS", paymentReference: "LAMA-QRIS-9001" }, as("Kasir")),
+    ).resolves.toBeTruthy();
+  });
+
+  it("kedaluwarsa: menu digital dine-in tanpa bukti lewat batas → ditolak; yang sudah kirim bukti tetap", async () => {
+    const { eq } = await import("drizzle-orm");
+    const { sweepUnpaidOrders } = await import("@/lib/garage-courier");
+    const noProof = await digitalOrder();
+    const withProof = await digitalOrder();
+    await t.getDb()
+      .update(t.schema.orders)
+      .set({ paymentProofUrl: "/api/orders/x/payment-proof/a.jpg", paymentProofAt: new Date() })
+      .where(eq(t.schema.orders.id, withProof.order.id));
+    const later = new Date(Date.now() + 2 * 60 * 60_000);
+    const rejected = await sweepUnpaidOrders(later);
+    expect(rejected).toContain(noProof.order.orderNo);
+    expect(rejected).not.toContain(withProof.order.orderNo);
+    expect((await orderRow(noProof.order.id)).status).toBe("rejected");
+    expect((await orderRow(withProof.order.id)).status).toBe("awaiting_payment");
   });
 });

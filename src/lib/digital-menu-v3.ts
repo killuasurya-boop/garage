@@ -34,3 +34,38 @@ export function digitalMenuActionBlock(action: string, paymentMetadata: unknown)
   if (UNVERIFIED_PRODUCTION_ACTIONS.has(action)) return DIGITAL_MENU_UNPAID_PRODUCTION_MESSAGE;
   return null;
 }
+
+// ─── F3 verifikasi pembayaran BNI (Owner 1 Des 2026) ─────────────────────────────────────────────────────────────────
+// Final Bayar order menu digital = kasir sudah mencocokkan transaksi di BNI Merchant. Referensi WAJIB diketik kasir
+// (referensi yang diketik pelanggan saat checkout tidak dihitung) untuk QRIS & Transfer, dan kasir wajib mencentang
+// "sudah dicek di BNI Merchant". Screenshot/WhatsApp hanya pendukung, tidak pernah melunasi.
+
+export const DIGITAL_MENU_REFERENCE_MIN = 6;
+
+export type DigitalMenuVerificationInput = {
+  /** Referensi yang diketik kasir (bukan dari pelanggan). */
+  cashierReference: string | null | undefined;
+  bniChecked: boolean | null | undefined;
+};
+
+/** Kunci perbandingan referensi: huruf/angka saja (sama dengan `paymentReferenceKey` di tender-guard). */
+function referenceKey(value: string | null | undefined) {
+  return (value ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
+/** Pesan + kode bila verifikasi belum lengkap; `null` = boleh dilunasi. */
+export function digitalMenuVerificationError(input: DigitalMenuVerificationInput): { code: string; message: string } | null {
+  if (referenceKey(input.cashierReference).length < DIGITAL_MENU_REFERENCE_MIN) {
+    return {
+      code: "DIGITAL_MENU_REFERENCE_REQUIRED",
+      message: `Isi nomor referensi transaksi dari BNI Merchant (minimal ${DIGITAL_MENU_REFERENCE_MIN} huruf/angka).`,
+    };
+  }
+  if (input.bniChecked !== true) {
+    return {
+      code: "DIGITAL_MENU_BNI_CHECK_REQUIRED",
+      message: "Centang \"Sudah dicek di BNI Merchant\" setelah nominal & waktu transaksi cocok.",
+    };
+  }
+  return null;
+}

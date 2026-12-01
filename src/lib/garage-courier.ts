@@ -6,7 +6,7 @@
 // Juga: tolak otomatis order take away/delivery yang tidak dibayar tepat waktu.
 // =============================================================================
 
-import { and, asc, desc, eq, gte, inArray, isNull, lt, ne, notInArray, or } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, not, notInArray, or, sql } from "drizzle-orm";
 
 import { getDb } from "@/db";
 import { auditLogs, kitchenTickets, orderItems, orders, outlets, staffProfiles, user } from "@/db/schema";
@@ -578,6 +578,9 @@ function systemSession(outlet: { id: string; code: string; name: string; timezon
   } as unknown as GarageSession;
 }
 
+/** Order menu digital V3 (penanda `digitalMenu` di metadata pembayaran). */
+const digitalMenuOrderSql = sql`exists (select 1 from payments p where p.order_id = ${orders.id} and p.metadata->>'digitalMenu' = 'true')`;
+
 /** Sapu order belum bayar yang lewat batas. Mengembalikan nomor order yang ditolak. */
 export async function sweepUnpaidOrders(now: Date = new Date()) {
   const db = getDb();
@@ -589,13 +592,17 @@ export async function sweepUnpaidOrders(now: Date = new Date()) {
       fulfillment: orders.fulfillment,
       status: orders.status,
       createdAt: orders.createdAt,
+      digitalMenu: sql<boolean>`${digitalMenuOrderSql}`,
     })
     .from(orders)
     .where(
       and(
-        inArray(orders.fulfillment, ["takeaway", "delivery"]),
+        // Take away/delivery (aturan lama) + order menu digital V3 F3 termasuk dine-in (Owner 1 Des 2026).
+        or(inArray(orders.fulfillment, ["takeaway", "delivery"]), digitalMenuOrderSql),
         inArray(orders.status, ["pending_cashier", "awaiting_payment"]),
         lt(orders.createdAt, new Date(now.getTime() - 60_000)),
+        // Order menu digital yang sudah mengirim bukti bayar tidak pernah ditolak otomatis — kasir yang memutuskan.
+        not(and(digitalMenuOrderSql, isNotNull(orders.paymentProofUrl))!),
       ),
     )
     .limit(50);
@@ -608,9 +615,10 @@ export async function sweepUnpaidOrders(now: Date = new Date()) {
     if (!outlet) continue;
     const settings = await getAppSettings(outlet.id);
     const limit = settings.unpaidOrderAutoRejectMinutes;
-    if (!isUnpaidOrderExpired(order, limit, now)) {
+    const expiryOptions = { digitalMenu: Boolean(order.digitalMenu) };
+    if (!isUnpaidOrderExpired(order, limit, now, expiryOptions)) {
       // Peringatan 5 menit sebelum batal otomatis.
-      if (limit > 5 && isUnpaidOrderExpired(order, limit - 5, now)) {
+      if (limit > 5 && isUnpaidOrderExpired(order, limit - 5, now, expiryOptions)) {
         await notifyStaff({
           outletId: outlet.id,
           audience: "cashier",

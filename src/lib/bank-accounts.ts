@@ -15,3 +15,18 @@ export function parseBankAccounts(text: string | null | undefined): BankAccount[
       holder: (holder || "GARAGE Coffee").slice(0, 80),
     }));
 }
+
+/** Nama e-wallet yang dikenali (Owner 1 Des 2026: DANA jadi pilihan bayar sendiri di menu digital). */
+const EWALLET_PATTERN = /^(DANA|OVO|GOPAY|GO-PAY|SHOPEEPAY|SHOPEE PAY|LINKAJA)\b/;
+
+export function isEwalletAccount(account: Pick<BankAccount, "bank">) {
+  return EWALLET_PATTERN.test(account.bank.toUpperCase());
+}
+
+/** Pisahkan rekening bank (Transfer bank) dan akun e-wallet (DANA dsb.) dari daftar `bankAccountsText`. */
+export function splitPaymentAccounts(accounts: BankAccount[]) {
+  return {
+    banks: accounts.filter((account) => !isEwalletAccount(account)),
+    ewallets: accounts.filter((account) => isEwalletAccount(account)),
+  };
+}

@@ -46,7 +46,7 @@ const customerOrderSchema = z.object({
   pointsToRedeem: z.number().int().min(0).max(1_000_000).optional(),
   voucherCode: z.string().trim().max(40).optional(),
   // Menu digital V3: Cash tetap dikenali skema (klien lama) tapi ditolak dengan pesan jelas di handler.
-  paymentMethod: z.enum(["Cash", "QRIS", "Bank Transfer"]).default("QRIS"),
+  paymentMethod: z.enum(["Cash", "QRIS", "Bank Transfer", "E-Wallet"]).default("QRIS"),
   paymentProvider: z.string().trim().max(60).optional(),
   paymentReference: z.string().trim().max(80).optional(),
   // Token chat (opsional). Bila customer sudah ngobrol, order ditautkan ke

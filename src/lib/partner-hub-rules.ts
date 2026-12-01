@@ -458,8 +458,11 @@ export function periodsOverlap(aFrom: Date | string, aTo: Date | string, bFrom: 
   return new Date(aFrom).getTime() < new Date(bTo).getTime() && new Date(bFrom).getTime() < new Date(aTo).getTime();
 }
 
-/** Jam pengingat (WIB). Tutup outlet = 23.00 hari X; setujui 08.00 & transfer 10.00 pada hari X+1. */
-export const SETTLEMENT_REMINDER = { closeHour: 23, approveHour: 8, transferHour: 10 } as const;
+/**
+ * Jam pengingat (WIB). Tutup mitra = 00.00 (akhir hari X, Owner 1 Des 2026; dulu 23.00); setujui 08.00 & transfer 10.00
+ * pada hari X+1.
+ */
+export const SETTLEMENT_REMINDER = { closeHour: 24, approveHour: 8, transferHour: 10 } as const;
 
 export type SettlementReminderStage = "approve" | "transfer" | "late";
 

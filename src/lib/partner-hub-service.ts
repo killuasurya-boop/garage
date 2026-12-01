@@ -1685,7 +1685,7 @@ export async function sweepPartnerSla(now = new Date()) {
 
 /**
  * Jam layanan produk mitra (Owner 16 Nov 2026), dijalankan sweeper server tiap menit:
- * - Lewat jam tutup (default 22.30): mitra yang masih Buka/Jeda → Tutup otomatis (sekali; bila mitra menekan BUKA lagi
+ * - Lewat jam tutup (default 00.00): mitra yang masih Buka/Jeda → Tutup otomatis (sekali; bila mitra menekan BUKA lagi
  *   setelah jam tutup, tidak ditutup ulang — pesanan tetap ditolak oleh jam layanan) + push ke mitra.
  * - 10 menit pertama setelah jam buka (default 17.00): pengingat ke mitra yang masih Tutup, sekali per hari.
  * Pesanan yang sudah masuk sebelum jam tutup tidak disentuh.
@@ -2362,7 +2362,7 @@ export async function sweepPartnerSettlementReminders(now = new Date()) {
 
   // 1) Transaksi siap direkap yang belum masuk settlement — PER HARI WIB (satu hari lama yang belum beres
   //    tidak menutupi hari-hari berikutnya). Tiap hari hanya tahap paling lanjut yang dikirim:
-  //    23.00 X → kasir (audiens "cashier" sudah mencakup Owner/Manajer) · 08.00 X+1 → manajemen · lewat 12.00 X+1 → TERLAMBAT.
+  //    00.00 (tutup mitra) X → kasir (audiens "cashier" sudah mencakup Owner/Manajer) · 08.00 X+1 → manajemen · lewat 12.00 X+1 → TERLAMBAT.
   const cutoff = settlementMissingCutoff(now);
   for (const partner of activePartners) {
     if (!enabled.has(partner.outletId) || cutoff <= since) continue;

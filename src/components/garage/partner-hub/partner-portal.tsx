@@ -42,7 +42,7 @@ type Overview = {
   unpaid: number;
   settlements: Array<{ id: string; settlementNo: string; status: string; liabilityTotal: number; paidAmount: number; periodFrom: string; periodTo: string; pendingAmount?: number }>;
   slaWarnMinutes?: number;
-  /** "17.00–22.30" (null = tanpa batas jam) · di dalam jam sekarang · jam buka berikutnya. */
+  /** "17.00–00.00" (null = tanpa batas jam) · di dalam jam sekarang · jam buka berikutnya. */
   serviceHours?: string | null;
   serviceOpenNow?: boolean;
   serviceOpensAt?: string | null;

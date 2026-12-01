@@ -75,3 +75,14 @@ description: Aturan WAJIB meja (nomor, status, warna, hold, join code, pindah me
   `buildTableAccessSlip` (POS "Cetak kode").
 - Digital Menu V3 F5 (1 Des 2026): uji penerimaan 31 butir `docs/digital-menu-v3/F5-UJI-PENERIMAAN.md`, panduan kasir
   `PANDUAN-KASIR.md`, laporan Owner `LAPORAN-OWNER.md`. Prompt kerja asli: `docs/digital-menu-v3/PROMPT-V3.md`.
+- Tanpa kode meja + DANA + WA otomatis (Owner 1 Des 2026, migrasi 0216): `tableAccessRequired` bawaan MATI (nilai tersimpan
+  ikut dimatikan; nyalakan hanya untuk acara ramai). Dine-in: Makan di Tempat → menu langsung (tanpa layar kode/pemilih meja)
+  → checkout: Nama (wajib) → Meja (wajib, tombol "Pilih meja" membuka `CustomerTablePicker` = kunci meja server; lembar
+  checkout ditutup dulu lalu dibuka lagi) → Catatan (selalu terlihat, opsional) → Pembayaran wajib QRIS / Transfer bank /
+  DANA. DANA = metode `E-Wallet` (+ provider "DANA 08…"), nomor dari baris e-wallet `bankAccountsText`
+  (`splitPaymentAccounts` di `src/lib/bank-accounts.ts`); verifikasi kasir sama (referensi + centang, label "BNI Merchant /
+  aplikasi DANA"). Layar hasil: `PayToCard` (QRIS / nomor tujuan + Salin) + tombol utama "Kirim bukti ke WhatsApp" — pesan
+  `buildPaymentProofMessage` terisi nama, meja, item, catatan, total, metode + tujuan, waktu, link invoice (WA tidak dibuka
+  paksa; satu ketukan). Kartu kode gabung 4 digit hanya tampil bila `tableJoinCodeRequired` nyala. POS: tombol "Buka sesi
+  meja" hanya saat `tableAccessRequired` nyala.
+

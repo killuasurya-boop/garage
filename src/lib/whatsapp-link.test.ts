@@ -48,8 +48,11 @@ describe("pesan WhatsApp", () => {
   });
 });
 
-describe("bukti bayar menu digital V3 (format baku)", () => {
-  it("Order ID / Meja / Metode / Total / Waktu WIB + lampiran", () => {
+const proofTime = (iso: string) =>
+  new Intl.DateTimeFormat("id-ID", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(new Date(iso));
+
+describe("bukti bayar menu digital (format baku + detail order, Owner 1 Des 2026)", () => {
+  it("tanpa detail: Order ID / Meja / Total / Metode / Waktu WIB + lampiran", () => {
     const text = buildPaymentProofMessage({
       orderNo: "QR-0101",
       tableLabel: "Meja 07",
@@ -66,14 +69,65 @@ describe("bukti bayar menu digital V3 (format baku)", () => {
         "",
         "Order ID: QR-0101",
         "Meja: Meja 07",
-        "Metode: Transfer",
+        "",
         "Total: Rp52.000",
-        `Waktu: ${new Intl.DateTimeFormat("id-ID", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(new Date("2026-12-01T05:30:00Z"))} WIB`,
+        "Metode: Transfer bank",
+        `Waktu: ${proofTime("2026-12-01T05:30:00Z")} WIB`,
         "",
         "Bukti pembayaran saya lampirkan.",
         "",
         "Terima kasih.",
       ].join("\n"),
+    );
+  });
+
+  it("lengkap: nama, meja, item, catatan, total, DANA + nomor tujuan, invoice", () => {
+    const text = buildPaymentProofMessage({
+      orderNo: "QR-0202",
+      tableLabel: "Meja 12",
+      fulfillment: "dine-in",
+      paymentMethod: "E-Wallet",
+      paymentProvider: "DANA 081396186251",
+      total: 45_000,
+      subtotal: 45_000,
+      createdAt: "2026-12-01T13:05:00Z",
+      customerName: "Rina",
+      items: order.items,
+      customerNote: "Es sedikit",
+      invoiceUrl: "https://garagecoffee.id/invoice/abc",
+    });
+    expect(text).toBe(
+      [
+        "Halo Admin Garage Coffee.",
+        "",
+        "Saya ingin mengirimkan bukti pembayaran.",
+        "",
+        "Order ID: QR-0202",
+        "Nama: Rina",
+        "Meja: Meja 12",
+        "",
+        "Pesanan:",
+        "- 2x Kopi Susu Cold: Rp30.000",
+        "- 1x Kentang: Rp15.000",
+        "Catatan: Es sedikit",
+        "",
+        "Total: Rp45.000",
+        "Metode: DANA (DANA 081396186251)",
+        `Waktu: ${proofTime("2026-12-01T13:05:00Z")} WIB`,
+        "Invoice: https://garagecoffee.id/invoice/abc",
+        "",
+        "Bukti pembayaran saya lampirkan.",
+        "",
+        "Terima kasih.",
+      ].join("\n"),
+    );
+  });
+
+  it("QRIS tidak menampilkan nama provider internal; transfer bank menyebut rekening tujuan", () => {
+    const base = { orderNo: "QR-1", tableLabel: "Meja 01", total: 10_000, createdAt: "2026-12-01T05:00:00Z" };
+    expect(buildPaymentProofMessage({ ...base, paymentMethod: "QRIS", paymentProvider: "QRIS GARAGE" })).toContain("Metode: QRIS\n");
+    expect(buildPaymentProofMessage({ ...base, paymentMethod: "Bank Transfer", paymentProvider: "BNI 2114194027" })).toContain(
+      "Metode: Transfer bank (BNI 2114194027)",
     );
   });
 });

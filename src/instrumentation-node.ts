@@ -47,7 +47,7 @@ function startUnpaidOrderSweeper() {
         const { runMonitoredJob } = await import("@/lib/background-job-runner");
         const { sweepPartnerSla, sweepPartnerServiceHours, sweepPartnerSettlementReminders } = await import("@/lib/partner-hub-service");
         await runMonitoredJob("partner_sla", () => sweepPartnerSla());
-        // Jam layanan mitra (default 17.00–22.30): tutup otomatis + pengingat buka.
+        // Jam layanan mitra (default 17.00–00.00): tutup otomatis + pengingat buka.
         const hours = await runMonitoredJob("partner_hours", () => sweepPartnerServiceHours());
         if (hours && (hours.closed || hours.reminded)) console.log(`[partner-hours] ${hours.closed} mitra ditutup otomatis, ${hours.reminded} pengingat buka.`);
         // A7: pengingat setoran mitra harian (23.00 belum direkap · 08.00 setujui · 10.00 transfer · lewat 12.00 terlambat).

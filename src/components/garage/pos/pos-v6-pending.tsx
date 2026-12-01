@@ -146,7 +146,7 @@ export function PosV6PendingBills({
     { value: "digital", label: "QRIS & Transfer", icon: <QrCode className="size-4" aria-hidden />, hint: currency.format(view.totals.digital) },
     { value: "overdue", label: "Lewat 30 mnt", icon: <AlertTriangle className="size-4" aria-hidden /> },
     // Menu digital V3 F3: bukti sudah dikirim pelanggan → cocokkan di BNI Merchant lalu Final Bayar.
-    { value: "bni", label: "Perlu dicek BNI", icon: <ShieldCheck className="size-4" aria-hidden /> },
+    { value: "bni", label: "Perlu dicek", icon: <ShieldCheck className="size-4" aria-hidden /> },
   ];
 
   return (
@@ -348,7 +348,7 @@ export function PosV6PendingBillDetail({
                     ? `Dipegang ${order.cashHeldBy ?? "waiter"}${order.cashReceivedAt ? ` sejak ${timeFmt.format(new Date(order.cashReceivedAt))}` : ""} — belum di kasir`
                     : order.paymentProofUrl
                       ? order.digitalMenu
-                        ? "Bukti dikirim pelanggan — cocokkan di BNI Merchant (bukti bukan tanda lunas)"
+                        ? "Bukti dikirim pelanggan — cocokkan di BNI Merchant / DANA (bukti bukan tanda lunas)"
                         : "Bukti dikirim pelanggan — cek notifikasi merchant"
                       : "Belum diterima"}
                   {order.paymentProofUrl ? (
@@ -590,16 +590,16 @@ export function PosV6FinalizeDialog({
                   className="pos-v6-pend-input"
                   value={reference}
                   onChange={(event) => setReference(event.target.value.slice(0, 80))}
-                  placeholder={digitalMenu ? "No. referensi transaksi BNI (wajib)" : "No. referensi / nama pengirim (opsional)"}
+                  placeholder={digitalMenu ? (method === "E-Wallet" ? "No. transaksi DANA (wajib)" : "No. referensi transaksi BNI (wajib)") : "No. referensi / nama pengirim (opsional)"}
                   aria-label="Referensi pembayaran"
                 />
               </div>
             )}
             {digitalMenu ? (
               <div className="space-y-2 rounded-lg border border-[var(--pos-border)] p-3" data-testid="finalize-bni-check">
-                <p className="text-sm font-semibold text-[var(--pos-text)]">Pesanan menu digital — wajib cek BNI Merchant</p>
+                <p className="text-sm font-semibold text-[var(--pos-text)]">Pesanan menu digital — wajib cek {method === "E-Wallet" ? "aplikasi DANA" : "BNI Merchant"}</p>
                 <p className="text-sm text-[var(--pos-muted)]">
-                  Cari transaksi {currency.format(total)} di BNI Merchant, ketik nomor referensinya di atas. Screenshot / WhatsApp
+                  Cari transaksi {currency.format(total)} di {method === "E-Wallet" ? "aplikasi DANA" : "BNI Merchant"}, ketik nomor referensinya di atas. Screenshot / WhatsApp
                   pelanggan bukan bukti lunas.
                 </p>
                 <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-semibold text-[var(--pos-text)]">
@@ -611,7 +611,7 @@ export function PosV6FinalizeDialog({
                     disabled={pending}
                     data-testid="finalize-bni-checked"
                   />
-                  Sudah dicek di BNI Merchant — nominal & waktu cocok
+                  Sudah dicek di {method === "E-Wallet" ? "aplikasi DANA" : "BNI Merchant"} — nominal & waktu cocok
                 </label>
                 <input
                   className="pos-v6-pend-input"

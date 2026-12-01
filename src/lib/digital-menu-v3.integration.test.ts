@@ -256,6 +256,40 @@ describe("Menu digital V3 F3 — verifikasi pembayaran BNI", () => {
     expect((await ticketsFor(created.order.id)).length).toBeGreaterThan(0);
   });
 
+  it("DANA (E-Wallet, Owner 1 Des 2026): menunggu bayar tanpa tiket; lunas setelah referensi + centang", async () => {
+    const { eq } = await import("drizzle-orm");
+    const created = await digitalOrder({ paymentMethod: "E-Wallet", paymentProvider: "DANA 081396186251" });
+    expect(created.order.status).toBe("awaiting_payment");
+    expect(created.order.paymentMethod).toBe("E-Wallet");
+    expect(await ticketsFor(created.order.id)).toHaveLength(0);
+    await expect(
+      svc.updateCustomerOrderStatus(created.order.id, { action: "paid", paymentMethod: "E-Wallet" }, as("Kasir")),
+    ).rejects.toMatchObject({ code: "DIGITAL_MENU_REFERENCE_REQUIRED" });
+    await svc.updateCustomerOrderStatus(
+      created.order.id,
+      { action: "paid", paymentMethod: "E-Wallet", paymentReference: "DANA-778811", bniChecked: true },
+      as("Kasir"),
+    );
+    const [payment] = await t.getDb().select().from(t.schema.payments).where(eq(t.schema.payments.orderId, created.order.id));
+    expect(payment).toMatchObject({ status: "captured", method: "E-Wallet" });
+    expect((await ticketsFor(created.order.id)).length).toBeGreaterThan(0);
+  });
+
+  it("tanpa kode meja (bawaan): dine-in menu digital diterima dengan meja yang dipilih tamu", async () => {
+    const created = await svc.createCustomerOrder({
+      orderType: "dine-in",
+      tableLabel: "Meja 44",
+      outletId,
+      customerMode: "guest",
+      guestName: "Tamu Tanpa Kode",
+      source: "qr_table",
+      paymentMethod: "Bank Transfer",
+      digitalMenu: true,
+      items: [{ itemId: "itm-coffee", variantId: "reg", qty: 1 }],
+    });
+    expect(created.order).toMatchObject({ status: "awaiting_payment", tableLabel: "Meja 44" });
+  });
+
   it("order non-menu-digital tidak butuh centang BNI (alur lama tetap)", async () => {
     tableNo += 1;
     const created = await svc.createCustomerOrder({

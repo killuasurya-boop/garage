@@ -7186,8 +7186,11 @@ export function PosView({
                 </div>
                 {/* Ringkasan cepat: kosong / terisi / perlu bersih */}
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {/* Menu digital V3 F2: kasir membuka meja (lantai → meja → kode 6 angka untuk tamu). */}
-                  <PosV6TableAccessButton rows={tableMapRows} onChanged={() => void loadTableLiveData({ silent: true })} />
+                  {/* Menu digital V3 F2: kasir membuka meja (lantai → meja → kode 6 angka untuk tamu). Hanya bila Owner
+                      menyalakan "Dine-in QR wajib kode meja" (bawaan mati sejak 1 Des 2026: tamu pilih meja sendiri). */}
+                  {settings.tableAccessRequired ? (
+                    <PosV6TableAccessButton rows={tableMapRows} onChanged={() => void loadTableLiveData({ silent: true })} />
+                  ) : null}
                   <span className="inline-flex items-center gap-1.5 rounded-md border border-[#22c55e]/45 bg-[#22c55e]/12 px-2 py-1 text-[11px] font-semibold text-[#dcfce7]">
                     <span className="size-2 rounded-full bg-[#22c55e]" />
                     {tableMapCounts.empty} kosong

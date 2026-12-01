@@ -1,5 +1,11 @@
 # Panduan Kasir — Menu Digital V3
 
+> **Pembaruan 1 Des 2026 (Owner): kode meja TIDAK dipakai.** Tamu memilih meja sendiri saat checkout (Nama → Meja →
+> Catatan → Pembayaran QRIS / Transfer bank / DANA), lalu menekan **Kirim bukti ke WhatsApp** (detail pesanan terisi
+> otomatis). Kasir tidak perlu "Buka sesi meja" — langkah 1 di bawah hanya berlaku bila Owner menyalakan lagi
+> **Pengaturan → "Dine-in QR wajib kode meja dari kasir"**. Langkah 3 (cek pembayaran) tetap wajib; untuk DANA cek di
+> aplikasi DANA, ketik nomor transaksinya, centang "Sudah dicek".
+
 Panduan ini berlaku setelah rilis PR #288. Prinsipnya:
 
 - Tamu dine-in memesan dari HP dengan **satu QR umum**.

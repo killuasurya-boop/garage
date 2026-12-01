@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { fail, ok, readJson } from "@/lib/api-response";
+import { fail, ok, readJson, serviceErrorResponse } from "@/lib/api-response";
 import { TableAccessError, openTableAccessSession, resetTableAccessCode } from "@/lib/garage-service";
 import { requirePermission } from "@/lib/server-auth";
 
@@ -13,7 +13,8 @@ type Params = { params: Promise<{ table: string }> };
 
 function failure(error: unknown, fallback: string) {
   if (error instanceof TableAccessError) return fail(error.status, error.code, error.message);
-  return fail(400, "TABLE_ACCESS_FAILED", error instanceof Error ? error.message : fallback);
+  // Error lain (DB/driver/audit) tanpa SQL/stack ke klien (Codex #288).
+  return serviceErrorResponse(error, "TABLE_ACCESS_FAILED", fallback);
 }
 
 /** Kasir membuka sesi meja (menu digital V3 F2): pilih lantai → meja → kode 6 digit untuk tamu. */

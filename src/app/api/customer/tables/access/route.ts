@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { fail, ok, readJson } from "@/lib/api-response";
+import { fail, ok, readJson, serviceErrorResponse } from "@/lib/api-response";
 import { TableAccessError, joinTableAccess, readTableAccess } from "@/lib/garage-service";
 import { parseCookies, secureCookieAttribute } from "@/lib/member-auth";
 import { rateLimit } from "@/lib/rate-limit";
@@ -45,7 +45,7 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     if (error instanceof TableAccessError) return fail(error.status, error.code, error.message);
-    return fail(400, "TABLE_ACCESS_FAILED", error instanceof Error ? error.message : "Gagal masuk meja.");
+    return serviceErrorResponse(error, "TABLE_ACCESS_FAILED", "Gagal masuk meja.");
   }
 }
 

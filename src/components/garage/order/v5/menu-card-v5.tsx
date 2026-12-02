@@ -156,25 +156,42 @@ export function MenuCardV5({
   );
 
   if (layout === "list") {
+    // Arah A "Menu Dulu" (Owner 2 Des 2026): baris ringkas — foto kecil, nama, keterangan, harga; kanan "Tambah" lalu
+    // stepper setelah ada di pesanan. Banyak menu terlihat di layar pertama HP.
+    const addButton =
+      cartQty > 0 || multi ? (
+        <Stepper label={item.name} qty={cartQty} soldOut={unavailable} onMinus={minus} onPlus={plus} minusOpens={multi} />
+      ) : (
+        <button
+          type="button"
+          className="gm5-add-btn"
+          onClick={plus}
+          disabled={unavailable}
+          data-aya-anchor="add-item"
+          aria-label={unavailable ? `${item.name} habis` : `Tambah ${item.name}`}
+        >
+          {unavailable ? "Habis" : "Tambah"}
+        </button>
+      );
     return (
-      <article className="gm5-card gm5-rise flex-row gap-3 p-2.5" style={style} data-selected={cartQty > 0} data-sold-out={unavailable}>
-        <div className="gm5-card-photo relative size-[104px] shrink-0 rounded-xl sm:size-[120px]">
+      <article className="gm5-card gm5-row gm5-rise flex-row items-center gap-3 p-2.5" style={style} data-selected={cartQty > 0} data-sold-out={unavailable}>
+        <div className="gm5-card-photo relative size-[76px] shrink-0 rounded-xl sm:size-[96px]">
           {photo}
-          {soldOut ? <span className="gm5-badge gm5-badge-soldout absolute bottom-1.5 left-1.5">Sold Out</span> : null}
-          {partnerStatusText ? <span className="gm5-badge absolute bottom-1.5 left-1.5">{partnerStatusText}</span> : null}
+          {soldOut ? <span className="gm5-badge gm5-badge-soldout absolute bottom-1 left-1">Habis</span> : null}
         </div>
-        <div className="flex min-w-0 flex-1 flex-col gap-1 pr-9">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           {badges.length ? <BadgeRow kinds={badges} /> : null}
-          <h3 className="gm5-title break-words text-base leading-snug text-white">{item.name}</h3>
-          {summary ? <p className="text-sm text-[#d4d4da]">{summary}</p> : null}
+          <h3 className="gm5-title break-words text-[15px] leading-snug text-white sm:text-base">
+            <button type="button" onClick={onOpen} disabled={soldOut} className="text-left hover:underline disabled:no-underline">{item.name}</button>
+          </h3>
+          {summary ? <p className="truncate text-[13px] text-[#c8c8ce]">{summary}</p> : null}
+          {partnerStatusText ? <p className="text-xs font-semibold text-[#d4d4da]">{partnerStatusText}</p> : null}
           {item.partner ? <p className="text-xs font-semibold text-[#d4d4da]">Disiapkan mitra · {item.partner.name}{partnerWaitText}</p> : null}
-          {item.description ? <p className="line-clamp-2 text-sm leading-5 text-[#b8b8be]">{item.description}</p> : null}
-          <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-1">
-            <Price item={item} size="md" />
-            {staffOnlyNote ? <StaffOnly note={staffOnlyNote} /> : <Stepper label={item.name} qty={cartQty} soldOut={unavailable} onMinus={minus} onPlus={plus} minusOpens={multi} />}
-          </div>
+          <Price item={item} size="md" />
         </div>
-        {heart}
+        <div className="flex shrink-0 flex-col items-end gap-2">
+          {staffOnlyNote ? <StaffOnly note={staffOnlyNote} /> : addButton}
+        </div>
       </article>
     );
   }
@@ -204,4 +221,4 @@ export function MenuCardV5({
 }
 
 export const MENU_GRID_V5 = "grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4";
-export const MENU_LIST_V5 = "grid grid-cols-1 gap-3 md:grid-cols-2";
+export const MENU_LIST_V5 = "grid grid-cols-1 gap-2 md:grid-cols-2 md:gap-3";

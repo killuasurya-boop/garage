@@ -47,6 +47,7 @@ import {
 } from "@/components/garage/order/menu-section-list";
 import "@/components/garage/order/v5/order-v5.css";
 import { HeaderV5 } from "@/components/garage/order/v5/header-v5";
+import { CART_BAR_SPACE, CartBarV5 } from "@/components/garage/order/v5/cart-bar-v5";
 import { HeroV5, heroPhotoItems } from "@/components/garage/order/v5/hero-v5";
 import {
   AyaCardV5,
@@ -112,7 +113,7 @@ import { calculateOrderBilling, qrPromoDiscount } from "@/lib/garage-billing";
 import { resolveOrderCampaign } from "@/lib/order-campaign";
 import { QRIS_IMAGE_SRC } from "@/lib/garage-qris";
 import { parseBankAccounts, splitPaymentAccounts } from "@/lib/bank-accounts";
-import { PayToCard, paymentMethodLabel } from "@/components/garage/order/pay-to-card";
+import { CopyNumberButton, PayToCard, paymentMethodLabel } from "@/components/garage/order/pay-to-card";
 import { PaymentProofPanel } from "@/components/garage/order/payment-proof-panel";
 import { CourierLiveCard, FulfillmentBadge, TrackerSteps } from "@/components/garage/order-progress";
 import { OrderPushButton } from "@/components/garage/order-push-button";
@@ -195,6 +196,8 @@ function customerWhatsappInvoiceUrl(
 }
 
 const HERO_SECTION_ID = "menu-unggulan";
+/** Arah A (HP): AYA berjalan hanya di kolom foto kiri, tidak menutupi harga/tombol "Tambah" di kanan. */
+const PHONE_AYA_LANE = { min: 0, max: 104 };
 
 const number = new Intl.NumberFormat("id-ID");
 
@@ -450,15 +453,30 @@ function CartList({
   );
 }
 
-function StepHeading({ step, title, aside }: { step: number; title: string; aside?: ReactNode }) {
+function StepHeading({ step, title, aside }: { step?: number; title: string; aside?: ReactNode }) {
   return (
     <div className="flex items-center gap-2.5">
-      <span className="flex size-6 shrink-0 items-center justify-center rounded-sm bg-garage-red font-mono text-xs font-bold text-white">
-        {step}
-      </span>
+      {step ? (
+        <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-garage-red font-mono text-xs font-bold text-white">
+          {step}
+        </span>
+      ) : null}
       <h3 className="text-base font-bold text-white">{title}</h3>
       {aside ? <span className="ml-auto">{aside}</span> : null}
     </div>
+  );
+}
+
+/** Arah A (Owner 2 Des 2026): label isian checkout bernomor 1 Nama · 2 Meja · 3 Catatan · 4 Cara bayar. */
+function NumberedLabel({ n, text, required = false }: { n: number; text: string; required?: boolean }) {
+  return (
+    <span className="flex items-center gap-2 text-sm font-bold text-garage-fg">
+      <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-garage-red font-mono text-xs font-bold text-white" aria-hidden>
+        {n}
+      </span>
+      {text}
+      {required ? <span className="text-xs font-semibold text-[#ff9a9e]">wajib</span> : null}
+    </span>
   );
 }
 
@@ -845,7 +863,8 @@ export function MemberOrderPage({
   const [helpOpen, setHelpOpen] = useState(false);
   // Menu V5 (Owner, Nov 2026): filter chip, tampilan kotak/daftar, laci navigasi HP, tab navigasi bawah, panggil AYA.
   const [menuChip, setMenuChip] = useState<MenuChip>("all");
-  const [menuView, setMenuView] = useState<"grid" | "list">("grid");
+  // Arah A "Menu Dulu" (Owner 2 Des 2026): HP/tablet bawaan daftar ringkas, desktop bawaan grid; pilihan tamu menang.
+  const [menuViewChoice, setMenuView] = useState<"grid" | "list" | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [navTab, setNavTab] = useState<BottomNavTab>("home");
   const [ayaChatOpen, setAyaChatOpen] = useState(false);
@@ -867,6 +886,7 @@ export function MemberOrderPage({
   const [waiterQrUrl, setWaiterQrUrl] = useState<string | null>(null);
   const favorites = useMenuFavorites();
   const isDesktop = useSyncExternalStore(subscribeDesktop, readDesktop, () => false);
+  const menuView: "grid" | "list" = menuViewChoice ?? (isDesktop ? "grid" : "list");
   // Jalur AYA (audit F2): HP = tepat di atas navigasi bawah (tinggi diukur, ikut safe-area);
   // desktop = dibatasi kolom tengah supaya tidak berhenti di atas sidebar/panel kanan.
   const [navHeight, setNavHeight] = useState(72);
@@ -2279,8 +2299,7 @@ export function MemberOrderPage({
       {/* 1. PESANAN — review item: ubah qty, catatan per item, rincian tagihan. */}
       <section className="rounded-lg border border-garage-line bg-garage-bg-2/60 p-3.5">
         <StepHeading
-          step={1}
-          title="Pesanan"
+          title="Pesananmu"
           aside={
             <span className="font-mono text-sm font-bold tabular-nums text-garage-dim">{itemCount} item</span>
           }
@@ -2312,7 +2331,7 @@ export function MemberOrderPage({
         <>
       {/* 2. DATA PEMESAN */}
       <section className="rounded-lg border border-garage-line bg-garage-bg-2/60 p-3.5">
-        <StepHeading step={2} title="Data pemesan" />
+        <StepHeading title="Data pemesan" />
         <div className="mt-3 grid grid-cols-2 gap-1 rounded-md border border-garage-line bg-garage-bg-1 p-1" role="radiogroup" aria-label="Jenis pemesan">
           {(
             [
@@ -2346,7 +2365,7 @@ export function MemberOrderPage({
 
         {mode === "guest" ? (
           <label className="mt-3 grid gap-1.5">
-            <span className="text-sm font-bold text-garage-dim">Nama</span>
+            <NumberedLabel n={1} text="Nama" required />
             <input
               value={guestName}
               onChange={(event) => setGuestName(event.target.value)}
@@ -2416,7 +2435,7 @@ export function MemberOrderPage({
 
         {needsTable ? (
           <div className="mt-3 grid gap-1.5" data-testid="checkout-table">
-            <span className="text-sm font-bold text-garage-dim">Meja</span>
+            <NumberedLabel n={2} text="Meja" required />
             <div
               className={`flex flex-wrap items-center justify-between gap-2 rounded-md border bg-garage-bg-1 px-3 py-2.5 ${
                 tableHold ? "border-garage-line" : "border-garage-red/70"
@@ -2452,7 +2471,7 @@ export function MemberOrderPage({
         ) : null}
 
         <label className="mt-3 grid gap-1.5">
-          <span className="text-sm font-bold text-garage-dim">Catatan pesanan (opsional)</span>
+          <NumberedLabel n={needsTable ? 3 : 2} text="Catatan (opsional)" />
           <input
             value={customerNote}
             onChange={(event) => setCustomerNote(event.target.value)}
@@ -2465,7 +2484,11 @@ export function MemberOrderPage({
 
       {/* 3. PEMBAYARAN */}
       <section className="rounded-lg border border-garage-line bg-garage-bg-2/60 p-3.5">
-        <StepHeading step={3} title="Pembayaran" />
+        <StepHeading
+          step={staffOrder ? undefined : needsTable ? 4 : 3}
+          title="Cara bayar"
+          aside={staffOrder ? undefined : <span className="text-xs font-semibold text-[#ff9a9e]">wajib</span>}
+        />
         <div
           className={`mt-3 grid gap-2 ${allowedPaymentMethods.length === 1 ? "grid-cols-1" : allowedPaymentMethods.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}
           role="radiogroup"
@@ -2571,13 +2594,16 @@ export function MemberOrderPage({
                     </select>
                   </label>
                 ) : null}
-                <div className="rounded-md border border-garage-line bg-garage-bg-1 px-3 py-2.5 text-sm text-garage-dim" data-testid="bank-account-card">
-                  <p className="font-bold text-white">{selectedBank?.bank}</p>
-                  <p className="mt-0.5">
-                    No. rekening:{" "}
-                    <span className="font-mono text-base font-bold tabular-nums text-white">{selectedBank?.number}</span>
-                  </p>
-                  <p className="mt-0.5">a.n. {selectedBank?.holder}</p>
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-garage-line bg-garage-bg-1 px-3 py-2.5 text-sm text-garage-dim" data-testid="bank-account-card">
+                  <div className="min-w-0">
+                    <p className="font-bold text-white">{selectedBank?.bank}</p>
+                    <p className="mt-0.5">
+                      No. rekening:{" "}
+                      <span className="font-mono text-base font-bold tabular-nums text-white">{selectedBank?.number}</span>
+                    </p>
+                    <p className="mt-0.5">a.n. {selectedBank?.holder}</p>
+                  </div>
+                  {selectedBank ? <CopyNumberButton value={selectedBank.number} /> : null}
                 </div>
               </>
             )}
@@ -2611,13 +2637,16 @@ export function MemberOrderPage({
                 </select>
               </label>
             ) : null}
-            <div className="rounded-md border border-garage-line bg-garage-bg-1 px-3 py-2.5 text-sm text-garage-dim" data-testid="ewallet-account-card">
-              <p className="font-bold text-white">{selectedEwallet?.bank}</p>
-              <p className="mt-0.5">
-                No. {selectedEwallet?.bank}:{" "}
-                <span className="font-mono text-base font-bold tabular-nums text-white">{selectedEwallet?.number}</span>
-              </p>
-              <p className="mt-0.5">a.n. {selectedEwallet?.holder}</p>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-garage-line bg-garage-bg-1 px-3 py-2.5 text-sm text-garage-dim" data-testid="ewallet-account-card">
+              <div className="min-w-0">
+                <p className="font-bold text-white">{selectedEwallet?.bank}</p>
+                <p className="mt-0.5">
+                  No. {selectedEwallet?.bank}:{" "}
+                  <span className="font-mono text-base font-bold tabular-nums text-white">{selectedEwallet?.number}</span>
+                </p>
+                <p className="mt-0.5">a.n. {selectedEwallet?.holder}</p>
+              </div>
+              {selectedEwallet ? <CopyNumberButton value={selectedEwallet.number} /> : null}
             </div>
             <label className="grid gap-1.5">
               <span className="text-sm font-bold text-garage-dim">Nama pengirim {selectedEwallet?.bank ?? "DANA"} (opsional)</span>
@@ -2657,7 +2686,7 @@ export function MemberOrderPage({
           disabled={!canCheckout}
         >
           <Send className="size-4" aria-hidden />
-          {busy ? "Mengirim…" : "Kirim ke kasir"}
+          {busy ? "Mengirim…" : staffOrder ? "Kirim ke kasir" : "Kirim pesanan"}
         </button>
       </div>
       {!canCheckout && checkoutBlockReason ? (
@@ -2693,7 +2722,10 @@ export function MemberOrderPage({
 
   return (
     <main
-      className="gm5 garage-shell min-h-screen overflow-x-clip pb-[calc(6.5rem+env(safe-area-inset-bottom))] text-white lg:pb-12"
+      data-cart-bar={itemCount > 0 && !checkoutOpen && !isDesktop ? "true" : undefined}
+      className={`gm5 garage-shell min-h-screen overflow-x-clip text-white lg:pb-12 ${
+        itemCount > 0 ? "pb-[calc(11rem+env(safe-area-inset-bottom))]" : "pb-[calc(6.5rem+env(safe-area-inset-bottom))]"
+      }`}
     >
       <div className="mx-auto w-full max-w-[1560px] px-4 sm:px-6">
         <HeaderV5
@@ -2717,7 +2749,7 @@ export function MemberOrderPage({
                   onOpen: () => (chatUnread ? setChatOpen(true) : smoothTop()),
                 }
           }
-          info={etaLabel}
+          info={isDesktop ? etaLabel : undefined}
           titleLevel={eventContext && !mainEventMenu ? 2 : 1}
           nav={[
             { key: "home", label: "Beranda", onSelect: goHome, current: menuChip === "all" && navTab !== "menu" && !activeSection },
@@ -2744,13 +2776,27 @@ export function MemberOrderPage({
           <div id="menu-v5-main" className="min-w-0">
             {!staffOrder && !qrContext.tableIssue ? (
               <div className="mb-3 space-y-2" role="status">
-                {/* Pembeda tipe pesanan: Makan di tempat / Take away / Delivery. */}
-                <div data-aya-anchor="order-type" className="flex flex-wrap items-center gap-2 rounded-lg border border-garage-line bg-garage-bg-1 p-2.5">
-                  <div className="flex min-w-[130px] flex-1 items-center gap-2.5"><span className="flex size-10 shrink-0 items-center justify-center rounded-md border border-garage-line text-garage-amber">{effectiveOrderType === "takeaway" ? <ShoppingBag className="size-5" aria-hidden /> : effectiveOrderType === "delivery" ? <Bike className="size-5" aria-hidden /> : <UtensilsCrossed className="size-5" aria-hidden />}</span><div className="min-w-0"><p className="text-sm font-bold text-garage-fg">{effectiveOrderType === "takeaway" ? "Take away" : effectiveOrderType === "delivery" ? "Delivery" : qrContext.tableLabel}</p><p className="text-sm text-garage-dim">{effectiveOrderType === "takeaway" ? "Ambil di kasir" : effectiveOrderType === "delivery" ? "Diantar ke alamatmu" : "Diantar ke meja"}</p></div></div>
+                {/* Arah A (Owner 2 Des 2026): tipe pesanan satu baris ringkas — menu langsung terlihat di layar pertama. */}
+                <div data-aya-anchor="order-type" className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[#5c1a1e] bg-[#2a1012] px-3 text-sm font-semibold text-[#ffd6d8]">
+                    {effectiveOrderType === "takeaway" ? <ShoppingBag className="size-4" aria-hidden /> : effectiveOrderType === "delivery" ? <Bike className="size-4" aria-hidden /> : <UtensilsCrossed className="size-4" aria-hidden />}
+                    {effectiveOrderType === "takeaway" ? "Take away" : effectiveOrderType === "delivery" ? "Delivery" : "Makan di Tempat"}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-sm text-garage-dim">
+                    {effectiveOrderType === "takeaway"
+                      ? "Ambil di kasir"
+                      : effectiveOrderType === "delivery"
+                        ? "Diantar ke alamatmu"
+                        : tableHold
+                          ? tableHold.tableLabel
+                          : deferTablePick
+                            ? "Pilih meja di checkout"
+                            : qrContext.tableLabel}
+                  </span>
                   {qrContext.chooseType && typeChosen && !lastOrder ? <button type="button" aria-label="Ubah tipe pesanan" onClick={() => setTypeChosen(false)} className="garage-press min-h-11 shrink-0 rounded-md border border-garage-line px-3 text-sm font-bold text-garage-fg hover:bg-garage-bg-3 focus-visible:outline-2 focus-visible:outline-garage-amber">Ubah</button> : null}
                   {canChooseFulfillment ? <ChatLaunchButton compact label="Chat kasir (take away & delivery)" unread={chatUnread} onClick={() => setChatOpen(true)} /> : null}
                 </div>
-                {needsTable && tableHold ? (
+                {needsTable && tableHold && tableHold.mode !== "new" ? (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-white/12 bg-garage-bg-1 px-3 py-2">
                     <p className="min-w-0 text-sm text-garage-dim">
                       {tableHold.mode === "access" ? (
@@ -2815,18 +2861,11 @@ export function MemberOrderPage({
               </div>
             ) : null}
             {!orderingOpen ? (
-              <div
-                className="mb-4 flex items-start gap-3 rounded-md border border-garage-amber/50 bg-garage-amber/10 px-3.5 py-3"
-                role="status"
-              >
-                <Clock className="mt-0.5 size-5 shrink-0 text-garage-amber" aria-hidden />
-                <div className="min-w-0 text-sm leading-6">
-                  <p className="font-bold text-white">Outlet belum buka</p>
-                  <p className="text-garage-dim">
-                    Menu tetap bisa dilihat dan dipilih. Pesanan bisa dikirim setelah kasir membuka shift
-                    &mdash; halaman ini menyesuaikan otomatis.
-                  </p>
-                </div>
+              <div className="mb-3 flex items-center gap-2 rounded-md border border-garage-amber/50 bg-garage-amber/10 px-3 py-2 text-sm" role="status">
+                <Clock className="size-4 shrink-0 text-garage-amber" aria-hidden />
+                <p className="min-w-0 text-garage-fg">
+                  <strong className="text-white">Outlet belum buka.</strong> Menu bisa dipilih; kirim pesanan setelah kasir buka.
+                </p>
               </div>
             ) : null}
 
@@ -2913,27 +2952,11 @@ export function MemberOrderPage({
                   const invoicePdfUrl = customerInvoicePdfUrl(orderStatus, lastOrder);
                   const invoiceWebUrl = customerInvoiceWebUrl(orderStatus, lastOrder);
                   const whatsappInvoiceUrl = customerWhatsappInvoiceUrl(orderStatus, lastOrder);
-                  return (
+                  // Arah A (Owner 2 Des 2026): menu digital belum lunas → kartu "1 Bayar" & "2 Kirim bukti" langsung di bawah judul,
+                  // tahapan status & tombol lain sesudahnya.
+                  const digitalUnpaid = Boolean(lastOrder.order.digitalMenu && orderStatus?.orderStatus !== "paid");
+                  const tracking = (
                     <>
-                      <div className="flex items-start gap-3">
-                        <SuccessCheckV5 className="mt-0.5 size-9 shrink-0" />
-                        <div className="min-w-0 flex-1">
-                          <p className="gm5-title text-lg leading-tight text-[#86efac]">
-                            {lastOrder.order.digitalMenu ? "Pesanan dibuat" : "Berhasil!"}
-                          </p>
-                          <p className="text-base font-bold text-white">
-                            <span className="font-mono tabular-nums">{lastOrder.order.orderNo}</span>{" "}
-                            {lastOrder.order.digitalMenu ? "— belum lunas" : "menunggu validasi kasir"}
-                          </p>
-                          <p className="mt-1 text-sm leading-6 text-garage-dim">
-                            {orderStatus?.message ??
-                              (lastOrder.order.digitalMenu
-                                ? "Bayar sesuai total, lalu tekan Kirim bukti ke WhatsApp. Pesanan dibuat setelah kasir mengecek pembayaranmu."
-                                : `${qrContext.tableLabel} sudah diterima sistem. Kasir akan accept sebelum masuk kitchen.`)}
-                          </p>
-                          <span className="mt-2 inline-flex rounded-sm border border-garage-line-2 px-2 py-0.5 text-xs font-bold text-garage-dim">
-                            {lastOrder.order.digitalMenu ? paymentMethodLabel(lastOrder.order.paymentMethod) : (lastOrder.order.paymentMethod ?? "Cash")}
-                          </span>
                           {orderStatus?.digitalMenu ? (
                             <PaymentJourney status={orderStatus} />
                           ) : lastOrder.order.digitalMenu && !orderStatus ? (
@@ -2957,6 +2980,50 @@ export function MemberOrderPage({
                           {mode !== "guest" ? (
                             <p className="mt-3 text-sm font-semibold text-white">{lastOrder.memberCta}</p>
                           ) : null}
+                    </>
+                  );
+                  return (
+                    <>
+                      <div className="flex items-start gap-3">
+                        <SuccessCheckV5 className="mt-0.5 size-9 shrink-0" />
+                        <div className="min-w-0 flex-1">
+                          {digitalUnpaid ? (
+                            // Arah A (Owner 2 Des 2026): satu ajakan jelas — tinggal bayar, lalu kirim bukti.
+                            <>
+                              <p className="text-sm font-bold text-garage-amber">Pesanan dibuat · belum lunas</p>
+                              <p className="gm5-title text-[26px] font-black leading-tight text-white">
+                                Tinggal bayar{lastOrder.order.customerName ? `, ${lastOrder.order.customerName.split(" ")[0]}` : ""}
+                              </p>
+                              <p className="text-sm text-garage-dim">
+                                <span className="font-mono tabular-nums">{lastOrder.order.orderNo}</span>
+                                {lastOrder.order.fulfillment === "dine-in" ? ` · ${lastOrder.order.tableLabel}` : ""}
+                              </p>
+                            </>
+                          ) : (
+                            <>
+                              <p className="gm5-title text-lg leading-tight text-[#86efac]">
+                                {lastOrder.order.digitalMenu ? "Pesanan dibuat" : "Berhasil!"}
+                              </p>
+                              <p className="text-base font-bold text-white">
+                                <span className="font-mono tabular-nums">{lastOrder.order.orderNo}</span>{" "}
+                                {lastOrder.order.digitalMenu ? "— lunas" : "menunggu validasi kasir"}
+                              </p>
+                            </>
+                          )}
+                          {!digitalUnpaid ? (
+                            <>
+                          <p className="mt-1 text-sm leading-6 text-garage-dim">
+                            {orderStatus?.message ??
+                              (lastOrder.order.digitalMenu
+                                ? "Bayar sesuai total, lalu tekan Kirim bukti ke WhatsApp. Pesanan dibuat setelah kasir mengecek pembayaranmu."
+                                : `${qrContext.tableLabel} sudah diterima sistem. Kasir akan accept sebelum masuk kitchen.`)}
+                          </p>
+                          <span className="mt-2 inline-flex rounded-sm border border-garage-line-2 px-2 py-0.5 text-xs font-bold text-garage-dim">
+                            {lastOrder.order.digitalMenu ? paymentMethodLabel(lastOrder.order.paymentMethod) : (lastOrder.order.paymentMethod ?? "Cash")}
+                          </span>
+                              {tracking}
+                            </>
+                          ) : null}
                         </div>
                       </div>
                       {lastOrder.order.digitalMenu && orderStatus?.orderStatus !== "paid" && lastOrder.order.paymentMethod !== "Cash" ? (
@@ -2977,6 +3044,7 @@ export function MemberOrderPage({
                           alreadyPaid={orderStatus?.orderStatus === "paid"}
                         />
                       ) : null}
+                      {digitalUnpaid ? <div className="mt-4">{tracking}</div> : null}
                       <div className="mt-4 flex flex-col gap-2 sm:flex-row">
                         {invoiceWebUrl ? (
                           <a
@@ -3027,7 +3095,9 @@ export function MemberOrderPage({
               </section>
             ) : null}
 
-            {!searching ? (
+            {/* Arah A "Menu Dulu" (Owner 2 Des 2026): di HP/tablet banner promo & ubin kategori diganti judul ringkas,
+                supaya daftar menu terlihat di layar pertama. Desktop tetap memakai hero. */}
+            {!searching && isDesktop ? (
               <>
                 <HeroV5
                   items={heroPhotos}
@@ -3039,8 +3109,11 @@ export function MemberOrderPage({
                 <CategoryTilesV5 categories={v5Categories} onJump={jumpToCategory} />
               </>
             ) : null}
+            {!isDesktop ? (
+              <h2 className="gm5-title mt-1 text-[28px] font-black leading-[1.05] tracking-[-0.02em] text-white">Mau pesan apa?</h2>
+            ) : null}
 
-            <div className="mt-4">
+            <div className="mt-3 lg:mt-4">
               <CategoryNav
                 query={query}
                 onQueryChange={setQuery}
@@ -3114,11 +3187,6 @@ export function MemberOrderPage({
                     <div className={`${v5GridClass} mt-4`}>{hero.items.map(renderV5Card)}</div>
                   </section>
                 ) : null}
-                {!staffOrder ? (
-                  <div className="mt-6 lg:hidden">
-                    <AyaCardV5 compact onAsk={() => setAyaChatOpen(true)} />
-                  </div>
-                ) : null}
                 <MenuSectionList
                   v5
                   renderItem={renderV5Card}
@@ -3129,6 +3197,11 @@ export function MemberOrderPage({
                   onAdd={add}
                   onOpen={openMenuItem}
                 />
+                {!staffOrder ? (
+                  <div className="mt-6 lg:hidden">{/* Arah A: AYA di bawah daftar menu (HP) */}
+                    <AyaCardV5 compact onAsk={() => setAyaChatOpen(true)} />
+                  </div>
+                ) : null}
                 <p className="mt-8 border-t border-garage-line pt-4 text-center text-sm text-garage-mute">
                   {waiterList
                     ? "Pesanan resmi dicatat waiter, lalu diproses dapur & bar."
@@ -3179,6 +3252,15 @@ export function MemberOrderPage({
       </div>
 
       <MenuToastStackV5 toasts={toasts} onDismiss={dismissToast} />
+      {!isDesktop && !checkoutOpen ? (
+        <CartBarV5
+          count={itemCount}
+          total={waiterList ? subtotal : total}
+          label={waiterList ? "Tunjukkan ke Waiter" : staffOrder ? "Kirim ke kasir" : "Lihat pesanan"}
+          bottom={navHeight + 8}
+          onOpen={daftarPrimary}
+        />
+      ) : null}
       <BottomNavV5 active={navTab} listCount={itemCount} listTotal={waiterList ? subtotal : total} onSelect={onBottomNav} staff={Boolean(staffOrder)} />
 
       {showScrollTop ? (
@@ -3261,7 +3343,7 @@ export function MemberOrderPage({
       }} /> : null}
 
       {!staffOrder ? (
-        <AyaFloatingPet scope="order" guide={orderGuide.petGuide} onGuideExit={orderGuide.stop} laneBottom={isDesktop ? 12 : navHeight + 4} laneX={isDesktop ? laneX : undefined}>
+        <AyaFloatingPet scope="order" guide={orderGuide.petGuide} onGuideExit={orderGuide.stop} laneBottom={isDesktop ? 12 : navHeight + 4 + (itemCount > 0 ? CART_BAR_SPACE : 0)} laneX={isDesktop ? laneX : PHONE_AYA_LANE}>
           {({ close, hide }) =>
             orderGuide.active && orderGuide.step ? (
               <AyaGuideBubble

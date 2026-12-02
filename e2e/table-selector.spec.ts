@@ -46,11 +46,23 @@ test("Tanpa kode meja: menu → checkout (nama, meja, catatan, DANA) → WhatsAp
 
   const add = page.getByRole("button", { name: /^Tambah / }).first();
   await expect(add).toBeVisible({ timeout: 60_000 });
+  const viewport = page.viewportSize();
+  if (viewport && viewport.width < 1024) {
+    // Arah A "Menu Dulu" (Owner 2 Des 2026): di HP minimal 3 baris menu terlihat di layar pertama, tanpa scroll.
+    const visibleRows = await page.locator("article.gm5-row").evaluateAll(
+      (rows) => rows.filter((row) => { const box = row.getBoundingClientRect(); return box.top >= 0 && box.bottom <= window.innerHeight; }).length,
+    );
+    expect(visibleRows).toBeGreaterThanOrEqual(3);
+  }
   await add.click();
-  // Daftar Pilihan dibuka dari tombol keranjang di navigasi bawah, lalu Checkout.
-  const navCart = page.getByRole("navigation", { name: "Navigasi menu digital" }).getByRole("button", { name: /Rp/ });
-  if (await navCart.isVisible().catch(() => false)) await navCart.click();
-  await page.getByRole("button", { name: /Checkout/ }).filter({ visible: true }).last().click();
+  // HP: bilah "Lihat pesanan" langsung ke checkout. Desktop: tombol Checkout di panel Daftar Pilihan.
+  const cartBar = page.getByTestId("cart-bar");
+  if (await cartBar.isVisible().catch(() => false)) {
+    await expect(cartBar).toContainText("Lihat pesanan");
+    await cartBar.getByRole("button").click();
+  } else {
+    await page.getByRole("button", { name: /Checkout/ }).filter({ visible: true }).last().click();
+  }
 
   const tableField = page.getByTestId("checkout-table");
   await expect(tableField).toBeVisible({ timeout: 30_000 });
@@ -76,14 +88,14 @@ test("Tanpa kode meja: menu → checkout (nama, meja, catatan, DANA) → WhatsAp
   await expect(methods.getByRole("radio", { name: /Tunai/ })).toHaveCount(0);
   // Pembayaran wajib dipilih tamu sendiri: belum ada yang terpilih → tombol kirim nonaktif dengan alasan jelas.
   await expect(methods.getByRole("radio", { checked: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Kirim ke kasir" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Kirim pesanan" })).toBeDisabled();
   await expect(page.getByText("Pilih cara bayar dulu (QRIS, Transfer bank, atau DANA).")).toBeVisible();
   await methods.getByRole("radio", { name: /DANA/ }).click();
   await expect(page.getByTestId("ewallet-account-card")).toContainText("DANA");
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
   if (process.env.V3_SHOTS) await page.screenshot({ path: `${process.env.V3_SHOTS}/checkout-dana.png` });
 
-  await page.getByRole("button", { name: "Kirim ke kasir" }).click();
+  await page.getByRole("button", { name: "Kirim pesanan" }).click();
   // Layar hasil: tujuan bayar DANA + tombol WhatsApp dengan pesan berisi nama, meja, item, catatan, total.
   await expect(page.getByTestId("pay-to-card")).toContainText("DANA", { timeout: 60_000 });
   const wa = page.getByTestId("garage-wa-notice");

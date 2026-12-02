@@ -2,6 +2,30 @@ import { describe, expect, it } from "vitest";
 
 import { hidesOpenShiftCash, redactOpenShiftCash, redactOpenShiftSummary } from "@/lib/cash-blind";
 
+type RedactedCash = {
+  status?: string | null;
+  expectedCash?: number;
+  discrepancy?: number;
+  openingCash?: number;
+  cashFiguresHidden?: boolean;
+};
+type RedactedSummary = {
+  session: RedactedCash;
+  reconciliation: {
+    openingCash?: number;
+    cashSales?: number;
+    cashIn?: number;
+    cashOut?: number;
+    otherAdjustments?: number;
+    expectedCash?: number;
+    adjustmentsBreakdown?: unknown[];
+    adjustmentLines?: unknown[];
+    hidden?: boolean;
+  };
+  cashMovements: { cashIn?: number; cashOut?: number; byGroup?: unknown[] };
+  movements: Array<{ balanceBefore: number | null; balanceAfter: number | null }>;
+};
+
 describe("blind count (F3/F4)", () => {
   describe("hidesOpenShiftCash — berbasis kapabilitas", () => {
     it("menyembunyikan untuk Kasir (pegang laci, tanpa finance:write)", () => {
@@ -21,29 +45,29 @@ describe("blind count (F3/F4)", () => {
 
   describe("redactOpenShiftCash — modal awal ikut disembunyikan", () => {
     it("Kasir shift buka: expected/selisih/modal awal jadi 0 + flag", () => {
-      const out: any = redactOpenShiftCash(
+      const out = redactOpenShiftCash(
         { status: "open", expectedCash: 200_000, discrepancy: 5_000, openingCash: 150_000 },
         "Kasir",
-      );
+      ) as RedactedCash;
       expect(out.expectedCash).toBe(0);
       expect(out.discrepancy).toBe(0);
       expect(out.openingCash).toBe(0);
       expect(out.cashFiguresHidden).toBe(true);
     });
     it("Manajer: apa adanya", () => {
-      const out: any = redactOpenShiftCash(
+      const out = redactOpenShiftCash(
         { status: "open", expectedCash: 200_000, discrepancy: 5_000, openingCash: 150_000 },
         "Manajer",
-      );
+      ) as RedactedCash;
       expect(out.expectedCash).toBe(200_000);
       expect(out.openingCash).toBe(150_000);
       expect(out.cashFiguresHidden).toBeUndefined();
     });
     it("shift tutup: tidak diredaksi walau Kasir", () => {
-      const out: any = redactOpenShiftCash(
+      const out = redactOpenShiftCash(
         { status: "closed", expectedCash: 200_000, discrepancy: 5_000, openingCash: 150_000 },
         "Kasir",
-      );
+      ) as RedactedCash;
       expect(out.expectedCash).toBe(200_000);
     });
   });
@@ -73,7 +97,7 @@ describe("blind count (F3/F4)", () => {
     };
 
     it("Kasir: semua komponen kas seharusnya = 0, saldo per transaksi null", () => {
-      const out: any = redactOpenShiftSummary(summary, "Kasir");
+      const out = redactOpenShiftSummary(summary, "Kasir") as unknown as RedactedSummary;
       const r = out.reconciliation;
       // Tak ada satupun summand tersisa untuk menghitung ulang expected cash.
       expect([r.openingCash, r.cashSales, r.cashIn, r.cashOut, r.otherAdjustments, r.expectedCash]).toEqual([
@@ -87,11 +111,11 @@ describe("blind count (F3/F4)", () => {
       expect(out.cashMovements.byGroup).toEqual([]);
       expect(out.session.expectedCash).toBe(0);
       expect(out.session.openingCash).toBe(0);
-      expect(out.movements.every((m: any) => m.balanceBefore === null && m.balanceAfter === null)).toBe(true);
+      expect(out.movements.every((m) => m.balanceBefore === null && m.balanceAfter === null)).toBe(true);
     });
 
     it("Manajer: ringkasan utuh (bisa mengawasi)", () => {
-      const out: any = redactOpenShiftSummary(summary, "Manajer");
+      const out = redactOpenShiftSummary(summary, "Manajer") as unknown as RedactedSummary;
       expect(out.reconciliation.expectedCash).toBe(265_000);
       expect(out.reconciliation.cashSales).toBe(95_000);
       expect(out.cashMovements.cashIn).toBe(30_000);

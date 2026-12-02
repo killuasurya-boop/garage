@@ -25,7 +25,9 @@ di atas latar putih pada tema terang.
   `text-[var(--pos-text)]`, `text-[var(--pos-muted)]`, `border-[var(--pos-border)]`, `bg-[var(--pos-accent)]`. Daftar
   token ada di `globals.css`; kontras AA-nya dites di `pos-v6.test.ts`.
 - Penjaga: `src/components/garage/pos/pos-color-classes.test.ts` menghitung kelas warna hex per file POS.
-  - Jumlahnya **tidak boleh naik**. File POS baru wajib 0.
+  - Jumlahnya **tidak boleh naik**. File POS baru wajib 0, kecuali file hasil pecah `pos-view.tsx` yang memindah kelas lama
+    apa adanya. Baseline file asal harus turun sebanyak yang dipindah, dan `TOTAL_CAP` (jumlah semua baseline) hanya boleh
+    turun.
   - Kalau angkanya turun karena migrasi, perbarui `BASELINE` di tes itu.
 - Status bermakna (lunas = hijau, habis/bahaya = merah, peringatan = amber) memakai token `--pos-success`,
   `--pos-accent`, `--pos-warning`.

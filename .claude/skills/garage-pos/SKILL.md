@@ -126,7 +126,9 @@ description: Aturan WAJIB modul POS Garage OS: kasir, keranjang, order/invoice a
 
 - POS colours (U9, owner 25 Nov 2026 "versi aman"): legacy hex classes are remapped by 3 stacked substring layers (OS preset,
   old cashier theme, POS V6 remap) — `docs/pos-v6/WARNA-TEMA-3-LAPIS.md`. New colour classes in POS files MUST use `--pos-*`
-  tokens; `pos/pos-color-classes.test.ts` fails if a file's hex-class count rises (new POS files = 0). Any colour/class change
+  tokens; `pos/pos-color-classes.test.ts` fails if a file's hex-class count rises (new POS files = 0;
+  only files split out of `pos-view.tsx` may carry the moved legacy classes verbatim, with the source baseline lowered by the
+  same amount; `TOTAL_CAP` only goes down). Surface panels are migrated to tokens later with per-preset proof, not during a move. Any colour/class change
   in POS = run the pixel harness (`e2e/pos-theme-visual.spec.ts` + `scripts/pos-visual-diff.mjs`, 5 themes, must be 0 diff).
   Portaled POS dialogs (`data-cashier-theme-scope`): legacy hex → role tokens `--pos-l-*` (end of `pos-v6.css`); keep hex where a
   context `!important` rule would otherwise win (tranche 1 = quick-retail, see doc).

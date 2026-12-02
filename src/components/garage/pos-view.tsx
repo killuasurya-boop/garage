@@ -31,9 +31,6 @@ Archive,
 ArrowLeft,
 Ban,
 Banknote,
-Coffee,
-Cookie,
-CupSoda,
 UtensilsCrossed,
 BarChart3,
 Bell,
@@ -68,12 +65,9 @@ LayoutGrid,
 Palette,
 PanelLeftClose,
 PanelLeftOpen,
-Milk,
-Package,
 ShieldAlert,
 ShieldCheck,
 ShoppingCart,
-Square,
 Star,
 SunMedium,
 Timer,
@@ -88,7 +82,6 @@ Minimize2,
 X,
 Keyboard,
 } from "lucide-react";
-import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -310,272 +303,54 @@ import { CashPaymentPanel, QrisPaymentPanel, BankTransferPaymentPanel, EWalletPa
 import { PaymentCompletePanel, PrintableReceipt } from "@/components/garage/pos/pos-receipt-panels";
 import { OPENING_CASH_DEFAULT_MAX, OPENING_CASH_STEP, openingCashError } from "@/lib/opening-cash";
 
-const PosModuleFallback = () => (
-  <div className="px-4 py-10 text-center text-sm text-zinc-400">Memuat POS...</div>
-);
-const VoiceSettingsDialog = dynamic(
-  () => import("@/components/garage/voice-settings-dialog").then((m) => m.VoiceSettingsDialog),
-  { loading: PosModuleFallback },
-);
-const VoiceStatusBadge = dynamic(
-  () => import("@/components/garage/voice-settings-dialog").then((m) => m.VoiceStatusBadge),
-  { loading: PosModuleFallback },
-);
-
-// Panel & dialog yang jarang dibuka dimuat terpisah (Fase 3 tahap C): file awal POS lebih kecil, layar kasir
-// siap lebih cepat. Semuanya dipramuat saat browser senggang (`preloadPosLazyPanels`) supaya dialog tetap
-// langsung terbuka — juga saat halaman POS dibiarkan terbuka melewati deploy baru (file lama sudah diganti).
-const POS_LAZY_LOADERS = {
-  themeStudio: () => import("@/components/garage/pos/pos-v6-theme-studio"),
-  tableDetail: () => import("@/components/garage/pos/pos-table-detail-dialog"),
-  moduleSheet: () => import("@/components/garage/pos/pos-v6-module-sheet"),
-  closeShift: () => import("@/components/garage/pos-close-shift-form"),
-  printer: () => import("@/components/garage/device-printer-panel"),
-  salesReport: () => import("@/components/garage/sales-report"),
-  shiftSummary: () => import("@/components/garage/pos-shift-sales-summary"),
-  partnerShift: () => import("@/components/garage/partner-hub/partner-shift-sales"),
-  invoiceDelete: () => import("@/components/garage/pos-invoice-delete-dialog"),
-  cashDrawer: () => import("@/components/garage/cash-drawer-dialog"),
-  delivery: () => import("@/components/garage/delivery-order-panel"),
-  memberQr: () => import("@/components/garage/member-qr-scan-dialog"),
-  cartSplit: () => import("@/components/garage/pos-cart-split-dialog"),
-} as const;
-
-let posLazyPreloaded = false;
-function preloadPosLazyPanels() {
-  if (posLazyPreloaded) return;
-  posLazyPreloaded = true;
-  for (const load of Object.values(POS_LAZY_LOADERS)) void load().catch(() => undefined);
-}
-
-const PosLazyLoading = () => (
-  <p role="status" className="px-3 py-4 text-sm text-[#c4c4cc]">
-    Memuat…
-  </p>
-);
-const PosV6ThemeStudio = dynamic(() => POS_LAZY_LOADERS.themeStudio().then((m) => m.PosV6ThemeStudio), { ssr: false });
-const PosTableDetailDialog = dynamic(() => POS_LAZY_LOADERS.tableDetail().then((m) => m.PosTableDetailDialog), { ssr: false });
-const PosV6ModuleSheet = dynamic(() => POS_LAZY_LOADERS.moduleSheet().then((m) => m.PosV6ModuleSheet), { ssr: false });
-const CloseShiftForm = dynamic(() => POS_LAZY_LOADERS.closeShift().then((m) => m.CloseShiftForm), { ssr: false, loading: PosLazyLoading });
-const DevicePrinterPanel = dynamic(() => POS_LAZY_LOADERS.printer().then((m) => m.DevicePrinterPanel), { ssr: false, loading: PosLazyLoading });
-const SalesReport = dynamic(() => POS_LAZY_LOADERS.salesReport().then((m) => m.SalesReport), { ssr: false, loading: PosLazyLoading });
-const PosShiftSalesSummary = dynamic(() => POS_LAZY_LOADERS.shiftSummary().then((m) => m.PosShiftSalesSummary), { ssr: false, loading: PosLazyLoading });
-const PartnerShiftSalesCard = dynamic(() => POS_LAZY_LOADERS.partnerShift().then((m) => m.PartnerShiftSalesCard), { ssr: false, loading: PosLazyLoading });
-const PosInvoiceDeleteDialog = dynamic(() => POS_LAZY_LOADERS.invoiceDelete().then((m) => m.PosInvoiceDeleteDialog), { ssr: false });
-const CashDrawerDialog = dynamic(() => POS_LAZY_LOADERS.cashDrawer().then((m) => m.CashDrawerDialog), { ssr: false });
-const DeliveryOrderPanel = dynamic(() => POS_LAZY_LOADERS.delivery().then((m) => m.DeliveryOrderPanel), { ssr: false, loading: PosLazyLoading });
-const MemberQrScanDialog = dynamic(() => POS_LAZY_LOADERS.memberQr().then((m) => m.MemberQrScanDialog), { ssr: false });
-const PosCartSplitDialog = dynamic(() => POS_LAZY_LOADERS.cartSplit().then((m) => m.PosCartSplitDialog), { ssr: false });
-
-const GARAGE_BRAND_LOGO_SRC = "/garage-brand/garage-coffee-logo.png";
-const GARAGE_BRAND_LOGO_WIDTH = 1200;
-const GARAGE_BRAND_LOGO_HEIGHT = 282;
-const GARAGE_BUSINESS_NAME = "Garage Coffee";
-type GarageThemeMode = "dark" | "bright";
-
-type ManualDiscount = {
-  type: "amount" | "percent";
-  rawValue: number;
-  amount: number;
-  reason: string;
-  approvalId?: string;
-  approvalStatus?: "pending" | "approved" | "rejected";
-};
-
-/** Jam sekarang (ms) — dipanggil dari handler event (bukan saat render). */
-function currentTimeMs() {
-  return Date.now();
-}
-
-/** "Terakhir update Ns lalu" peta meja — berdetak sendiri (render ulang hanya komponen ini). */
-function UpdatedAgo({ atRef }: { atRef: { current: number | null } }) {
-  // Ref dibaca di timer (bukan saat render), hasilnya disimpan di state komponen kecil ini.
-  const [view, setView] = useState<{ now: number; at: number | null }>({ now: 0, at: null });
-  useEffect(() => {
-    const tick = () => setView({ now: Date.now(), at: atRef.current });
-    const first = window.setTimeout(tick, 0);
-    const id = window.setInterval(tick, 10_000);
-    return () => {
-      window.clearTimeout(first);
-      window.clearInterval(id);
-    };
-  }, [atRef]);
-  if (!view.at) return null;
-  const secs = Math.max(0, Math.round((view.now - view.at) / 1000));
-  return (
-    <p className="mt-0.5 text-[10px] text-[#8f8f98]">
-      Terakhir update {secs < 60 ? `${secs}s lalu` : `${Math.floor(secs / 60)}m lalu`}
-    </p>
-  );
-}
-
-function PosHeaderClock() {
-  const [now, setNow] = useState(() => new Date());
-  const timeLabel = useMemo(
-    () =>
-      new Intl.DateTimeFormat("id-ID", {
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hour12: false,
-      }).format(now),
-    [now],
-  );
-  const dateLabel = useMemo(
-    () =>
-      new Intl.DateTimeFormat("id-ID", {
-        weekday: "short",
-        day: "2-digit",
-        month: "short",
-      }).format(now),
-    [now],
-  );
-
-  useEffect(() => {
-    const intervalId = window.setInterval(() => {
-      setNow(new Date());
-    }, 1000);
-
-    return () => {
-      window.clearInterval(intervalId);
-    };
-  }, []);
-
-  return (
-    <div className="garage-surface flex h-9 shrink-0 items-center gap-2 rounded-md px-2.5 text-xs">
-      <Clock className="size-3.5 text-[#f5a742]" />
-      <div className="leading-none">
-        <p className="garage-mono font-semibold text-white">{timeLabel}</p>
-        <p className="mt-0.5 text-[10px] text-[#b8b8bf]">{dateLabel}</p>
-      </div>
-    </div>
-  );
-}
-
-/** Ikon tile kategori V6 dari nama kategori data (bukan daftar hardcode kategori). */
-function posV6CategoryIcon(category: string) {
-  const c = category.toLowerCase();
-  if (c.includes("non")) return CupSoda;
-  if (c.includes("coffee") || c.includes("kopi")) return Coffee;
-  if (c.includes("cemilan") || c.includes("camilan") || c.includes("snack")) return Cookie;
-  if (c.includes("botol") || c.includes("mineral") || c.includes("air")) return Milk;
-  if (c.includes("makan") || c.includes("food")) return UtensilsCrossed;
-  return Package;
-}
-const qrPublicBaseUrl = process.env.NEXT_PUBLIC_GARAGE_PUBLIC_BASE_URL?.trim().replace(/\/+$/, "");
-const qrPrintPath = "/order/qr-print";
-
-/** Station chit = station tiket produksi (override produk, lalu kategori); "Langsung" = diserahkan kasir, tanpa chit. */
-const pilotQrPrintPath = "/order/qr-print?tables=01,25,50";
-const initialVisibleProducts = 40;
-const productLoadStep = 20;
-const POS_FAVORITE_STORAGE_KEY = "garage:pos-fav-counts";
-const POS_FAVORITE_LIMIT = 8;
-type CashierShiftSummary = {
-  session: CashSession & {
-    openedAt: string;
-    closedAt: string | null;
-    businessDate: string;
-    shiftLabel: string;
-    openedByName?: string | null;
-    closedByName?: string | null;
-  };
-  counts: {
-    total: number;
-    paid: number;
-    refunded: number;
-  };
-  sales: {
-    gross: number;
-    subtotal: number;
-    service: number;
-    tax: number;
-    discount: number;
-  };
-  byMethod: Array<{ method: string; count: number; total: number }>;
-};
-type CashierShiftHistory = {
-  rows: Array<
-    CashSession & {
-      openedAt: string;
-      closedAt: string | null;
-      businessDate: string;
-      shiftLabel: string;
-      shiftNumber: number;
-    }
-  >;
-  total: number;
-  hasMore: boolean;
-};
-
-// Idempotency key untuk anti double-submit. Di module scope supaya bukan impure
-// call saat render (crypto.randomUUID bila ada, fallback Date.now+random).
-function makeIdempotencyKey(): string {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return crypto.randomUUID();
-  }
-  return `pos-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-}
-
-// Label tombol metode bayar (nilai yang dikirim ke server tetap: Cash, QRIS, dst).
-const PAYMENT_METHOD_LABEL: Record<string, string> = {
-  Cash: "Tunai",
-  QRIS: "QRIS",
-  "Bank Transfer": "Transfer Bank",
-  "E-Wallet": "E-Wallet",
-};
-
-function paymentMethodLabel(method: string) {
-  return PAYMENT_METHOD_LABEL[method] ?? method;
-}
-
-const qrOrderActionGuides = [
-  {
-    label: "Terima",
-    tone: "border-[#d11a2a]/45 bg-[#d11a2a]/12 text-[#ffc2c8]",
-    description: "Validasi order dan buat tiket dapur (KDS). Order belum dianggap lunas.",
-  },
-  {
-    label: "Terima Pembayaran",
-    tone: "border-[#22c55e]/45 bg-[#22c55e]/12 text-[#dcfce7]",
-    description: "Konfirmasi cash, QRIS, atau transfer. Sistem mencatat pembayaran, membuat struk, dan memproses poin member bila ada.",
-  },
-  {
-    label: "Tolak",
-    tone: "border-[#4a4a54] bg-[#202027] text-[#d6d6dc]",
-    description: "Tolak order agar tidak masuk antrean dapur.",
-  },
-];
-
-const qrControlStatusFilters = [
-  { value: "all", label: "Semua status" },
-  { value: "pending_cashier", label: "Menunggu kasir" },
-  { value: "accepted", label: "Diterima" },
-  { value: "paid", label: "Lunas" },
-  { value: "rejected", label: "Ditolak" },
-];
-
-const qrControlSourceFilters = [
-  { value: "all", label: "Semua sumber" },
-  { value: "qr_table", label: "QR meja" },
-  { value: "qr_takeaway", label: "QR takeaway" },
-  { value: "instagram", label: "Instagram" },
-  { value: "campaign", label: "Campaign" },
-];
-
-const qrControlSelectContentClass =
-  "z-[90] rounded-md border border-[#34343c] bg-[#111116] p-1 shadow-[0_16px_42px_rgba(0,0,0,0.42)] ring-1 ring-white/[0.06]";
-const qrControlSelectItemClass =
-  "h-9 rounded px-2 pr-8 text-xs font-semibold text-[#f4f4f5] focus:bg-[#d11a2a]/16 focus:text-white data-[state=checked]:bg-white/[0.06]";
-
-const qrWorkTabs: Array<{ value: QrWorkTab; label: string }> = [
-  { value: "incoming", label: "Antrean" },
-  { value: "history", label: "Riwayat" },
-  { value: "table_map", label: "Meja" },
-  { value: "qr_control", label: "Control" },
-  { value: "follow_up", label: "Follow-up" },
-  { value: "qr_tables", label: "QR Meja" },
-];
+import {
+  CashDrawerDialog,
+  CloseShiftForm,
+  DeliveryOrderPanel,
+  DevicePrinterPanel,
+  MemberQrScanDialog,
+  PartnerShiftSalesCard,
+  PosCartSplitDialog,
+  PosInvoiceDeleteDialog,
+  PosShiftSalesSummary,
+  PosTableDetailDialog,
+  PosV6ModuleSheet,
+  PosV6ThemeStudio,
+  SalesReport,
+  VoiceSettingsDialog,
+  VoiceStatusBadge,
+  preloadPosLazyPanels,
+} from "@/components/garage/pos/pos-view-lazy";
+import {
+  GARAGE_BRAND_LOGO_HEIGHT,
+  GARAGE_BRAND_LOGO_WIDTH,
+  GARAGE_BUSINESS_NAME,
+  POS_FAVORITE_LIMIT,
+  POS_FAVORITE_STORAGE_KEY,
+  PosHeaderClock,
+  UpdatedAgo,
+  currentTimeMs,
+  initialVisibleProducts,
+  makeIdempotencyKey,
+  partnerTag,
+  paymentMethodLabel,
+  pilotQrPrintPath,
+  posV6CategoryIcon,
+  productLoadStep,
+  qrControlSelectContentClass,
+  qrControlSelectItemClass,
+  qrControlSourceFilters,
+  qrControlStatusFilters,
+  qrOrderActionGuides,
+  qrPrintPath,
+  qrPublicBaseUrl,
+  qrWorkTabs,
+  type CashierShiftHistory,
+  type CashierShiftSummary,
+  type GarageThemeMode,
+  type ManualDiscount,
+} from "@/components/garage/pos/pos-view-parts";
+import { PosFullscreenOverlay, PosLockScreen, PosStaleShiftOverlay } from "@/components/garage/pos/pos-v6-overlays";
 export function PosView({
   me,
   menuItems,
@@ -9526,137 +9301,31 @@ export function PosView({
       />
 
       {staleShift && !locked && !shiftDialogOpen && (
-        <div className="fixed inset-0 z-[110] flex min-h-screen items-center justify-center bg-[#050506]/95 p-4">
-          <div role="alertdialog" aria-labelledby="stale-shift-title" className="garage-panel w-full max-w-md rounded-md p-5">
-            <div className="flex items-start gap-3">
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-md border border-[#f5a742]/45 bg-[#f5a742]/14 text-[#ffe0ad]">
-                <AlertTriangle className="size-5" />
-              </div>
-              <div>
-                <h2 id="stale-shift-title" className="garage-display garage-chrome text-2xl">
-                  Shift belum ditutup
-                </h2>
-                <p className="mt-1 text-sm leading-6 text-[#d6d6dc]">
-                  Shift {cashSession.code} sudah terbuka lebih dari 20 jam. Hitung uang laci lalu
-                  tutup shift dulu, kemudian buka shift baru untuk transaksi hari ini.
-                </p>
-              </div>
-            </div>
-            <Button
-              type="button"
-              className="garage-press mt-5 h-11 w-full bg-[#d11a2a] text-white hover:bg-[#ff2a3a]"
-              onClick={() => setShiftDialogOpen(true)}
-            >
-              Tutup shift sekarang
-            </Button>
-          </div>
-        </div>
+        <PosStaleShiftOverlay shiftCode={cashSession.code} onCloseShift={() => setShiftDialogOpen(true)} />
       )}
       {fullscreenNeedsAttention && !locked && (
-        <div className="fixed inset-0 z-[120] flex min-h-screen items-center justify-center bg-[#050506] p-4">
-          <div className="garage-panel w-full max-w-md rounded-md p-5 shadow-[0_24px_90px_rgba(0,0,0,0.55)]">
-            <div className="flex items-start gap-3">
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-md border border-[#f5a742]/45 bg-[#f5a742]/14 text-[#ffe0ad]">
-                <LockKeyhole className="size-5" />
-              </div>
-              <div>
-                <h2 className="garage-display garage-chrome text-2xl">
-                  {fullscreenStarted ? "Layar keluar fullscreen" : "Kunci fullscreen POS"}
-                </h2>
-                <p className="mt-1 text-sm leading-6 text-[#d6d6dc]">
-                  Mode layar penuh menjaga layar kasir tetap fokus saat transaksi berjalan.
-                  Cetak struk dilakukan manual setelah pembayaran selesai.
-                </p>
-              </div>
-            </div>
-            {fullscreenError && (
-              <Alert className="mt-4 border-[#d11a2a]/45 bg-[#d11a2a]/12 text-[#f4f4f5]">
-                <AlertTriangle className="size-4" />
-                <AlertTitle>Layar penuh gagal</AlertTitle>
-                <AlertDescription>{fullscreenError}</AlertDescription>
-              </Alert>
-            )}
-            <Button
-              type="button"
-              className="garage-press mt-5 h-11 w-full bg-[#d11a2a] text-white hover:bg-[#ff2a3a]"
-              onClick={() => void requestPosFullscreen()}
-            >
-              <Square className="mr-2 size-4" />
-              {fullscreenActionLabel}
-            </Button>
-            <p className="mt-3 text-xs leading-5 text-[#9f9faa]">
-              Gunakan tombol Cetak Struk di langkah Selesai. Browser akan membuka dialog print
-              untuk memilih printer thermal 57/58 mm.
-            </p>
-          </div>
-        </div>
+        <PosFullscreenOverlay
+          started={fullscreenStarted}
+          error={fullscreenError}
+          actionLabel={fullscreenActionLabel}
+          onRequestFullscreen={() => void requestPosFullscreen()}
+        />
       )}
 
       {locked && (
-        <div className="fixed inset-0 z-[120] flex min-h-screen items-center justify-center bg-[#050506] p-4">
-          <div className="garage-panel w-full max-w-sm rounded-md p-5">
-            <div className="flex items-start gap-3">
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-md border border-[#d11a2a]/40 bg-[#d11a2a]/14 text-[#ffc2c8]">
-                <LockKeyhole className="size-5" />
-              </div>
-              <div>
-                <h2 className="garage-display garage-chrome text-2xl">Kasir terkunci</h2>
-                <p className="mt-1 text-sm leading-6 text-[#d6d6dc]">
-                  Masukkan password akun {me.user.name} untuk membuka kasir.
-                </p>
-              </div>
-            </div>
-            {fullscreenNeedsAttention && (
-              <Alert className="mt-4 border-[#f5a742]/45 bg-[#f5a742]/12 text-[#f4f4f5]">
-                <AlertTriangle className="size-4" />
-                <AlertTitle>Layar keluar fullscreen</AlertTitle>
-                <AlertDescription>
-                  Masuk fullscreen lagi sebelum melanjutkan POS.
-                </AlertDescription>
-                <Button
-                  type="button"
-                  className="garage-press mt-3 h-10 w-full bg-[#d11a2a] text-white hover:bg-[#ff2a3a]"
-                  onClick={() => void requestPosFullscreen()}
-                >
-                  <Square className="mr-2 size-4" />
-                  {fullscreenActionLabel}
-                </Button>
-              </Alert>
-            )}
-            <form onSubmit={(event) => void unlockCashier(event)} className="mt-5 space-y-3">
-              <Input
-                type="password"
-                value={unlockPassword}
-                onChange={(event) => setUnlockPassword(event.target.value)}
-                className="h-11 border-[#34343c] bg-white/[0.06]"
-                placeholder="Password akun"
-                autoComplete="current-password"
-              />
-              {lockError && (
-                <Alert className="border-[#d11a2a]/45 bg-[#d11a2a]/12 text-[#f4f4f5]">
-                  <AlertTriangle className="size-4" />
-                  <AlertTitle>Buka kunci gagal</AlertTitle>
-                  <AlertDescription>{lockError}</AlertDescription>
-                </Alert>
-              )}
-              <Button type="submit" className="garage-press h-11 w-full">
-                Unlock POS
-              </Button>
-            </form>
-            {!isCashierKiosk && (
-              <Button
-                type="button"
-                variant="outline"
-                className="garage-press mt-3 h-11 w-full border-[#4a4a54] bg-white/[0.06]"
-                disabled={signOutPending}
-                onClick={() => void signOutFromLockedPos()}
-              >
-                <LogOut className="mr-2 size-4" />
-                {signOutPending ? "Keluar..." : "Keluar"}
-              </Button>
-            )}
-          </div>
-        </div>
+        <PosLockScreen
+          userName={me.user.name}
+          fullscreenNeedsAttention={fullscreenNeedsAttention}
+          fullscreenActionLabel={fullscreenActionLabel}
+          onRequestFullscreen={() => void requestPosFullscreen()}
+          password={unlockPassword}
+          onPasswordChange={setUnlockPassword}
+          onUnlock={(event) => void unlockCashier(event)}
+          error={lockError}
+          showSignOut={!isCashierKiosk}
+          signOutPending={signOutPending}
+          onSignOut={() => void signOutFromLockedPos()}
+        />
       )}
       {completedReceipt ? (
         <div className="garage-print-root">
@@ -9800,9 +9469,4 @@ export function PosView({
 
     </section>
   );
-}
-
-/** "Mitra X" tanpa dobel bila nama mitra sudah diawali "Mitra". */
-function partnerTag(name: string) {
-  return /^mitra\b/i.test(name.trim()) ? name.trim() : `Mitra ${name}`;
 }

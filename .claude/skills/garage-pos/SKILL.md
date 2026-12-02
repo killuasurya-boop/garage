@@ -62,7 +62,10 @@ description: Aturan WAJIB modul POS Garage OS: kasir, keranjang, order/invoice a
   Kitchen chits print addon no., target time, item/order notes (wrapped), item count and who printed.
 
 - POS V6 (owner, Nov 2026, `docs/design-system/POS-V6-DESIGN-SYSTEM.md`): visual only — topbar/sidebar/catalog/cart/cash panel in
-  `src/components/garage/pos/pos-v6*.tsx|css`; handlers stay in `pos-view.tsx` (no second transaction logic). 4 themes =
+  `src/components/garage/pos/pos-v6*.tsx|css`; handlers stay in `pos-view.tsx` (no second transaction logic).
+  Split tahap 1 (Des 2026, no behaviour change): constants/types/helpers + clock → `pos/pos-view-parts.tsx`, lazy loaders →
+  `pos/pos-view-lazy.tsx`, stale-shift/fullscreen/lock overlays → `pos/pos-v6-overlays.tsx` (render only; state & handlers
+  in PosView). Extract more the same way: move code verbatim, props in, handlers stay, prove with pixel harness + E2E. 4 themes =
   `garage-signature` (default; old `garage-default` maps to it), `garage-clear`, `warm-light` (Warm Coffee), `focus-blue`; colours =
   `--pos-*` tokens in `globals.css`, AA contrast enforced by `pos-v6.test.ts`. Theme Studio = per-device prefs (`CashierPosSettings`:
   productView/showPhotos/sidebarMode/reducedMotion/textSize). Cashier topbar never shows omzet/expected cash (blind count).
@@ -115,7 +118,7 @@ description: Aturan WAJIB modul POS Garage OS: kasir, keranjang, order/invoice a
   sold-out-frequency metric until that data is actually recorded.
 
 - Lazy panels (Fase 3 tahap C, 25 Nov 2026): rarely opened POS panels/dialogs are `next/dynamic` via `POS_LAZY_LOADERS`
-  in `pos-view.tsx` (Theme Studio, table detail, module sheet, close shift, printer, sales report/shift summary,
+  in `pos/pos-view-lazy.tsx` (Theme Studio, table detail, module sheet, close shift, printer, sales report/shift summary,
   partner shift card, invoice delete, cash drawer, delivery, member QR, cart split); dialogs mount after first open
   (`useMountAfterFirstOpen`) and ALL lazy chunks are preloaded on idle so a POS left open across a deploy still opens
   them. Hot cashier path (catalog, cart, checkout/payment, Final Bayar/Belum Bayar, chat inbox with unread polling)
@@ -125,6 +128,8 @@ description: Aturan WAJIB modul POS Garage OS: kasir, keranjang, order/invoice a
   old cashier theme, POS V6 remap) — `docs/pos-v6/WARNA-TEMA-3-LAPIS.md`. New colour classes in POS files MUST use `--pos-*`
   tokens; `pos/pos-color-classes.test.ts` fails if a file's hex-class count rises (new POS files = 0). Any colour/class change
   in POS = run the pixel harness (`e2e/pos-theme-visual.spec.ts` + `scripts/pos-visual-diff.mjs`, 5 themes, must be 0 diff).
+  Portaled POS dialogs (`data-cashier-theme-scope`): legacy hex → role tokens `--pos-l-*` (end of `pos-v6.css`); keep hex where a
+  context `!important` rule would otherwise win (tranche 1 = quick-retail, see doc).
 
 - Browser-dialog printing uses `browserColumns` (huruf Besar → 24 col on 58 mm) with tall
   TOTAL/Kembali lines; cashier can print Bar/Dapur chits manually (`printKitchenChits`).

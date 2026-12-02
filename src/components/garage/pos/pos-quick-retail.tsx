@@ -269,7 +269,7 @@ export function PosQuickRetail({
         >
           <DialogHeader className="text-left">
             <DialogTitle className="flex items-center gap-2">
-              <ShoppingBag className="size-5 text-[#f5a742]" />
+              <ShoppingBag className="size-5 text-[var(--pos-l-amber)]" />
               Penjualan Langsung
             </DialogTitle>
             <DialogDescription>
@@ -292,7 +292,7 @@ export function PosQuickRetail({
                   }}
                   className="pos-v6-qr-search flex items-center gap-2 rounded-xl border px-3"
                 >
-                  <ScanLine className="size-4 shrink-0 text-[#f5a742]" />
+                  <ScanLine className="size-4 shrink-0 text-[var(--pos-l-amber)]" />
                   <Input
                     ref={searchRef}
                     autoFocus
@@ -304,9 +304,9 @@ export function PosQuickRetail({
                     className="h-11 border-0 bg-transparent px-0 text-base focus-visible:ring-0"
                   />
                 </form>
-                {notice ? <p className="text-sm font-semibold text-[#ffd08a]">{notice}</p> : null}
+                {notice ? <p className="text-sm font-semibold text-[var(--pos-l-amber-soft)]">{notice}</p> : null}
                 {retailItems.length === 0 ? (
-                  <p className="rounded-md border border-[#34343c] bg-white/[0.04] p-3 text-sm text-[#d0d0d6]">
+                  <p className="rounded-md border border-[var(--pos-l-line)] bg-white/[0.04] p-3 text-sm text-[var(--pos-l-soft)]">
                     Belum ada produk retail aktif. Owner/Manajer menambah produk bertipe Retail di modul Produk.
                   </p>
                 ) : (
@@ -351,7 +351,7 @@ export function PosQuickRetail({
                                 // eslint-disable-next-line @next/next/no-img-element
                                 <img src={item.imageUrl} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-contain p-1.5" />
                               ) : (
-                                <span className="flex h-full items-center justify-center text-[#6b6b75]">
+                                <span className="flex h-full items-center justify-center text-[var(--pos-l-faint)]">
                                   <Package className="size-9" />
                                 </span>
                               )}
@@ -404,7 +404,7 @@ export function PosQuickRetail({
                         );
                       })}
                       {visibleItems.length === 0 ? (
-                        <li className="col-span-full p-2 text-sm text-[#d0d0d6]">Tidak ada produk yang cocok.</li>
+                        <li className="col-span-full p-2 text-sm text-[var(--pos-l-soft)]">Tidak ada produk yang cocok.</li>
                       ) : null}
                     </ul>
                   </>
@@ -417,7 +417,7 @@ export function PosQuickRetail({
                     <ShoppingBag className="size-4" aria-hidden /> Pesanan ({cartLines.reduce((sum, line) => sum + line.qty, 0)})
                   </p>
                   {cartLines.length === 0 ? (
-                    <p className="text-sm text-[#d0d0d6]">Keranjang kosong. Scan atau pilih produk.</p>
+                    <p className="text-sm text-[var(--pos-l-soft)]">Keranjang kosong. Scan atau pilih produk.</p>
                   ) : (
                     <ul className="garage-scroll max-h-48 space-y-2 overflow-y-auto pr-1">
                       {cartLines.map((line) => (
@@ -593,7 +593,7 @@ export function PosQuickRetail({
               {cartLines.length > 0 ? (
                 <div className="pos-v6-qr-sticky sticky bottom-0 z-10 -mx-4 -mb-4 flex items-center gap-3 border-t px-4 py-3 md:hidden">
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-semibold text-[#d0d0d6]">
+                    <p className="text-xs font-semibold text-[var(--pos-l-soft)]">
                       {cartLines.reduce((sum, line) => sum + line.qty, 0)} item
                     </p>
                     <p className="pos-v6-qr-price font-mono text-xl font-black tabular-nums">{currency.format(total)}</p>

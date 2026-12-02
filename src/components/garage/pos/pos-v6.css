@@ -1467,6 +1467,13 @@
   --pos-l-line: #34343c;
   --pos-l-soft: #d0d0d6;
   --pos-l-faint: #6b6b75;
+  --pos-l-line-soft: #3a3a42;
+  --pos-l-line-strong: #4a4a54;
+  --pos-l-panel: #18181f;
+  --pos-l-panel-raised: #25252d;
+  --pos-l-text-soft: #d4d4d8;
+  --pos-l-text-light: #e4e4e7;
+  --pos-l-text-quiet: #c8c8cc;
 }
 [data-cashier-theme-scope]:not([data-cashier-theme-scope="garage-default"]) {
   --pos-l-amber: var(--pos-warning);
@@ -1474,4 +1481,11 @@
   --pos-l-line: var(--pos-border);
   --pos-l-soft: var(--pos-text-2);
   --pos-l-faint: var(--pos-muted);
+  --pos-l-line-soft: var(--pos-border);
+  --pos-l-line-strong: var(--pos-border);
+  --pos-l-panel: var(--pos-surface-muted);
+  --pos-l-panel-raised: var(--pos-surface-muted);
+  --pos-l-text-soft: var(--pos-text-2);
+  --pos-l-text-light: var(--pos-text-2);
+  --pos-l-text-quiet: var(--pos-text-2);
 }

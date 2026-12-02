@@ -103,3 +103,19 @@ Masih perlu konfirmasi Owner (satu kali, lalu catat di DIRECTION.md):
   pesanan? Papan: "Ini bukan proses checkout... staf kami akan datang untuk mengonfirmasi pesanan." `/order` sekarang
   = pelanggan memesan dan membayar sendiri; keduanya tidak bisa sama-sama jadi alur utama tanpa mode.
 - AYA: papan 04 = robot berhelm dengan "A" merah; repo punya `public/garage-brand/aya/v2/*.svg` (maskot lain).
+
+## Arah A "Menu Dulu" (Owner 2 Des 2026, menggantikan tata letak HP papan V5)
+Owner memilih Arah A dari kanvas https://claude.ai/artifact/HBNkuTni5VBwjMtWCYNfir (deviasi sadar dari papan untuk HP/tablet;
+desktop ≥ lg tetap papan V5 + hero):
+- HP/tablet: tanpa HeroV5 & ubin kategori; judul "Mau pesan apa?" + CategoryNav. Bawaan tampilan **daftar**
+  (`menuView` = pilihan tamu ?? (desktop ? grid : list)). Baris daftar (`MenuCardV5 layout="list"`, `.gm5-row`): foto 76 px,
+  nama, ringkasan varian, harga; kanan tombol `.gm5-add-btn` "Tambah" (aria "Tambah {nama}") lalu stepper setelah ada.
+- Tipe pesanan = satu baris chip (`data-aya-anchor="order-type"`, "Pilih meja di checkout"); "Outlet belum buka" satu baris.
+- Bilah `CartBarV5` (`order/v5/cart-bar-v5.tsx`, testid `cart-bar`) di atas navigasi bawah saat pesanan berisi →
+  `daftarPrimary` (checkout / Tunjukkan ke Waiter). Toast naik (`.gm5[data-cart-bar]`), AYA di jalur kiri
+  (`PHONE_AYA_LANE`), kartu AYA dipindah ke bawah daftar menu.
+- Checkout: "Pesananmu" lalu label bernomor 1 Nama · 2 Meja · 3 Catatan · 4 Cara bayar (`NumberedLabel`), tombol Salin
+  (`CopyNumberButton`), tombol kirim "Kirim pesanan" (staf tetap "Kirim ke kasir").
+- Setelah pesan (menu digital belum lunas): judul "Tinggal bayar, {nama}", kartu "1 Bayar lewat …" (`PayToCard`) dan
+  "2 Kirim bukti ke kasir" (`PaymentProofPanel`) langsung di bawah judul; tahapan status & tombol lain sesudahnya.
+

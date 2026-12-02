@@ -133,15 +133,21 @@ export function PaymentProofPanel({
     </button>
   );
   return (
-    <div className="mt-4 rounded-lg border border-garage-amber/45 bg-garage-amber/[0.07] p-3" data-testid="payment-proof-panel">
-      <p className="text-sm font-bold text-white">Sudah transfer / scan QRIS?</p>
+    <div className={`mt-4 rounded-xl border p-4 ${order.digitalMenu ? "border-garage-line bg-garage-bg-2/60" : "border-garage-amber/45 bg-garage-amber/[0.07]"}`} data-testid="payment-proof-panel">
+      {order.digitalMenu ? (
+        <p className="flex items-center gap-2 text-base font-bold text-white">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-garage-bg-3 font-mono text-sm font-bold" aria-hidden>2</span>
+          Kirim bukti ke kasir
+        </p>
+      ) : (
+        <p className="text-sm font-bold text-white">Sudah transfer / scan QRIS?</p>
+      )}
       {order.digitalMenu ? (
         // Owner 1 Des 2026: satu ketukan ke WhatsApp Admin dengan detail order & pembayaran terisi otomatis.
         <>
-          <ol className="mt-1 grid gap-0.5 text-sm text-garage-dim">
-            <li>1. Bayar sesuai total ke tujuan yang kamu pilih.</li>
-            <li>2. Tekan tombol hijau — pesan berisi detail pesananmu sudah terisi. Lampirkan screenshot bukti bayar, lalu kirim.</li>
-          </ol>
+          <p className="mt-2 text-sm leading-6 text-garage-dim">
+            Pesan sudah terisi detail pesananmu. Lampirkan screenshot bukti bayar, lalu kirim.
+          </p>
           <div className="mt-3 grid gap-2">
             {waButton}
             {uploadButton}

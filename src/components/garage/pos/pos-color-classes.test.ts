@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 const HEX_COLOR_CLASS = /\b(?:bg|text|border)-(?:\[#[0-9a-fA-F]{3,8}\]|(?:white|black)\b)/g;
 
 const BASELINE: Record<string, number> = {
-  "src/components/garage/pos-view.tsx": 903,
+  "src/components/garage/pos-view.tsx": 866,
   "src/components/garage/pos/pos-checkout-panels.tsx": 201,
   "src/components/garage/pos/pos-dialogs.tsx": 247,
   "src/components/garage/pos/pos-event-bundles.tsx": 21,
@@ -25,6 +25,8 @@ const BASELINE: Record<string, number> = {
   "src/components/garage/pos/pos-view-lazy.tsx": 1,
   "src/components/garage/pos/pos-view-parts.tsx": 19,
   "src/components/garage/pos/pos-v6-overlays.tsx": 38,
+  // Tahap 2 pecah pos-view: panel QR Control/Follow-up dipindah apa adanya (903 = 866 + 37).
+  "src/components/garage/pos/pos-qr-insight-panels.tsx": 37,
 };
 
 function posFiles() {

@@ -83,3 +83,24 @@ komponen bersama (Kas Keluar/Masuk, Tutup Shift, laporan) belum dipotret.
   catatan) dicek dengan probe warna terhitung kelas lama vs baru di dalam dialog untuk 5 tema; hasilnya identik.
 - `pos-color-classes.test.ts` juga memastikan setiap `--pos-l-*` yang dipakai file POS terdefinisi untuk gelap dan
   terang.
+
+## Tahap 2 selesai: `pos-event-bundles.tsx` (Des 2026, 39 → 21 kelas hex)
+
+- Dialog Paket Event tidak memakai `data-cashier-theme-scope`, jadi di semua tema tampil gelap (hex mentah). Token baru
+  untuk dialog ini mengambil nilai `:root`, yaitu hex asli, sehingga tampilannya identik. Nilai untuk tema terang
+  disamakan dengan target remap lapis 3; nilai itu baru berlaku bila suatu saat dialog ini diberi scope tema
+  (keputusan tampilan Owner, belum dilakukan).
+- Token baru:
+  - `--pos-l-line-soft` (#3a3a42) dan `--pos-l-line-strong` (#4a4a54), keduanya → `--pos-border`
+  - `--pos-l-panel` (#18181f) dan `--pos-l-panel-raised` (#25252d), keduanya → `--pos-surface-muted`
+  - `--pos-l-text-soft` (#d4d4d8), `--pos-l-text-light` (#e4e4e7) dan `--pos-l-text-quiet` (#c8c8cc), ketiganya →
+    `--pos-text-2`
+- Kelas yang tetap hex:
+  - `text-white`
+  - kelas ber-opacity
+  - badge solid `bg-[#f5a742] text-black`
+  - kelas tombol pembuka (di permukaan POS, terkena preset OS)
+  - `#e5e2dc` dan `#ffd6d6`, karena keduanya tidak punya target remap lapis 3
+- Bukti: dialog ini butuh data event aktif, jadi tidak dipotret harness. Gantinya, warna terhitung kelas lama dan baru
+  dibandingkan di dalam `[data-slot="dialog-content"]` tanpa scope (konteks yang sama dengan portal dialog) untuk
+  5 tema; hasilnya identik. Harness 5 tema untuk layar lain juga tetap 0 beda.

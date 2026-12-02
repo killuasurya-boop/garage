@@ -192,12 +192,12 @@ export function PosEventBundles({ shiftOpen, regularCart, regularCartTotal, make
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="flex max-h-[92svh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
-          <DialogHeader className="border-b border-[#3a3a42] px-5 pb-4 pt-5 text-left">
+          <DialogHeader className="border-b border-[var(--pos-l-line-soft)] px-5 pb-4 pt-5 text-left">
             <DialogTitle className="flex items-center gap-2 pr-8 text-xl">
-              <Package aria-hidden className="size-5 text-[#f5a742]" />
+              <Package aria-hidden className="size-5 text-[var(--pos-l-amber)]" />
               Paket Event · {menu.event.title}
             </DialogTitle>
-            <DialogDescription className="text-sm text-[#d4d4d8]">
+            <DialogDescription className="text-sm text-[var(--pos-l-text-soft)]">
               Tap paket, pilih isinya, lalu Simpan &amp; Final Bayar. Harga paket sudah final (termasuk layanan &amp; pajak). Rokok diserahkan kasir; minuman &amp; cemilan masuk Bar/Dapur.
             </DialogDescription>
           </DialogHeader>
@@ -212,14 +212,14 @@ export function PosEventBundles({ shiftOpen, regularCart, regularCartTotal, make
                     type="button"
                     disabled={Boolean(reason)}
                     onClick={() => setPicking(entry)}
-                    className="garage-press flex min-w-0 flex-col overflow-hidden rounded-md border border-[#4a4a54] bg-[#25252d] text-left transition hover:border-[#f5a742]/70 disabled:cursor-not-allowed"
+                    className="garage-press flex min-w-0 flex-col overflow-hidden rounded-md border border-[var(--pos-l-line-strong)] bg-[var(--pos-l-panel-raised)] text-left transition hover:border-[#f5a742]/70 disabled:cursor-not-allowed"
                   >
                     <EventBundleVisual entry={entry} products={products} className="aspect-[16/9] w-full rounded-none border-0 border-b" />
                     <span className="flex flex-1 flex-col justify-between gap-2 p-3">
                       <span className="break-words text-base font-bold leading-5 text-white">{entry.name}</span>
                       <span className="flex flex-wrap items-end justify-between gap-1">
-                        <span className="font-mono text-lg font-bold tabular-nums text-[#ffd08a]">{currency.format(entry.price)}</span>
-                        <span className={`text-sm font-semibold ${reason ? "rounded bg-[#f5a742]/15 px-1.5 text-[#ffd08a]" : "text-[#d4d4d8]"}`}>
+                        <span className="font-mono text-lg font-bold tabular-nums text-[var(--pos-l-amber-soft)]">{currency.format(entry.price)}</span>
+                        <span className={`text-sm font-semibold ${reason ? "rounded bg-[#f5a742]/15 px-1.5 text-[var(--pos-l-amber-soft)]" : "text-[var(--pos-l-text-soft)]"}`}>
                           {reason ?? (quotaLeft !== null ? `Sisa ${quotaLeft}` : `${entry.groups.length} komponen`)}
                         </span>
                       </span>
@@ -228,15 +228,15 @@ export function PosEventBundles({ shiftOpen, regularCart, regularCartTotal, make
                 );
               })}
             </div>
-            <div className="grid content-start gap-3 rounded-md border border-[#3a3a42] bg-[#18181f] p-3">
+            <div className="grid content-start gap-3 rounded-md border border-[var(--pos-l-line-soft)] bg-[var(--pos-l-panel)] p-3">
               <p className="text-sm font-bold text-white">Paket dipilih</p>
               {lines.length ? lines.map((line) => (
-                <div key={line.key} className="rounded-md border border-[#3a3a42] bg-[#25252d] p-2.5">
+                <div key={line.key} className="rounded-md border border-[var(--pos-l-line-soft)] bg-[var(--pos-l-panel-raised)] p-2.5">
                   <div className="flex items-start justify-between gap-2">
                     <p className="min-w-0 break-words text-sm font-semibold text-white">{line.entry.name}</p>
                     <p className="shrink-0 font-mono text-sm font-semibold tabular-nums text-white">{currency.format(line.entry.price * line.qty)}</p>
                   </div>
-                  <ul className="mt-1.5 grid gap-0.5 text-sm leading-6 text-[#e4e4e7]">
+                  <ul className="mt-1.5 grid gap-0.5 text-sm leading-6 text-[var(--pos-l-text-light)]">
                     {line.label.split(" · ").map((part, index) => <li key={`${part}-${index}`} className="break-words">• {part}</li>)}
                   </ul>
                   <div className="mt-2 flex items-center justify-end gap-1">
@@ -249,7 +249,7 @@ export function PosEventBundles({ shiftOpen, regularCart, regularCartTotal, make
                     </Button>
                   </div>
                 </div>
-              )) : <p className="text-sm text-[#c8c8cc]">Belum ada paket.</p>}
+              )) : <p className="text-sm text-[var(--pos-l-text-quiet)]">Belum ada paket.</p>}
               <div className="grid grid-cols-2 gap-2">
                 {(["takeaway", "dine-in"] as const).map((type) => (
                   <Button key={type} type="button" variant={orderType === type ? "default" : "outline"} className="h-11 text-base" onClick={() => setOrderType(type)}>
@@ -267,12 +267,12 @@ export function PosEventBundles({ shiftOpen, regularCart, regularCartTotal, make
                   Sertakan isi keranjang ({regularCart.reduce((n, item) => n + item.qty, 0)} item · {currency.format(regularCartTotal)})
                 </label>
               ) : null}
-              <div className="flex items-baseline justify-between gap-2 border-t border-[#3a3a42] pt-2">
-                <span className="text-sm text-[#d4d4d8]">Subtotal</span>
+              <div className="flex items-baseline justify-between gap-2 border-t border-[var(--pos-l-line-soft)] pt-2">
+                <span className="text-sm text-[var(--pos-l-text-soft)]">Subtotal</span>
                 <span className="font-mono text-xl font-bold tabular-nums text-white">{currency.format(bundleTotal + (withCart ? regularCartTotal : 0))}</span>
               </div>
-              <p className="text-sm leading-5 text-[#d4d4d8]">Paket: harga final. {withCart ? "Menu reguler: + service/PB1 sesuai pengaturan. " : ""}Total pasti tampil di Final Bayar.</p>
-              {blocker && !busy ? <p role="status" className="text-sm font-semibold text-[#ffd08a]">{blocker}</p> : null}
+              <p className="text-sm leading-5 text-[var(--pos-l-text-soft)]">Paket: harga final. {withCart ? "Menu reguler: + service/PB1 sesuai pengaturan. " : ""}Total pasti tampil di Final Bayar.</p>
+              {blocker && !busy ? <p role="status" className="text-sm font-semibold text-[var(--pos-l-amber-soft)]">{blocker}</p> : null}
               {error ? <p role="alert" className="rounded-md border border-[#d11a2a]/50 bg-[#d11a2a]/12 p-2 text-sm text-[#ffd6d6]">{error}</p> : null}
               <Button type="button" className="h-12 text-base font-semibold" disabled={!ready} onClick={() => void save()}>
                 {busy ? "Menyimpan…" : "Simpan & Final Bayar"}

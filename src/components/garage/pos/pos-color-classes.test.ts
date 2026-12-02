@@ -14,7 +14,7 @@ const BASELINE: Record<string, number> = {
   "src/components/garage/pos-view.tsx": 903,
   "src/components/garage/pos/pos-checkout-panels.tsx": 201,
   "src/components/garage/pos/pos-dialogs.tsx": 247,
-  "src/components/garage/pos/pos-event-bundles.tsx": 39,
+  "src/components/garage/pos/pos-event-bundles.tsx": 21,
   "src/components/garage/pos/pos-quick-retail.tsx": 16,
   "src/components/garage/pos/pos-receipt-panels.tsx": 76,
   "src/components/garage/pos/pos-status.ts": 171,

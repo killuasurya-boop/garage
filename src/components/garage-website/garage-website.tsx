@@ -35,7 +35,6 @@ import {
   TrainFront,
   Trees,
   UtensilsCrossed,
-  Handshake,
 } from "lucide-react";
 import { PartnerShowcase } from "@/components/garage-website/partner-showcase";
 
@@ -84,8 +83,16 @@ const useBiz = () => {
     instagram: ctx?.instagram || "",
     mapsUrl: ctx?.mapsUrl || "",
     aboutText: ctx?.aboutText || "",
+    // Rating Google dari Pengaturan Website; null = disembunyikan (Owner 24 Nov 2026).
+    googleRating: ctx?.googleRating ?? null,
+    googleReviewCount: ctx?.googleReviewCount ?? null,
   };
 };
+/** Rating Google siap tampil, atau null bila Owner mengosongkannya di Pengaturan. */
+const googleRatingOf = (biz) =>
+  biz.googleRating != null && biz.googleReviewCount
+    ? { value: Number(biz.googleRating), count: Number(biz.googleReviewCount), label: Number(biz.googleRating).toFixed(1).replace(".", ",") }
+    : null;
 const bizWaUrl = (phone, message) =>
   `https://wa.me/${phone}?text=${encodeURIComponent(message || WHATSAPP_DEFAULT_MESSAGE)}`;
 const DIGITAL_MENU_URL = {
@@ -1927,7 +1934,6 @@ function Hero({ landingHero }) {
               <div className="hero-image-actions">
                 <Link href={DIGITAL_MENU_URL} className="btn btn-primary"><span>Pesan Sekarang</span><ArrowRight /></Link>
                 <button type="button" onClick={requestTablePanelOpen} className="btn"><span>Cek Meja Kosong</span><ArrowRight /></button>
-                <a href="#mitra" className="btn hero-partner-tab"><Handshake aria-hidden /><span>Mitra</span></a>
               </div>
             </Reveal>
           </div>
@@ -1935,7 +1941,7 @@ function Hero({ landingHero }) {
           <Reveal delay={760} className="hero-image-stats">
             <Stat n={hoursLabel} l="Buka setiap hari" />
             <Stat n="QR" l="Pesan dari meja" />
-            <Stat n={GARAGE_LOCATION.rating.toFixed(1)} l={`Google · ${GARAGE_LOCATION.reviewCount} ulasan`} />
+            {googleRatingOf(biz) ? <Stat n={googleRatingOf(biz).value.toFixed(1)} l={`Google · ${googleRatingOf(biz).count} ulasan`} /> : null}
           </Reveal>
         </div>
 
@@ -2321,7 +2327,6 @@ function Hero({ landingHero }) {
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap", justifyContent: "center" }}>
               <Link href={DIGITAL_MENU_URL} className="btn btn-primary"><span>Pesan Sekarang</span><ArrowRight /></Link>
               <button type="button" onClick={requestTablePanelOpen} className="btn"><span>Cek Meja Kosong</span><ArrowRight /></button>
-              <a href="#mitra" className="btn hero-partner-tab"><Handshake aria-hidden /><span>Mitra</span></a>
             </div>
           </Reveal>
 
@@ -2330,7 +2335,7 @@ function Hero({ landingHero }) {
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 24, flexWrap: "wrap" }}>
               <Stat n={hoursLabel} l="Buka setiap hari" />
               <Stat n="QR" l="Pesan dari meja" />
-              <Stat n={GARAGE_LOCATION.rating.toFixed(1)} l={`Google · ${GARAGE_LOCATION.reviewCount} ulasan`} />
+              {googleRatingOf(biz) ? <Stat n={googleRatingOf(biz).value.toFixed(1)} l={`Google · ${googleRatingOf(biz).count} ulasan`} /> : null}
             </div>
           </Reveal>
         </div>
@@ -2903,9 +2908,8 @@ function LiveVisitBoard() {
         .live-metrics strong {
           display: block;
           margin-top: 8px;
-          overflow: hidden;
-          text-overflow: ellipsis;
-          white-space: nowrap;
+          /* Teks status (mis. "Cek langsung", "18+ menit") boleh turun baris, tidak pernah terpotong. */
+          overflow-wrap: break-word;
           color: var(--fg);
           font-family: var(--font-display);
           font-size: 30px;
@@ -3354,7 +3358,15 @@ function GigsMobileChip({ promo }) {
       setHidden(false);
     }
   }, []);
-  if (!promo || !label || hidden) return null;
+  // Muncul setelah layar pertama digulir: di layar pertama chip menutupi angka hero (jam, QR, rating) di HP.
+  const [pastHero, setPastHero] = useState(false);
+  useEffect(() => {
+    const check = () => setPastHero(window.scrollY > window.innerHeight * 0.85);
+    check();
+    window.addEventListener("scroll", check, { passive: true });
+    return () => window.removeEventListener("scroll", check);
+  }, []);
+  if (!promo || !label || hidden || !pastHero) return null;
   const close = () => {
     setHidden(true);
     try {
@@ -5048,8 +5060,7 @@ const MEMBER_TIER_COLOR = {
 };
 const MEMBER_PERK_LABEL = {
   "Earn normal point": `1 poin tiap Rp ${(POINT_EARN_AMOUNT * 2).toLocaleString("id-ID")} · 1 poin = Rp100 saat bayar`,
-  "Akses promo umum": "Akses promo umum",
-  "Welcome reward": "Welcome reward",
+  "Tukar poin jadi potongan": "Tukar poin jadi potongan tagihan",
   "Point 1.2x": "Poin 1,2x lebih cepat",
   "Birthday reward": "Hadiah ulang tahun",
   "Priority promo": "Promo prioritas",
@@ -5470,11 +5481,13 @@ function LocationMvp() {
               <a className="btn" href={bizWaUrl(biz.whatsapp, reservationMessage)} target="_blank" rel="noopener noreferrer"><span>Reservasi via WhatsApp</span><ArrowRight /></a>
             </Reveal>
             <Reveal delay={420} as="div" className="location-mvp-rating">
-              <a href={MAPS_URL} target="_blank" rel="noopener noreferrer" className="location-mvp-rating-link">
-                <span className="location-mvp-stars" aria-hidden="true">★★★★★</span>
-                <strong>{GARAGE_LOCATION.rating.toFixed(1).replace(".", ",")}</strong>
-                <span>· {GARAGE_LOCATION.reviewCount} ulasan Google</span>
-              </a>
+              {googleRatingOf(biz) ? (
+                <a href={MAPS_URL} target="_blank" rel="noopener noreferrer" className="location-mvp-rating-link">
+                  <span className="location-mvp-stars" aria-hidden="true">★★★★★</span>
+                  <strong>{googleRatingOf(biz).label}</strong>
+                  <span>· {googleRatingOf(biz).count} ulasan Google</span>
+                </a>
+              ) : null}
               <a href={MAPS_URL} target="_blank" rel="noopener noreferrer" className="location-mvp-review-cta">Lihat profil Google →</a>
               <a href={GARAGE_LOCATION.reviewUrl} target="_blank" rel="noopener noreferrer" className="location-mvp-review-cta">Tulis ulasan →</a>
             </Reveal>
@@ -5694,7 +5707,7 @@ function FooterMvp() {
                 <ArrowRight size={12} />
               </a>
               <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="footer-mvp-cta">
-                <span>Profil Google ★ {GARAGE_LOCATION.rating.toFixed(1).replace(".", ",")}</span>
+                <span>{googleRatingOf(biz) ? `Profil Google ★ ${googleRatingOf(biz).label}` : "Profil Google"}</span>
                 <ArrowRight size={12} />
               </a>
             </div>
@@ -6223,7 +6236,10 @@ function GarageWebsiteRoot({
     mapsUrl: businessInfo?.mapsUrl || "",
     tagline: businessInfo?.tagline || "Ngopi, makan, nongkrong, dan kumpul komunitas di GARAGE.",
     aboutText: businessInfo?.aboutText || "",
+    googleRating: businessInfo?.googleRating ?? null,
+    googleReviewCount: businessInfo?.googleReviewCount ?? null,
   };
+  const rating = googleRatingOf(biz);
 
   const localBusinessJsonLd = {
     "@context": "https://schema.org",
@@ -6245,12 +6261,9 @@ function GarageWebsiteRoot({
       latitude: GARAGE_LOCATION.lat,
       longitude: GARAGE_LOCATION.lng,
     },
-    aggregateRating: {
-      "@type": "AggregateRating",
-      ratingValue: GARAGE_LOCATION.rating,
-      reviewCount: GARAGE_LOCATION.reviewCount,
-      bestRating: 5,
-    },
+    ...(rating
+      ? { aggregateRating: { "@type": "AggregateRating", ratingValue: rating.value, reviewCount: rating.count, bestRating: 5 } }
+      : {}),
     address: {
       "@type": "PostalAddress",
       streetAddress: biz.address,
@@ -6283,6 +6296,9 @@ function GarageWebsiteRoot({
       <PromoBar gigsPromo={gigsPromo} />
       <Nav />
       <Hero landingHero={landingHero} />
+      {/* Layar ke-2 = kunjungan (Owner 24 Nov 2026, audit anti-slop design-taste-frontend): alamat, jam buka, rute
+          langsung di bawah hero. Menggantikan posisi Lokasi lama di bagian 6 (urutan identitas 16 Nov tetap sesudahnya). */}
+      <LocationMvp />
       {gigsPromo ? <GigsPromoBanner promo={gigsPromo} /> : featuredEvent ? <GrandOpeningBanner event={featuredEvent} /> : null}
       {/* Urutan identitas dulu (owner 16 Nov 2026): siapa Garage → suasana → live → menu ringkas → komunitas. */}
       {/* 1. Identitas */}
@@ -6302,8 +6318,7 @@ function GarageWebsiteRoot({
       <MembershipMasterPro />
       <LiveTestimonials />
       <PartnerShowcase limit={4} />
-      {/* 6. Lokasi & sosmed, lalu pengembang di balik Garage (SURYA.dev) + showcase Garage OS di bawah */}
-      <LocationMvp />
+      {/* 6. Sosmed, lalu pengembang di balik Garage (SURYA.dev) + showcase Garage OS di bawah (Lokasi kini layar ke-2) */}
       <SocialPortfolio />
       <BuiltBySurya />
       <SuryaShowcase />

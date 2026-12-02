@@ -70,6 +70,14 @@ DELETE FROM partner_push_subscriptions;
 UPDATE event_sponsors SET contact_name = CASE WHEN contact_name IS NULL THEN NULL ELSE pg_temp.anon_name(contact_name, 'Kontak') END,
   contact_phone = CASE WHEN contact_phone IS NULL THEN NULL ELSE pg_temp.anon_phone(contact_phone) END;
 
+-- Pendaftar GIGS (18 Nov 2026): kontak & alamat disamarkan; nama grup/sponsor tetap (tampil publik).
+UPDATE event_registrations SET pic = pg_temp.anon_name(pic, 'Kontak'), whatsapp = pg_temp.anon_phone(whatsapp),
+  address = CASE WHEN address IS NULL THEN NULL ELSE 'Alamat disamarkan' END, diet = NULL;
+
+-- Kontrak vendor event (20 Nov 2026): PIC & WA vendor disamarkan; nama vendor & nilai tetap.
+UPDATE event_vendor_contracts SET pic = CASE WHEN pic IS NULL THEN NULL ELSE pg_temp.anon_name(pic, 'Kontak') END,
+  phone = CASE WHEN phone IS NULL THEN NULL ELSE pg_temp.anon_phone(phone) END;
+
 -- Token, sesi, kunci & antrean keluar: staging tidak boleh memakai akses produksi
 -- atau mengirim apa pun ke pelanggan/staf.
 DELETE FROM session;
@@ -107,3 +115,6 @@ SELECT 'ANONYMIZED' AS status,
   (SELECT count(*) FROM customers) AS customers,
   (SELECT count(*) FROM orders) AS orders,
   (SELECT count(*) FROM customers WHERE phone !~ '^0899' AND phone IS NOT NULL AND btrim(phone) <> '') AS customer_phone_left;
+
+-- Pengajuan dana panitia (23 Nov 2026): berkas bukti tidak ikut ke staging → tautan dikosongkan.
+UPDATE event_fund_requests SET proof_file = NULL;

@@ -114,6 +114,9 @@ export type AppSettings = {
   wifiSsid: string;
   wifiSessionHours: number;
   wifiMaxDevices: number;
+  /** Masuk cepat tamu (nama + WA, tanpa daftar member). */
+  wifiGuestEnabled: boolean;
+  wifiGuestSessionHours: number;
   wifiHotspotHost: string;
   // Order take away/delivery belum dibayar lewat batas ini otomatis ditolak (menit, 0 = mati).
   unpaidOrderAutoRejectMinutes: number;
@@ -302,6 +305,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   wifiSsid: "GARAGE Free WiFi",
   wifiSessionHours: 3,
   wifiMaxDevices: 200,
+  wifiGuestEnabled: true,
+  wifiGuestSessionHours: 1,
   wifiHotspotHost: "",
   unpaidOrderAutoRejectMinutes: 30,
   // 0,5 poin per Rp1.000 menu → Silver ±5% (1 poin = Rp100).
@@ -311,7 +316,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   memberRedeemMinPoints: 50,
   memberPointExpiryMonths: 12,
   voucherMaxDiscountPct: 30,
-  qrPromoPct: 10,
+  qrPromoPct: 0, // Promo QR dimatikan Owner 25 Nov 2026 (voucher-policy.ts).
   qrPromoMaxAmount: 25_000,
   marketingCampaignName: "Garage Repeat Booster",
   marketingMonthlyBudget: 1_500_000,

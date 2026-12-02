@@ -26,8 +26,11 @@ description: Aturan WAJIB MCP ChatGPT, Owner AI Connect/Command Center, tool reg
   `GARAGE_MCP_PHOTO_HOSTS`), no IPs, redirects re-checked per hop, 8 MB stream cap, 15 s; content must decode as JPG/PNG/WebP and is
   re-encoded to WebP (EXIF stripped); staged in a NON-public temp dir bound to the Owner (30 min, max 10). `pasang_foto` (R2, preview +
   confirmation on stable `fotoId`) forwards the staged file as multipart (`callApiAsOwner` `form`) to an EXISTING upload route from a
-  fixed list (`photoRoute`: produk_menu — by `nama` via `resolveMenuProductId`, active non-partner only, exact name wins, ambiguous =
-  `PRODUK_AMBIGU` —, produk_mitra, bahan_gudang, hero_website, suasana_website slot 1–4). Never add free paths or
+  fixed list (`photoRoute`: produk_menu / produk_mitra — by `nama` via `resolveProductForPhoto` (Owner 18 Nov 2026: Garage AND
+  partner products, not archived; a partner product found via produk_menu is routed to `/api/partners/products/<linkId>/image`;
+  exact name wins, ambiguous = `PRODUK_AMBIGU`) —, bahan_gudang, hero_website, suasana_website slot 1–4,
+  logo_sponsor / logo_talent (Owner 18 Nov 2026: by `nama`, `resolveEventLogoTarget`, not `batal`; stored DIRECTLY via
+  `storeMenuImageBuffer` + `setSponsorLogo`/`setPerformerLogo` because those routes are Owner-human-only and refuse the delegated key)). Never add free paths or
   money evidence (receipts, transfer proofs, documents) to that list. Signed `download_url`s never reach audit (`toolArgsPreview`
   redacts to host), `mcp_operations` or error text.
 - Owner AI Connect (blueprint GOS-AI-MCP V3 Phase 1, `docs/owner-ai/`, migration 0175): `/control/ai-connect` + navbar chip
@@ -59,3 +62,11 @@ description: Aturan WAJIB MCP ChatGPT, Owner AI Connect/Command Center, tool reg
   `garage_analisis_masalah` (R0, Owner). Cases `ai_problem_cases` + append-only `ai_problem_case_events` (`ai-problem-cases.ts`):
   analysis → decision (STALE) → link the Owner's own executed `mcp_operations` → verification (`compareOutcome`). UI
   `/control/aya-solver`; Living Intelligence `/control/intelligence` (16 registry domains, real signals, no signal = unverified).
+- "Cukup nama" (Owner 18 Nov 2026, no migration; detail `docs/AGENT-API.md` §6): `agent-tools-produk-cepat.ts` (`buat_produk`,
+  `ubah_harga_produk`), `agent-tools-mitra.ts` (daftar/produk/pesanan/usulan R0; tambah/setujui/ubah harga/putuskan usulan/status
+  R2 — settlement & payout NEVER via chat), `agent-tools-event-lineup.ts` (`papan_event` R0; simpan talent/panitia/tugas R1 matched
+  by name; `tempel_daftar_event` + `simpan_sponsor` R2, sponsor = agreement only, no ledger), `agent-tools-briefing.ts`
+  (`briefing_pagi` R0 = existing read tools via `runAgentTool`, each section isolated). Tools resolve names server-side
+  (exact wins, ambiguous = `*_AMBIGU` with choices), always call the SAME services as the screens (no new write path), partner
+  data always from the session outlet. `toolFailure` forwards service business rejections (`domainRejection`: Error with
+  `code` /^[A-Z][A-Z0-9_]+$/ + status 4xx + no SQL-looking text); everything else stays `EXECUTION_FAILED` + ref.

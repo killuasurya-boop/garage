@@ -2,7 +2,7 @@ import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDb } from "@/db";
-import { cashLedgerEntries, eventBudgetLines, eventExpensePayments, eventPerformers, eventReviews, events } from "@/db/schema";
+import { cashLedgerEntries, eventBudgetLines, eventExpensePayments, eventPerformers, eventReviews, events, eventVendorContracts } from "@/db/schema";
 import { postAccountCash } from "@/lib/cash-ledger";
 import {
   budgetSummary,
@@ -11,12 +11,15 @@ import {
   EVENT_PAY_SOURCE_LABEL,
   EVENT_PAY_SOURCES,
   eventProfit,
+  isReserveBudgetLine,
+  platformBudgetCategory,
   type EventCostCategory,
   type EventPaySource,
 } from "@/lib/event-finance-rules";
 import { listMasterEvents } from "@/lib/event-master";
 import { wibDate } from "@/lib/event-sponsor-rules";
 import { createAuditLog } from "@/lib/garage-service";
+import { fetchPlatformBudget } from "@/lib/gigs-promo";
 import type { GarageSession } from "@/lib/server-auth";
 
 // =============================================================================
@@ -61,7 +64,7 @@ export const budgetLineSchema = z.object({
   eventId: z.string().uuid(),
   category: z.enum(EVENT_COST_CATEGORIES),
   title: z.string().trim().min(2, "Nama pos biaya wajib diisi.").max(120),
-  plannedAmount: rupiah.min(0, "Anggaran tidak boleh minus.").max(5_000_000_000),
+  plannedAmount: rupiah.min(0, "Anggaran tidak boleh minus.").max(2_000_000_000, "Maksimal Rp2.000.000.000."),
   performerId: z.string().uuid().nullable().optional(),
   notes: optionalText(500),
 });
@@ -70,7 +73,7 @@ export const budgetLinePatchSchema = budgetLineSchema.omit({ eventId: true }).pa
 const dateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal tidak valid.");
 export const expensePaymentSchema = z.object({
   budgetLineId: z.string().uuid(),
-  amount: rupiah.positive("Nominal harus lebih dari 0.").max(5_000_000_000),
+  amount: rupiah.positive("Nominal harus lebih dari 0.").max(2_000_000_000, "Maksimal Rp2.000.000.000."),
   paidAt: z.string().datetime({ offset: true }).or(dateOnly),
   source: z.enum(EVENT_PAY_SOURCES),
   payee: z.string().trim().min(2, "Nama penerima wajib diisi.").max(120),
@@ -182,7 +185,7 @@ export async function getEventFinance(garage: GarageSession, eventId: string | n
   return {
     masterEvents,
     today: wibDate(now),
-    event: { id: event.id, title: event.title, startsAt: event.startsAt.toISOString(), endsAt: event.endsAt.toISOString(), status: event.status },
+    event: { id: event.id, title: event.title, startsAt: event.startsAt.toISOString(), endsAt: event.endsAt.toISOString(), status: event.status, platformSlug: event.platformSlug ?? null },
     categories: EVENT_COST_CATEGORIES.map((c) => ({ value: c, label: EVENT_COST_LABEL[c] })),
     sources: EVENT_PAY_SOURCES.map((s) => ({ value: s, label: EVENT_PAY_SOURCE_LABEL[s] })),
     performers,
@@ -208,6 +211,7 @@ export async function getEventFinance(garage: GarageSession, eventId: string | n
       status: p.status as "posted" | "void",
       voidReason: p.voidReason,
     })),
+    contracts: await contractsOf(id, budget.rows, wibDate(now)),
     sponsor,
     menu,
     profit,
@@ -235,6 +239,66 @@ export async function createBudgetLine(input: z.infer<typeof budgetLineSchema>, 
     .returning();
   await audit(garage, "Tambah pos anggaran event", row.title, { eventId: event.id, lineId: row.id, category: row.category, plannedAmount: row.plannedAmount });
   return row;
+}
+
+export const importPlatformBudgetSchema = z.object({ eventId: z.string().uuid() });
+
+/**
+ * Impor RAB dari platform GIGS sebagai pos anggaran (Owner, sekali klik). Hanya RENCANA: tidak ada uang yang bergerak,
+ * tidak ada baris buku kas. Nama pos yang sudah ada (aktif/arsip, tanpa peduli huruf) TIDAK ditimpa. Pos cadangan
+ * ("Save Money", "bukan biaya") dilewati. Setelah impor semua pos bebas diubah/diarsipkan seperti biasa.
+ */
+export async function importPlatformBudget(input: z.infer<typeof importPlatformBudgetSchema>, garage: GarageSession) {
+  assertOwnerHuman(garage);
+  const event = await loadEvent(input.eventId);
+  let platform: Awaited<ReturnType<typeof fetchPlatformBudget>>;
+  try {
+    platform = await fetchPlatformBudget({ slug: event.platformSlug ?? null, name: event.title });
+  } catch {
+    throw new EventFinanceError("PLATFORM_UNREACHABLE", "Platform GIGS tidak bisa dihubungi. Coba lagi beberapa saat.", 502);
+  }
+  if (!platform) {
+    throw new EventFinanceError("PLATFORM_EVENT_NOT_FOUND", "Event ini tidak ditemukan di platform GIGS. Isi slug platform di menu Event, atau samakan judul event.", 404);
+  }
+  const db = getDb();
+  const result = await db.transaction(async (tx) => {
+    const existing = await tx.select({ title: eventBudgetLines.title }).from(eventBudgetLines).where(eq(eventBudgetLines.eventId, event.id)).for("update");
+    const titles = new Set(existing.map((r) => r.title.trim().toLowerCase()));
+    const created: Array<{ title: string; category: EventCostCategory; plannedAmount: number }> = [];
+    const skipped: string[] = [];
+    const reserve: Array<{ title: string; amount: number }> = [];
+    for (const line of platform.lines) {
+      const title = line.name.trim();
+      if (isReserveBudgetLine(title, line.purpose)) {
+        reserve.push({ title, amount: line.budget });
+        continue;
+      }
+      if (titles.has(title.toLowerCase())) {
+        skipped.push(title);
+        continue;
+      }
+      const category = platformBudgetCategory(title);
+      const notes = [`RAB platform GIGS${line.code ? ` #${line.code}` : ""}`, line.pic ? `PIC ${line.pic}` : null, line.purpose].filter(Boolean).join(" · ").slice(0, 500);
+      await tx.insert(eventBudgetLines).values({ eventId: event.id, category, title, plannedAmount: line.budget, notes, createdBy: garage.user.id });
+      titles.add(title.toLowerCase());
+      created.push({ title, category, plannedAmount: line.budget });
+    }
+    return { created, skipped, reserve };
+  });
+  // Audit setelah transaksi (PGlite satu koneksi).
+  await audit(garage, "Impor RAB dari platform GIGS", event.title, {
+    eventId: event.id,
+    platform: platform.slug,
+    created: result.created,
+    skipped: result.skipped,
+    reserve: result.reserve,
+  });
+  return {
+    platformName: platform.name,
+    target: platform.target,
+    createdTotal: result.created.reduce((sum, r) => sum + r.plannedAmount, 0),
+    ...result,
+  };
 }
 
 export async function updateBudgetLine(id: string, patch: z.infer<typeof budgetLinePatchSchema>, garage: GarageSession) {
@@ -493,4 +557,121 @@ export async function getEventReviewAndComparison(eventId: string, garage: Garag
       : null,
     comparison: await eventComparison(eventId),
   };
+}
+
+// ─── Kontrak vendor (Owner 20 Nov 2026, pindahan Dashboard Penyelenggara) ───
+// Kesepakatan dengan vendor per pos anggaran: nilai, syarat, tenggat, status aktif → selesai / batal (final).
+// Tidak menggerakkan uang: "dibayar" = total pembayaran pos itu (buku kas / uang pribadi Owner) yang sudah ada.
+
+export const contractSchema = z.object({
+  budgetLineId: z.string().uuid(),
+  vendor: z.string().trim().min(2, "Nama vendor wajib diisi.").max(120),
+  pic: optionalText(80),
+  phone: z
+    .string()
+    .trim()
+    .regex(/^[0-9+\s-]{8,20}$/, "Nomor WA vendor tidak valid.")
+    .nullable()
+    .optional()
+    .or(z.literal("")),
+  // Kolom integer (sama dengan pos anggaran): maks. Rp2 miliar, supaya tidak gagal di database.
+  value: rupiah.min(0).max(2_000_000_000, "Nilai kontrak maksimal Rp2.000.000.000."),
+  terms: optionalText(1000),
+  dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal tenggat tidak valid.").nullable().optional().or(z.literal("")),
+});
+export const contractPatchSchema = contractSchema
+  .omit({ budgetLineId: true })
+  .partial()
+  .extend({
+    status: z.enum(["aktif", "selesai", "batal"]).optional(),
+    doneNote: optionalText(300),
+    cancelReason: optionalText(300),
+  });
+
+async function contractsOf(eventId: string, rows: Array<{ id: string; title: string; paid: number }>, today: string) {
+  const list = await getDb().select().from(eventVendorContracts).where(eq(eventVendorContracts.eventId, eventId)).orderBy(asc(eventVendorContracts.createdAt));
+  const lineById = new Map(rows.map((r) => [r.id, r]));
+  return list.map((c) => {
+    const line = lineById.get(c.budgetLineId);
+    const due = c.dueDate ? String(c.dueDate) : null;
+    return {
+      id: c.id,
+      budgetLineId: c.budgetLineId,
+      lineTitle: line?.title ?? "-",
+      linePaid: line?.paid ?? 0,
+      vendor: c.vendor,
+      pic: c.pic,
+      phone: c.phone,
+      value: c.value,
+      terms: c.terms,
+      dueDate: due,
+      status: c.status as "aktif" | "selesai" | "batal",
+      overdue: c.status === "aktif" && Boolean(due && due < today),
+      doneNote: c.doneNote,
+      cancelReason: c.cancelReason,
+    };
+  });
+}
+
+export async function createVendorContract(input: z.infer<typeof contractSchema>, garage: GarageSession) {
+  assertOwnerHuman(garage);
+  const db = getDb();
+  const [line] = await db.select().from(eventBudgetLines).where(eq(eventBudgetLines.id, input.budgetLineId)).limit(1);
+  if (!line) throw new EventFinanceError("LINE_NOT_FOUND", "Pos anggaran tidak ditemukan.", 404);
+  if (line.status !== "aktif") throw new EventFinanceError("LINE_ARCHIVED", "Pos anggaran sudah diarsip.", 409);
+  const [row] = await db
+    .insert(eventVendorContracts)
+    .values({
+      eventId: line.eventId,
+      budgetLineId: line.id,
+      vendor: input.vendor,
+      pic: input.pic?.trim() || null,
+      phone: input.phone?.trim() || null,
+      value: input.value,
+      terms: input.terms?.trim() || null,
+      dueDate: input.dueDate || null,
+      createdBy: garage.user.id,
+    })
+    .returning();
+  await audit(garage, "Tambah kontrak vendor event", `${row.vendor} · ${line.title}`, { eventId: line.eventId, contractId: row.id, value: row.value });
+  return { id: row.id };
+}
+
+export async function updateVendorContract(id: string, patch: z.infer<typeof contractPatchSchema>, garage: GarageSession) {
+  assertOwnerHuman(garage);
+  const db = getDb();
+  const [before] = await db.select().from(eventVendorContracts).where(eq(eventVendorContracts.id, id)).limit(1);
+  if (!before) throw new EventFinanceError("NOT_FOUND", "Kontrak tidak ditemukan.", 404);
+  if (before.status !== "aktif") throw new EventFinanceError("CONTRACT_CLOSED", "Kontrak yang sudah selesai/batal tidak bisa diubah.", 409);
+  const values: Partial<typeof eventVendorContracts.$inferInsert> = { updatedAt: new Date() };
+  if (patch.vendor !== undefined) values.vendor = patch.vendor;
+  if (patch.pic !== undefined) values.pic = patch.pic?.trim() || null;
+  if (patch.phone !== undefined) values.phone = patch.phone?.trim() || null;
+  if (patch.value !== undefined) values.value = patch.value;
+  if (patch.terms !== undefined) values.terms = patch.terms?.trim() || null;
+  if (patch.dueDate !== undefined) values.dueDate = patch.dueDate || null;
+  if (patch.status === "batal") {
+    const reason = patch.cancelReason?.trim();
+    if (!reason) throw new EventFinanceError("CANCEL_REASON_REQUIRED", "Alasan pembatalan kontrak wajib diisi.");
+    values.status = "batal";
+    values.cancelReason = reason;
+  } else if (patch.status === "selesai") {
+    values.status = "selesai";
+    values.doneNote = patch.doneNote?.trim() || null;
+  }
+  // Tidak menimpa perubahan status orang lain (dua layar bersamaan): hanya baris yang masih aktif.
+  const [row] = await db
+    .update(eventVendorContracts)
+    .set(values)
+    .where(and(eq(eventVendorContracts.id, id), eq(eventVendorContracts.status, "aktif")))
+    .returning();
+  if (!row) throw new EventFinanceError("CONTRACT_CLOSED", "Kontrak ini baru saja ditutup. Muat ulang.", 409);
+  const changed = Object.keys(values).filter((k) => k !== "updatedAt");
+  await audit(garage, values.status === "batal" ? "Batalkan kontrak vendor event" : values.status === "selesai" ? "Kontrak vendor event selesai" : "Ubah kontrak vendor event", row.vendor, {
+    eventId: row.eventId,
+    contractId: id,
+    before: Object.fromEntries(changed.map((k) => [k, (before as Record<string, unknown>)[k]])),
+    after: Object.fromEntries(changed.map((k) => [k, (row as Record<string, unknown>)[k]])),
+  });
+  return { id, status: row.status };
 }

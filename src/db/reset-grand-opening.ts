@@ -90,6 +90,14 @@ export const KEEP_TABLES = [
   "event_performers", "event_crew", "event_crew_tasks",
   // GIGS EO: anggaran event = rencana (bukan uang), tidak dihapus
   "event_budget_lines",
+  // Kontrak vendor per pos anggaran = kesepakatan persiapan acara (bukan uang), tidak dihapus
+  "event_vendor_contracts",
+  // Catatan panitia (rundown, kesiapan, porsi konsumsi tambahan) = persiapan acara, tidak dihapus
+  "event_crew_notes",
+  // Pengajuan dana panitia = catatan persiapan (bukan buku kas); yang disahkan sudah tercermin di Transparansi
+  "event_fund_requests",
+  // GIGS satu pintu: pendaftar kreator/sponsor/kru & transparansi publik = data persiapan acara, tidak dihapus
+  "event_registrations", "event_public_finance",
   // GIGS EO Fase 4: checklist operasional & evaluasi event = data persiapan/catatan (bukan transaksi)
   "event_ops_checks", "event_reviews",
   // Smart Partner Hub — master mitra resmi, akun, rekening, produk & histori harga
@@ -112,8 +120,8 @@ export const CLEAR_TABLES = [
   "event_sponsor_payments",
   // GIGS EO — pembayaran biaya event (berpasangan dengan baris buku kas yang ikut dihapus)
   "event_expense_payments",
-  // GIGS EO — check-in pintu hari-H (transaksi uji coba)
-  "event_checkins",
+  // GIGS EO — check-in pintu & log kejadian hari-H (catatan uji coba)
+  "event_checkins", "event_incidents",
   // kas & finance transaksional
   "cash_sessions", "cash_session_counts", "cash_session_final_snapshots", "cash_movements", "cash_ledger_entries", "cash_opening_certifications", "petty_cash_entries", "shift_incidents", "expenses", "supplier_invoices", "supplier_receivings",
   "supplier_receiving_items", "finance_daily_closings", "finance_monthly_closings", "financial_snapshots",

@@ -241,6 +241,30 @@ describe("Smart Partner Hub — Portal Mitra & isolasi", () => {
     await expect(d.delete(t.schema.partnerEvents)).rejects.toThrow();
   });
 
+  it("foto produk: mitra pemilik & Owner/Manajer boleh; mitra lain / Kasir ditolak tanpa menulis file", async () => {
+    const d = t.getDb();
+    const { eq } = await import("drizzle-orm");
+    let writes = 0;
+    const store = (url: string) => async () => {
+      writes += 1;
+      return url;
+    };
+    await expect(svc.setPartnerProductImage(linkA, store("/garage-uploads/menu/x.webp"), { partner: partnerSession(partnerB) })).rejects.toThrow(/tidak ditemukan/);
+    await expect(svc.setPartnerProductImage("bukan-uuid", store("/garage-uploads/menu/x.webp"), { partner: partnerSession(partnerA) })).rejects.toMatchObject({ code: "PRODUCT_NOT_FOUND" });
+    await expect(svc.setPartnerProductImage(linkA, store("/garage-uploads/menu/x.webp"), { garage: kasir() })).rejects.toThrow();
+    expect(writes).toBe(0);
+    await svc.setPartnerProductImage(linkA, store("/garage-uploads/menu/mitra-a.webp"), { partner: partnerSession(partnerA) });
+    const [afterPartner] = await d.select({ imageUrl: t.schema.menuItems.imageUrl }).from(t.schema.menuItems).where(eq(t.schema.menuItems.id, menuA));
+    expect(afterPartner.imageUrl).toBe("/garage-uploads/menu/mitra-a.webp");
+    await svc.setPartnerProductImage(linkA, store("/garage-uploads/menu/mgr-a.webp"), { garage: manager() });
+    const [afterStaff] = await d.select({ imageUrl: t.schema.menuItems.imageUrl }).from(t.schema.menuItems).where(eq(t.schema.menuItems.id, menuA));
+    expect(afterStaff.imageUrl).toBe("/garage-uploads/menu/mgr-a.webp");
+    expect(writes).toBe(2);
+    const events = await d.select().from(t.schema.partnerEvents).where(eq(t.schema.partnerEvents.kind, "product_photo"));
+    expect(events.map((e: { actorType: string }) => e.actorType)).toEqual(expect.arrayContaining(["partner"]));
+    expect(events).toHaveLength(2);
+  });
+
   it("keuangan per mitra: 2 × Es Krim Pokat = jual 44.000, HPP 38.000, profit 6.000", async () => {
     const from = new Date(Date.now() - 86_400_000);
     const to = new Date(Date.now() + 86_400_000);
@@ -1221,6 +1245,35 @@ describe("Smart Partner Hub — A7 settlement harian & pengingat (Owner 15 Nov 2
     expect(overview.settlements.find((row) => row.id === draft.id)).toMatchObject({ pendingAmount: 9_000 });
   });
 
+  it("HPP Mitra masuk laba SEKALI (biaya bahan, bukan opex) di tanggal penjualan — audit Owner 23 Nov 2026", async () => {
+    const { wibDayKey, wibDayStart } = await import("@/lib/partner-hub-rules");
+    const { eq, like } = await import("drizzle-orm");
+    const d = t.getDb();
+    const day = wibDayStart(new Date());
+    const [row] = await svc.listPartnerSettlements(outletId, mitra.id);
+    const [expense] = await d.select().from(t.schema.expenses).where(eq(t.schema.expenses.sourceDoc, `PSET:${row.settlement.settlementNo}`));
+    // Tanggal biaya = 12.00 WIB hari penjualan (bukan 00.00 hari berikutnya).
+    expect(new Date(expense.expenseDate).getTime()).toBe(day.getTime() + 12 * 3_600_000);
+
+    const fc = await import("@/lib/finance-control");
+    const core = await import("@/lib/finance-control-core");
+    const key = wibDayKey(day);
+    const config = { ...(await fc.loadFinanceConfig()), businessStartDate: "2026-01-01" };
+    const raw = (await fc.loadDayRaws(key, key)).get(key)!;
+    const partnerToday = (await d.select().from(t.schema.expenses).where(like(t.schema.expenses.sourceDoc, "PSET:%")))
+      .filter((e: { expenseDate: Date }) => wibDayKey(new Date(e.expenseDate)) === key)
+      .reduce((sum: number, e: { amount: number }) => sum + e.amount, 0);
+    expect(partnerToday).toBeGreaterThanOrEqual(9_000);
+    for (const cogsBasis of ["purchase", "recipe"] as const) {
+      const fig = core.computeDayFigure(raw, { ...config, cogsBasis });
+      expect(fig.cogsPartner).toBe(partnerToday);
+      // Tidak ada baris biaya operasional "HPP Mitra" lagi (dulu terhitung dua kali).
+      expect(fig.costLines["HPP Mitra"]).toBeUndefined();
+      const base = cogsBasis === "purchase" ? fig.purchaseBar + fig.purchaseDapur + fig.purchaseUmum : fig.cogsRecipe + fig.cogsShrinkage;
+      expect(fig.cogs).toBe(base + partnerToday);
+    }
+  });
+
   it("catatan PDF dikirim: siapa & kapan, hanya untuk staf", async () => {
     const [row] = await svc.listPartnerSettlements(outletId, mitra.id);
     await svc.recordSettlementPdfSent(row.settlement.id, "share", kasir());
@@ -1267,5 +1320,167 @@ describe("Smart Partner Hub — kontrol status dari daftar mitra", () => {
     await expect(svc.applyPartnerStatusAction(partnerB.id, "activate", "Masalah sudah selesai", owner())).rejects.toThrow(/Belum bisa diaktifkan/);
     for (const p of active) await svc.setPartnerProductActive(p.linkId, true, owner());
     await svc.applyPartnerStatusAction(partnerB.id, "activate", "Masalah sudah selesai", owner());
+  });
+});
+
+describe("Smart Partner Hub — produk mandiri mitra (pengajuan dari Portal Mitra)", () => {
+  it("mitra mengajukan → nonaktif & tersembunyi; minta perbaikan → ajukan ulang → Owner setujui → dijual", async () => {
+    const session = partnerSession(partnerB, "Dimsum Test");
+    const created = await svc.submitPartnerProductByPartner(session, {
+      name: "Siomay Udang",
+      category: "Dimsum",
+      description: "4 pcs siomay udang kukus",
+      note: "Bisa 30 porsi per malam",
+      variants: [{ label: "", unitCost: 18_000, sellPrice: 23_000 }],
+    });
+    expect(created.code).toBe("DSM-M01");
+    const d = t.getDb();
+    const { eq } = await import("drizzle-orm");
+    const [menu] = await d.select().from(t.schema.menuItems).where(eq(t.schema.menuItems.id, created.menuItemId));
+    // Belum disetujui: menu diarsipkan (tidak tampil di kasir/menu digital), tipe partner tanpa stasiun Bar/Dapur.
+    expect(menu).toMatchObject({ status: "archived", productType: "partner", station: "none", sku: "DSM-M01" });
+    const own = (await svc.listPartnerProducts(partnerB.id, { outletId, showCost: true })).find((p) => p.linkId === created.linkId)!;
+    expect(own).toMatchObject({ active: false, submissionStatus: "pending", submissionNote: "Bisa 30 porsi per malam" });
+    expect(own.variants).toEqual([{ variantId: "regular", label: "Regular", sellPrice: 23_000, unitCost: 18_000 }]);
+
+    // Antrean Owner (Dashboard & Kelola Mitra): menunggu terhitung, Kasir tidak boleh melihat.
+    const queue = await svc.listPartnerProductSubmissions(manager());
+    expect(queue).toMatchObject({ pending: 1, revision: 0, overdue: 0 });
+    expect(queue.items[0]).toMatchObject({ linkId: created.linkId, partnerName: "Mitra Dimsum", name: "Siomay Udang", sellPrice: 23_000, unitCost: 18_000, status: "pending" });
+    expect((await svc.listPartners(owner())).find((p) => p.id === partnerB.id)?.pendingSubmissions).toBe(1);
+    await expect(svc.listPartnerProductSubmissions(kasir())).rejects.toThrow(/Owner\/Manajer/);
+
+    // Isian tidak sah ditolak server (harga jual di bawah setor); kode berikutnya tidak bentrok.
+    await expect(svc.submitPartnerProductByPartner(session, { name: "X Produk", category: "Dimsum", variants: [{ label: "", unitCost: 10_000, sellPrice: 9_000 }] })).rejects.toThrow(/di bawah harga setor/);
+
+    // Mitra lain tidak bisa mengubah / menarik pengajuan ini; Kasir tidak bisa minta perbaikan.
+    await expect(svc.updatePartnerProductSubmission(partnerSession(partnerA), created.linkId, { name: "Hack", category: "Dimsum", variants: [{ label: "", unitCost: 1, sellPrice: 2 }] })).rejects.toMatchObject({ status: 404 });
+    await expect(svc.withdrawPartnerProductSubmission(partnerSession(partnerA), created.linkId)).rejects.toMatchObject({ status: 404 });
+    await expect(svc.requestPartnerProductRevision(created.linkId, "Foto kurang jelas", kasir())).rejects.toThrow(/Owner\/Manajer/);
+    await expect(svc.requestPartnerProductRevision(created.linkId, "x", manager())).rejects.toThrow(/perlu diperbaiki/);
+
+    await svc.requestPartnerProductRevision(created.linkId, "Harga jual terlalu tinggi", manager());
+    expect(await svc.listPartnerProductSubmissions(owner())).toMatchObject({ pending: 0, revision: 1 });
+    let row = (await svc.listPartnerProducts(partnerB.id, { outletId, showCost: true })).find((p) => p.linkId === created.linkId)!;
+    expect(row).toMatchObject({ submissionStatus: "revision", reviewNote: "Harga jual terlalu tinggi", active: false });
+
+    await svc.updatePartnerProductSubmission(session, created.linkId, {
+      name: "Siomay Udang Premium",
+      category: "Dimsum",
+      variants: [
+        { label: "Isi 4", unitCost: 18_000, sellPrice: 21_000 },
+        { label: "Isi 8", unitCost: 34_000, sellPrice: 40_000 },
+      ],
+    });
+    row = (await svc.listPartnerProducts(partnerB.id, { outletId, showCost: true })).find((p) => p.linkId === created.linkId)!;
+    expect(row.name).toBe("Siomay Udang Premium");
+    expect(row.submissionStatus).toBe("pending");
+    expect(row.variants.map((v) => `${v.variantId}:${v.unitCost}/${v.sellPrice}`)).toEqual(["isi-4:18000/21000", "isi-8:34000/40000"]);
+
+    // Hanya Owner menyetujui; setelah disetujui menu aktif dan mitra tidak bisa mengubah/menarik lagi.
+    await expect(svc.setPartnerProductActive(created.linkId, true, manager())).rejects.toThrow(/Owner/);
+    await svc.setPartnerProductActive(created.linkId, true, owner());
+    const [approvedMenu] = await d.select().from(t.schema.menuItems).where(eq(t.schema.menuItems.id, created.menuItemId));
+    expect(approvedMenu.status).toBe("active");
+    row = (await svc.listPartnerProducts(partnerB.id, { outletId, showCost: true })).find((p) => p.linkId === created.linkId)!;
+    expect(row).toMatchObject({ active: true, submissionStatus: "approved" });
+    expect((await svc.listPartnerProductSubmissions(owner())).items.some((i) => i.linkId === created.linkId)).toBe(false);
+    await expect(svc.updatePartnerProductSubmission(session, created.linkId, { name: "Ubah", category: "Dimsum", variants: [{ label: "", unitCost: 1, sellPrice: 2 }] })).rejects.toMatchObject({ status: 409 });
+    await expect(svc.withdrawPartnerProductSubmission(session, created.linkId)).rejects.toMatchObject({ status: 409 });
+    const events = await svc.listPartnerEvents(partnerB.id, owner());
+    expect(events.map((e) => e.kind)).toEqual(expect.arrayContaining(["product_submitted", "product_revision_requested", "product_resubmitted", "product_approved"]));
+  });
+
+  it("tarik pengajuan: hilang dari daftar, tidak bisa disetujui; batas pengajuan terbuka per mitra", async () => {
+    const session = partnerSession(partnerB, "Dimsum Test");
+    const draft = await svc.submitPartnerProductByPartner(session, { name: "Lumpia Kulit Tahu", category: "Dimsum", variants: [{ label: "", unitCost: 12_000, sellPrice: 15_000 }] });
+    expect(draft.code).toBe("DSM-M02");
+    await svc.withdrawPartnerProductSubmission(session, draft.linkId);
+    expect((await svc.listPartnerProducts(partnerB.id, { outletId, showCost: true })).some((p) => p.linkId === draft.linkId)).toBe(false);
+    await expect(svc.setPartnerProductActive(draft.linkId, true, owner())).rejects.toThrow(/ditarik/);
+    await expect(svc.withdrawPartnerProductSubmission(session, draft.linkId)).rejects.toMatchObject({ status: 404 });
+
+    // Tarik vs setujui bersamaan: hasil akhirnya tidak pernah "ditarik tapi aktif / menu aktif".
+    const raced = await svc.submitPartnerProductByPartner(session, { name: "Hakau Udang", category: "Dimsum", variants: [{ label: "", unitCost: 14_000, sellPrice: 18_000 }] });
+    const outcomes = await Promise.allSettled([svc.withdrawPartnerProductSubmission(session, raced.linkId), svc.setPartnerProductActive(raced.linkId, true, owner())]);
+    expect(outcomes.filter((o) => o.status === "fulfilled")).toHaveLength(1);
+    const d = t.getDb();
+    const { eq } = await import("drizzle-orm");
+    const [racedLink] = await d.select().from(t.schema.partnerProductLinks).where(eq(t.schema.partnerProductLinks.id, raced.linkId));
+    const [racedMenu] = await d.select().from(t.schema.menuItems).where(eq(t.schema.menuItems.id, raced.menuItemId));
+    if (racedLink.submissionStatus === "withdrawn") {
+      expect(racedLink.active).toBe(false);
+      expect(racedMenu.status).toBe("archived");
+    } else {
+      expect(racedLink).toMatchObject({ active: true, submissionStatus: "approved" });
+      // Sudah disetujui: dinonaktifkan lagi agar tidak mengganggu hitungan batas pengajuan di bawah.
+      await svc.setPartnerProductActive(raced.linkId, false, owner());
+    }
+
+    const { MAX_OPEN_PARTNER_SUBMISSIONS } = await import("@/lib/partner-product-submission");
+    for (let i = 0; i < MAX_OPEN_PARTNER_SUBMISSIONS; i += 1) {
+      await svc.submitPartnerProductByPartner(session, { name: `Produk Uji ${i}`, category: "Dimsum", variants: [{ label: "", unitCost: 1_000, sellPrice: 2_000 }] });
+    }
+    await expect(svc.submitPartnerProductByPartner(session, { name: "Satu lagi", category: "Dimsum", variants: [{ label: "", unitCost: 1_000, sellPrice: 2_000 }] })).rejects.toMatchObject({ status: 409 });
+    // Mitra nonaktif tidak bisa mengajukan.
+    await expect(svc.submitPartnerProductByPartner({ ...session, partner: { ...session.partner, status: "nonaktif" } }, { name: "Produk", category: "Dimsum", variants: [{ label: "", unitCost: 1, sellPrice: 2 }] })).rejects.toMatchObject({ status: 403 });
+  });
+});
+
+describe("Smart Partner Hub — pisah bill setelah setoran (audit Owner 23 Nov 2026)", () => {
+  it("item mitra yang sudah masuk setoran tidak bisa dipisah sebagian; pindah utuh tidak membuat setoran kedua", async () => {
+    await setHub(true);
+    const { wibDayStart } = await import("@/lib/partner-hub-rules");
+    const { eq } = await import("drizzle-orm");
+    const d = t.getDb();
+    const row = await svc.createPartner({ code: "SPL", name: "Mitra Pisah Bill" }, manager());
+    const mitra = { id: row.id, code: row.code };
+    await svc.updatePartnerProfile(row.id, { phone: "081234500099", terms: "Uji pisah bill." }, manager());
+    const bank = await svc.addPartnerBankAccount(row.id, { bankName: "BNI", accountName: "Pisah", accountNumber: "8888000099" }, manager());
+    await svc.verifyPartnerBankAccount(bank.id, owner());
+    await svc.createPartnerAccount(row.id, { phone: "081277700099", displayName: "Akun Mitra Pisah", pin: "135790" }, manager());
+    const product = await svc.createPartnerProduct(
+      row.id,
+      { code: "SPL-001", name: "Dimsum Pisah", category: "Dimsum", variants: [{ variantId: "reg", label: "Regular", unitCost: 22_000, sellPrice: 25_000 }] },
+      manager(),
+    );
+    await svc.setPartnerProductActive(product.linkId, true, owner());
+    await svc.changePartnerStatus(row.id, "verifikasi", "data lengkap", manager());
+    await svc.changePartnerStatus(row.id, "disetujui", "kontrak oke", owner());
+    await svc.changePartnerStatus(row.id, "aktif", "uji order lulus", owner());
+    await svc.setPartnerOperationalStatus(row.id, "buka", { garage: manager() });
+
+    const created = await garageSvc.createCustomerOrder({
+      outletId,
+      customerMode: "guest",
+      guestName: "Tamu Pisah",
+      orderType: "dine-in",
+      tableLabel: "Meja 09",
+      paymentMethod: "Cash",
+      source: "qr_table",
+      // Bill asal wajib menyisakan satu item: kopi tetap di bill asal.
+      items: [
+        { itemId: "itm-coffee", variantId: "reg", qty: 1 },
+        { itemId: product.menuItemId, variantId: "reg", qty: 2 },
+      ],
+    } as never);
+    const orderId = (created as { order: { id: string } }).order.id;
+    await garageSvc.updateCustomerOrderStatus(orderId, { action: "accept" }, kasir());
+    const ticket = (await svc.listTicketsForPartner(row.id, "active"))[0];
+    for (const action of ["accept", "ready"] as const) await svc.actOnPartnerTicket(partnerSession(mitra), ticket.ticketNo, action);
+
+    const from = wibDayStart(new Date());
+    const to = new Date(from.getTime() + 86_400_000);
+    const settlement = await svc.createPartnerSettlement({ partnerId: row.id, from, to }, kasir());
+    expect(settlement.liabilityTotal).toBe(44_000);
+    await svc.approvePartnerSettlement(settlement.id, owner());
+
+    const item = (await d.select().from(t.schema.orderItems).where(eq(t.schema.orderItems.orderId, orderId))).find((x: { menuItemId: string | null }) => x.menuItemId === product.menuItemId)!;
+    await expect(garageSvc.splitCustomerOrder(orderId, { items: [{ orderItemId: item.id, qty: 1 }] }, owner())).rejects.toThrow(/sudah masuk setoran mitra/);
+    // Pindah utuh tetap boleh: baris mitra yang sama ikut bill baru, tidak ada baris baru yang bisa disetor lagi.
+    await garageSvc.splitCustomerOrder(orderId, { items: [{ orderItemId: item.id, qty: 2 }] }, owner());
+    const lines = await d.select().from(t.schema.partnerOrderLines).where(eq(t.schema.partnerOrderLines.partnerId, row.id));
+    expect(lines).toHaveLength(1);
+    await expect(svc.createPartnerSettlement({ partnerId: row.id, from, to }, kasir())).rejects.toThrow(/Tidak ada transaksi/);
   });
 });

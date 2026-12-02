@@ -817,6 +817,10 @@ export const wifiAccessLogs = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),
+    // "member" (login member) atau "guest" (masuk cepat: nama + WA, bukan baris customers).
+    kind: text("kind").notNull().default("member"),
+    guestName: text("guest_name"),
+    guestPhone: text("guest_phone"),
     mac: text("mac"),
     ip: text("ip"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -824,6 +828,7 @@ export const wifiAccessLogs = pgTable(
   (table) => ({
     customerIdx: index("wifi_access_logs_customer_idx").on(table.customerId),
     createdIdx: index("wifi_access_logs_created_idx").on(table.createdAt),
+    guestPhoneIdx: index("wifi_access_logs_guest_phone_idx").on(table.guestPhone),
   }),
 );
 
@@ -3802,6 +3807,9 @@ export const candidates = pgTable(
     // Diterima → dijadikan karyawan (Payroll V2 / absen): kode karyawan & waktu.
     hiredAt: timestamp("hired_at", { withTimezone: true }),
     hiredEmployeeCode: text("hired_employee_code"),
+    // Waktu status terakhir berubah (Owner 19 Nov 2026): dasar masa simpan berkas pelamar ditolak/talent pool,
+    // supaya catatan/skor yang diubah belakangan tidak memperpanjang masa simpan.
+    statusChangedAt: timestamp("status_changed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -5488,10 +5496,20 @@ export const partnerProductLinks = pgTable(
     approvedAt: timestamp("approved_at", { withTimezone: true }),
     availabilityUpdatedAt: timestamp("availability_updated_at", { withTimezone: true }),
     availabilityUpdatedBy: text("availability_updated_by"),
+    // Produk mandiri mitra (Nov 2026): NULL = didaftarkan staf; pending | revision | approved | withdrawn = diajukan mitra.
+    submissionStatus: text("submission_status"),
+    submissionNote: text("submission_note"),
+    reviewNote: text("review_note"),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => ({
+    submissionStatusCheck: check(
+      "partner_product_links_submission_status_check",
+      sql`${table.submissionStatus} is null or ${table.submissionStatus} in ('pending','revision','approved','withdrawn')`,
+    ),
     menuItemIdx: uniqueIndex("partner_product_links_menu_item_idx").on(table.menuItemId),
     partnerIdx: index("partner_product_links_partner_idx").on(table.partnerId),
     codeIdx: uniqueIndex("partner_product_links_code_idx").on(table.code),
@@ -5767,6 +5785,11 @@ export const eventSponsors = pgTable(
     contactName: text("contact_name"),
     contactPhone: text("contact_phone"),
     packageName: text("package_name"),
+    // Tampilan publik (owner 17 Nov 2026): logo + tautan, tampil di website event hanya bila dicentang.
+    logoUrl: text("logo_url"),
+    websiteUrl: text("website_url"),
+    instagram: text("instagram"),
+    showOnWebsite: boolean("show_on_website").notNull().default(false),
     // Nilai UANG yang disepakati (rupiah). Sponsor barang dicatat terpisah.
     agreedAmount: integer("agreed_amount").notNull().default(0),
     // aktif | selesai | batal
@@ -5899,6 +5922,13 @@ export const eventPerformers = pgTable(
     // band | standup | akustik | dj | kreator
     kind: text("kind").notNull(),
     genre: text("genre"),
+    // Kartu lineup website (owner 17 Nov 2026): logo unggahan + baris kecil di bawah nama.
+    logoUrl: text("logo_url"),
+    // Foto latar kartu lineup halaman event GIGS (Owner 19 Nov 2026); kosong = foto umum platform.
+    photoUrl: text("photo_url"),
+    tagline: text("tagline"),
+    // Nama talent di platform GIGS saat diimpor: tetap dikenali walau Owner mengganti nama (mis. SURAU → SURAI).
+    platformName: text("platform_name"),
     contactName: text("contact_name"),
     contactPhone: text("contact_phone"),
     instagram: text("instagram"),
@@ -5946,6 +5976,8 @@ export const eventCrew = pgTable(
     role: text("role").notNull(),
     phone: text("phone"),
     duties: text("duties"),
+    // Akun login Garage OS panitia (Owner menautkan; opsional). Membuka halaman /panitia untuk event ini saja.
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
     // aktif | nonaktif
     status: text("status").notNull().default("aktif"),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
@@ -5955,6 +5987,7 @@ export const eventCrew = pgTable(
   (table) => ({
     eventIdx: index("event_crew_event_idx").on(table.eventName),
     eventIdIdx: index("event_crew_event_id_idx").on(table.eventId),
+    userIdx: index("event_crew_user_idx").on(table.userId),
     statusCheck: check("event_crew_status_check", sql`${table.status} in ('aktif','nonaktif')`),
   }),
 );
@@ -6020,6 +6053,43 @@ export const eventBudgetLines = pgTable(
       "event_budget_lines_category_check",
       sql`${table.category} in ('honor','sound','venue','dekorasi','promosi','konsumsi','keamanan','perizinan','transport','lain')`,
     ),
+  }),
+);
+
+// Kontrak vendor per pos anggaran event (Owner 20 Nov 2026, pindahan Dashboard Penyelenggara platform).
+// Hanya kesepakatan (nilai, syarat, tenggat); uang tetap lewat pembayaran pos (`event_expense_payments`).
+export const eventVendorContracts = pgTable(
+  "event_vendor_contracts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "restrict" }),
+    budgetLineId: uuid("budget_line_id")
+      .notNull()
+      .references(() => eventBudgetLines.id, { onDelete: "restrict" }),
+    vendor: text("vendor").notNull(),
+    pic: text("pic"),
+    phone: text("phone"),
+    value: integer("value").notNull().default(0),
+    terms: text("terms"),
+    dueDate: date("due_date"),
+    // aktif | selesai | batal
+    status: text("status").notNull().default("aktif"),
+    doneNote: text("done_note"),
+    cancelReason: text("cancel_reason"),
+    // Asal impor Dashboard Penyelenggara platform ("contract:<id>") — mencegah impor dobel.
+    platformRef: text("platform_ref"),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    eventIdx: index("event_vendor_contracts_event_idx").on(table.eventId),
+    platformRefIdx: uniqueIndex("event_vendor_contracts_platform_ref_idx").on(table.eventId, table.platformRef).where(sql`${table.platformRef} IS NOT NULL`),
+    lineIdx: index("event_vendor_contracts_line_idx").on(table.budgetLineId),
+    valueCheck: check("event_vendor_contracts_value_check", sql`${table.value} >= 0`),
+    statusCheck: check("event_vendor_contracts_status_check", sql`${table.status} in ('aktif','selesai','batal')`),
   }),
 );
 
@@ -6115,6 +6185,36 @@ export const eventOpsChecks = pgTable(
   }),
 );
 
+// Log kejadian Hari-H (Owner 20 Nov 2026, pindahan Dashboard Penyelenggara platform): append-only, ditandai selesai.
+export const eventIncidents = pgTable(
+  "event_incidents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    // keamanan | kesehatan | teknis | kerumunan | cuaca | lainnya
+    type: text("type").notNull(),
+    // rendah | sedang | tinggi
+    severity: text("severity").notNull().default("sedang"),
+    note: text("note").notNull(),
+    reportedBy: text("reported_by").references(() => user.id, { onDelete: "set null" }),
+    reportedByName: text("reported_by_name"),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    resolvedBy: text("resolved_by").references(() => user.id, { onDelete: "set null" }),
+    resolution: text("resolution"),
+    // Asal impor Dashboard Penyelenggara platform ("log:<id>") — mencegah impor dobel.
+    platformRef: text("platform_ref"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    eventIdx: index("event_incidents_event_idx").on(table.eventId, table.createdAt),
+    platformRefIdx: uniqueIndex("event_incidents_platform_ref_idx").on(table.eventId, table.platformRef).where(sql`${table.platformRef} IS NOT NULL`),
+    typeCheck: check("event_incidents_type_check", sql`${table.type} in ('keamanan','kesehatan','teknis','kerumunan','cuaca','lainnya')`),
+    severityCheck: check("event_incidents_severity_check", sql`${table.severity} in ('rendah','sedang','tinggi')`),
+  }),
+);
+
 export const eventReviews = pgTable(
   "event_reviews",
   {
@@ -6134,5 +6234,114 @@ export const eventReviews = pgTable(
   (table) => ({
     eventIdx: uniqueIndex("event_reviews_event_idx").on(table.eventId),
     ratingCheck: check("event_reviews_rating_check", sql`${table.rating} is null or (${table.rating} between 1 and 5)`),
+  }),
+);
+
+// ─── GIGS satu pintu, Owner 18 Nov 2026: pendaftaran kreator/sponsor/kru di Garage OS ───
+// Form halaman event platform (/event/<slug>/daftar) mengirim ke Garage lewat Caddy. Kode edit hanya disimpan sebagai
+// HMAC (`code_hash`). Disetujui Owner → baris penampil/sponsor/panitia dibuat & ditautkan (linked_*). Tidak pernah dihapus.
+export const eventRegistrations = pgTable(
+  "event_registrations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id").references(() => events.id, { onDelete: "set null" }),
+    eventName: text("event_name").notNull(),
+    // creator | sponsor | crew
+    type: text("type").notNull(),
+    // diajukan | revisi | disetujui | ditolak
+    status: text("status").notNull().default("diajukan"),
+    codeHash: text("code_hash").notNull(),
+    name: text("name").notNull(),
+    pic: text("pic").notNull(),
+    whatsapp: text("whatsapp").notNull(),
+    instagram: text("instagram"),
+    description: text("description"),
+    category: text("category"),
+    address: text("address"),
+    amount: bigint("amount", { mode: "number" }),
+    members: integer("members"),
+    role: text("role"),
+    attendance: text("attendance"),
+    portfolio: text("portfolio"),
+    tech: text("tech"),
+    diet: text("diet"),
+    consent: boolean("consent").notNull().default(false),
+    logoUrl: text("logo_url"),
+    setlist: jsonb("setlist").$type<Array<{ title: string; writer: string; kind: "original" | "cover" }>>().notNull().default([]),
+    reviewNote: text("review_note"),
+    reviewedBy: text("reviewed_by").references(() => user.id, { onDelete: "set null" }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    linkedPerformerId: uuid("linked_performer_id").references(() => eventPerformers.id, { onDelete: "set null" }),
+    linkedSponsorId: uuid("linked_sponsor_id").references(() => eventSponsors.id, { onDelete: "set null" }),
+    linkedCrewId: uuid("linked_crew_id").references(() => eventCrew.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    eventIdx: index("event_registrations_event_idx").on(table.eventId, table.type, table.status),
+    typeCheck: check("event_registrations_type_check", sql`${table.type} in ('creator','sponsor','crew')`),
+    statusCheck: check("event_registrations_status_check", sql`${table.status} in ('diajukan','revisi','disetujui','ditolak')`),
+  }),
+);
+
+// ─── GIGS satu pintu, Owner 18 Nov 2026: transparansi dana publik diisi bebas oleh Owner ───
+// Satu baris per event. `data` = target, pos RAB, dana masuk/keluar, catatan (divalidasi Zod di service). Halaman event
+// platform membacanya lewat Caddy (config.finance + sponsor/summary) bila `enabled`. BUKAN buku kas (tidak ada uang bergerak).
+export const eventPublicFinance = pgTable("event_public_finance", {
+  eventId: uuid("event_id")
+    .primaryKey()
+    .references(() => events.id, { onDelete: "cascade" }),
+  enabled: boolean("enabled").notNull().default(false),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+  updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Catatan panitia per event (Owner 22 Nov 2026, pindahan Dashboard Penyelenggara platform): catatan rundown & kesiapan
+// + porsi konsumsi tambahan (MC, tamu). Satu baris per event master. `revision` = kunci optimis (simpan dari 2 layar
+// tidak saling menimpa diam-diam). Bukan uang.
+export const eventCrewNotes = pgTable("event_crew_notes", {
+  eventId: uuid("event_id")
+    .primaryKey()
+    .references(() => events.id, { onDelete: "cascade" }),
+  rundown: text("rundown").notNull().default(""),
+  readiness: text("readiness").notNull().default(""),
+  extraPortions: integer("extra_portions").notNull().default(0),
+  revision: integer("revision").notNull().default(0),
+  updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
+  updatedByName: text("updated_by_name"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Pengajuan dana panitia (Owner 23 Nov 2026, pindahan Dashboard Penyelenggara): Ketua/Bendahara panitia mengajukan dana
+// masuk/keluar + bukti; Owner mengesahkan → baris Transparansi (catatan publik), BUKAN buku kas. Bukti = berkas privat.
+export const eventFundRequests = pgTable(
+  "event_fund_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    date: date("date", { mode: "string" }).notNull(),
+    amount: integer("amount").notNull(),
+    party: text("party").notNull().default(""),
+    budgetCode: text("budget_code"),
+    payKind: text("pay_kind").notNull().default(""),
+    description: text("description").notNull().default(""),
+    proofFile: text("proof_file"),
+    status: text("status").notNull().default("diajukan"),
+    submittedBy: text("submitted_by").references(() => user.id, { onDelete: "set null" }),
+    submittedByName: text("submitted_by_name").notNull(),
+    decidedBy: text("decided_by").references(() => user.id, { onDelete: "set null" }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    decisionNote: text("decision_note"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    eventIdx: index("event_fund_requests_event_idx").on(table.eventId, table.status),
+    kindCheck: check("event_fund_requests_kind_check", sql`${table.kind} in ('masuk','keluar')`),
+    statusCheck: check("event_fund_requests_status_check", sql`${table.status} in ('diajukan','disahkan','ditolak')`),
+    amountCheck: check("event_fund_requests_amount_check", sql`${table.amount} > 0`),
   }),
 );

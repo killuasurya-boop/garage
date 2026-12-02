@@ -30,8 +30,9 @@ import {
   wibDate,
   type SponsorStatus,
 } from "@/lib/event-sponsor-rules";
-import { EventRefError, listMasterEvents, resolveEventRef } from "@/lib/event-master";
+import { EventRefError, findEventForPlatform, listMasterEvents, resolveEventRef } from "@/lib/event-master";
 import { createAuditLog } from "@/lib/garage-service";
+import { parseInstagramHandle } from "@/lib/gigs-lineup";
 import type { GarageSession } from "@/lib/server-auth";
 
 // =============================================================================
@@ -81,21 +82,53 @@ export const sponsorInputSchema = z.object({
   contactName: optionalText(80),
   contactPhone: optionalText(24),
   packageName: optionalText(60),
-  agreedAmount: z.number().int("Nilai kesepakatan harus rupiah bulat.").min(0).max(10_000_000_000),
+  // Tampilan publik: tautan https (opsional) + tampil di website event (default tidak).
+  websiteUrl: z
+    .string()
+    .trim()
+    .max(300)
+    .refine((v) => v === "" || /^https:\/\/[^\s"'<>]+$/.test(v), "Tautan harus diawali https://")
+    .nullable()
+    .optional(),
+  // Akun Instagram ("@akun" / tautan profil); di website, klik logo sponsor membuka profil ini.
+  instagram: optionalText(80),
+  showOnWebsite: z.boolean().optional(),
+  agreedAmount: z.number().int("Nilai kesepakatan harus rupiah bulat.").min(0).max(2_000_000_000, "Maksimal Rp2.000.000.000."),
   notes: optionalText(1000),
 });
 export type SponsorInput = z.infer<typeof sponsorInputSchema>;
 
 export const sponsorUpdateSchema = sponsorInputSchema.partial();
 
+// "Tempel daftar" (Owner 17 Nov 2026): banyak sponsor sekaligus untuk satu event.
+export const sponsorBulkSchema = z.object({
+  eventId: z.string().uuid().nullable().optional(),
+  eventName: z.string().trim().min(2, "Nama event wajib diisi.").max(120),
+  showOnWebsite: z.boolean().default(false),
+  rows: z
+    .array(
+      z.object({
+        line: z.number().int().min(1).max(100_000).optional(),
+        name: sponsorInputSchema.shape.name,
+        packageName: sponsorInputSchema.shape.packageName,
+        agreedAmount: sponsorInputSchema.shape.agreedAmount,
+        instagram: sponsorInputSchema.shape.instagram,
+        contactName: sponsorInputSchema.shape.contactName,
+        contactPhone: sponsorInputSchema.shape.contactPhone,
+      }),
+    )
+    .min(1, "Tidak ada baris untuk disimpan.")
+    .max(100, "Maksimal 100 baris sekali tempel."),
+});
+
 export const installmentsSchema = z.object({
   installments: z
-    .array(z.object({ label: z.string().trim().min(1).max(40), amount: z.number().int().positive(), dueDate: dateString }))
+    .array(z.object({ label: z.string().trim().min(1).max(40), amount: z.number().int().positive().max(2_000_000_000, "Maksimal Rp2.000.000.000."), dueDate: dateString }))
     .max(24, "Maksimal 24 cicilan."),
 });
 
 export const paymentSchema = z.object({
-  amount: z.number().int("Nominal harus rupiah bulat.").positive("Nominal harus lebih dari 0."),
+  amount: z.number().int("Nominal harus rupiah bulat.").positive("Nominal harus lebih dari 0.").max(2_000_000_000, "Maksimal Rp2.000.000.000."),
   receivedAt: z.string().datetime({ offset: true }).or(dateString),
   reference: z.string().trim().min(4, "Nomor referensi mutasi minimal 4 karakter.").max(80),
   note: optionalText(300),
@@ -113,7 +146,7 @@ export const inkindSchema = z.object({
   item: z.string().trim().min(2, "Nama barang wajib diisi.").max(120),
   qty: z.number().int().positive().max(1_000_000),
   unit: optionalText(20),
-  estimatedValue: z.number().int().min(0).max(10_000_000_000),
+  estimatedValue: z.number().int().min(0).max(2_000_000_000, "Maksimal Rp2.000.000.000."),
   receivedAt: dateString.nullable().optional(),
   note: optionalText(300),
 });
@@ -181,6 +214,10 @@ function buildView(row: SponsorRow, children: Awaited<ReturnType<typeof loadChil
     contactName: row.contactName,
     contactPhone: row.contactPhone,
     packageName: row.packageName,
+    logoUrl: row.logoUrl,
+    websiteUrl: row.websiteUrl,
+    instagram: row.instagram,
+    showOnWebsite: row.showOnWebsite,
     status: row.status as SponsorStatus,
     notes: row.notes,
     cancelReason: row.cancelReason,
@@ -283,6 +320,15 @@ function cleanInput(input: Partial<SponsorInput>) {
     }
   }
   if (input.packageName !== undefined) out.packageName = input.packageName?.trim() || null;
+  if (input.websiteUrl !== undefined) out.websiteUrl = input.websiteUrl?.trim() || null;
+  if (input.showOnWebsite !== undefined) out.showOnWebsite = input.showOnWebsite;
+  if (input.instagram !== undefined) {
+    try {
+      out.instagram = parseInstagramHandle(input.instagram);
+    } catch {
+      throw new SponsorError("INVALID_INSTAGRAM", "Akun Instagram sponsor tidak valid.");
+    }
+  }
   if (input.agreedAmount !== undefined) out.agreedAmount = input.agreedAmount;
   if (input.notes !== undefined) out.notes = input.notes?.trim() || null;
   return out;
@@ -324,6 +370,62 @@ export async function createSponsor(input: SponsorInput, garage: GarageSession, 
   return getSponsor(row.id, garage, now);
 }
 
+/**
+ * Simpan banyak sponsor sekaligus. Semua baris divalidasi dulu (WA, Instagram); satu salah = tidak ada yang disimpan.
+ * Nama yang sudah ada di event (selain yang batal) dilewati. Hanya KESEPAKATAN: tidak ada uang masuk / baris buku kas
+ * (uang tetap dicatat per pembayaran di detail sponsor). Tiap baris lewat createSponsor (audit per baris).
+ */
+export async function bulkCreateSponsors(input: z.infer<typeof sponsorBulkSchema>, garage: GarageSession, now = new Date()) {
+  assertOwnerHuman(garage);
+  const errors: string[] = [];
+  input.rows.forEach((row, index) => {
+    try {
+      cleanInput({ contactPhone: row.contactPhone, instagram: row.instagram });
+    } catch (error) {
+      errors.push(`Baris ${row.line ?? index + 1}: ${error instanceof Error ? error.message : "tidak valid"}`);
+    }
+  });
+  if (errors.length) throw new SponsorError("ROWS_INVALID", `Belum disimpan. Perbaiki dulu: ${errors.slice(0, 8).join(" · ")}`, 400);
+  const target = await withEventRef({}, { eventId: input.eventId ?? null, eventName: input.eventName });
+  const existing = await getDb()
+    .select({ name: eventSponsors.name })
+    .from(eventSponsors)
+    .where(
+      and(
+        target.eventId ? eq(eventSponsors.eventId, target.eventId) : and(isNull(eventSponsors.eventId), eq(eventSponsors.eventName, target.eventName!)),
+        sql`${eventSponsors.status} <> 'batal'`,
+      ),
+    );
+  const names = new Set(existing.map((r) => r.name.trim().toLowerCase()));
+  const created: string[] = [];
+  const skipped: string[] = [];
+  for (const row of input.rows) {
+    const key = row.name.trim().toLowerCase();
+    if (names.has(key)) {
+      skipped.push(row.name);
+      continue;
+    }
+    await createSponsor(
+      {
+        eventId: target.eventId ?? null,
+        eventName: target.eventName!,
+        name: row.name,
+        packageName: row.packageName,
+        agreedAmount: row.agreedAmount,
+        instagram: row.instagram,
+        contactName: row.contactName,
+        contactPhone: row.contactPhone,
+        showOnWebsite: input.showOnWebsite,
+      },
+      garage,
+      now,
+    );
+    names.add(key);
+    created.push(row.name);
+  }
+  return { created, skipped };
+}
+
 export async function updateSponsor(id: string, input: Partial<SponsorInput>, garage: GarageSession) {
   assertOwnerHuman(garage);
   const db = getDb();
@@ -338,10 +440,67 @@ export async function updateSponsor(id: string, input: Partial<SponsorInput>, ga
   await db.update(eventSponsors).set({ ...values, updatedAt: new Date() }).where(eq(eventSponsors.id, id));
   await audit(garage, "Sponsor diubah", before.sponsorNo, {
     sponsorId: id,
-    before: { name: before.name, eventName: before.eventName, packageName: before.packageName, agreedAmount: before.agreedAmount },
+    before: {
+      name: before.name,
+      eventName: before.eventName,
+      packageName: before.packageName,
+      agreedAmount: before.agreedAmount,
+      websiteUrl: before.websiteUrl,
+      instagram: before.instagram,
+      showOnWebsite: before.showOnWebsite,
+    },
     after: values,
   });
   return getSponsor(id, garage);
+}
+
+/** Logo sponsor (webp di /garage-uploads/event-sponsor) atau null = hapus. Tidak menyentuh uang. */
+export async function setSponsorLogo(id: string, logoUrl: string | null, garage: GarageSession) {
+  assertOwnerHuman(garage);
+  const db = getDb();
+  const before = await loadSponsor(db, id);
+  await db.update(eventSponsors).set({ logoUrl, updatedAt: new Date() }).where(eq(eventSponsors.id, id));
+  await audit(garage, logoUrl ? "Logo sponsor diganti" : "Logo sponsor dihapus", before.sponsorNo, {
+    sponsorId: id,
+    before: { logoUrl: before.logoUrl },
+    after: { logoUrl },
+  });
+  return getSponsor(id, garage);
+}
+
+// ─── Website (publik) ───────────────────────────────────────────────────────
+
+export type PublicSponsor = { name: string; logo: string | null; url: string | null; instagram: string | null; packageName: string | null };
+
+/**
+ * Sponsor yang dicentang "tampil di website" untuk event GIGS di beranda (slug platform → master, lalu nama).
+ * Hanya nama, logo, tautan, paket — TIDAK PERNAH nilai uang, kontak, atau catatan. Sponsor batal tidak tampil.
+ */
+export async function publicSponsorsFor(platform: { slug: string; name: string }): Promise<PublicSponsor[]> {
+  const master = await findEventForPlatform(platform).catch(() => null);
+  const name = (master?.title ?? platform.name).trim();
+  if (!name) return [];
+  const rows = await getDb()
+    .select({
+      name: eventSponsors.name,
+      logoUrl: eventSponsors.logoUrl,
+      websiteUrl: eventSponsors.websiteUrl,
+      instagram: eventSponsors.instagram,
+      packageName: eventSponsors.packageName,
+    })
+    .from(eventSponsors)
+    .where(
+      and(
+        master
+          ? sql`(${eventSponsors.eventId} = ${master.id} or (${eventSponsors.eventId} is null and lower(${eventSponsors.eventName}) = lower(${name})))`
+          : sql`lower(${eventSponsors.eventName}) = lower(${name})`,
+        eq(eventSponsors.showOnWebsite, true),
+        sql`${eventSponsors.status} <> 'batal'`,
+      ),
+    )
+    .orderBy(asc(eventSponsors.createdAt))
+    .limit(24);
+  return rows.map((r) => ({ name: r.name, logo: r.logoUrl, url: r.websiteUrl, instagram: r.instagram, packageName: r.packageName }));
 }
 
 export async function setSponsorStatus(id: string, status: SponsorStatus, reason: string | null, garage: GarageSession) {

@@ -38,6 +38,8 @@ const env = {
   BETTER_AUTH_URL: `http://127.0.0.1:${port}`,
   NEXT_PUBLIC_GARAGE_PUBLIC_BASE_URL: `http://127.0.0.1:${port}`,
   BETTER_AUTH_SECRET: process.env.E2E_AUTH_SECRET,
+  // Platform GIGS tiruan di E2E: tombol impor platform tetap tampil supaya fitur impor teruji (produksi: platform mati).
+  NEXT_PUBLIC_EVENT_PLATFORM_RETIRED: "0",
   GARAGE_MEMBER_SEED_PASSWORD: process.env.GARAGE_SEED_PASSWORD,
   GARAGE_POS_API_KEY: `e2e-${process.env.E2E_AUTH_SECRET?.slice(0, 12)}`,
   NEXT_TELEMETRY_DISABLED: "1",
@@ -48,6 +50,9 @@ const env = {
   MEMBER_GOOGLE_CLIENT_ID: "e2e-client.apps.googleusercontent.com",
   MEMBER_GOOGLE_CLIENT_SECRET: "e2e-secret",
   MEMBER_GOOGLE_TEST_ENDPOINT: "http://127.0.0.1:3199",
+  // Platform GIGS palsu lokal (e2e/fake-gigs-platform.ts, dijalankan oleh spec gigs-website). Tanpa spec itu → koneksi
+  // ditolak → beranda tampil tanpa section GIGS seperti biasa.
+  GARAGE_EVENT_API: "http://127.0.0.1:3198/event/api/events",
 };
 
 const npx = process.platform === "win32" ? "npx.cmd" : "npx";

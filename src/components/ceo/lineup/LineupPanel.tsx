@@ -8,6 +8,8 @@ import {
   Ban,
   CheckCircle2,
   ClipboardList,
+  ClipboardPaste,
+  Download,
   Clock3,
   ListOrdered,
   MessageCircle,
@@ -21,12 +23,22 @@ import {
   UserMinus,
   UserPlus,
   Users,
+  Utensils,
   X,
 } from "lucide-react";
 
 import { PageHeader } from "@/components/ceo/layout/PageHeader";
 import { Badge } from "@/components/ceo/ui/Badge";
+import { EventControlNav } from "@/components/ceo/ui/EventControlNav";
+import { LogoUpload } from "@/components/ceo/ui/LogoUpload";
+import { PasteListDialog, type PasteResult } from "@/components/ceo/ui/PasteListDialog";
+import { CREW_COLUMNS, parseCrewRows, parseTalentRows, TALENT_COLUMNS } from "@/lib/paste-list";
+import { FormSection, ReadinessChips, TalentCardPreview } from "@/components/ceo/ui/WebsitePreview";
+import { EVENT_PLATFORM_RETIRED } from "@/lib/event-platform-status";
 import { garageApi, GarageApiError } from "@/lib/api-client";
+import { ConsumptionCard, CrewNotesCard } from "@/components/garage/events/crew-notes-consumption";
+import type { Consumption } from "@/lib/event-consumption-rules";
+import type { EventNotes } from "@/lib/event-crew-notes-service";
 import {
   CREW_ROLE_LABEL,
   CREW_ROLES,
@@ -61,9 +73,10 @@ type Board = {
   crew: CrewView[];
   tasks: TaskView[];
   readiness: { items: Array<{ key: string; label: string; done: boolean; detail: string }>; done: number; total: number };
+  accounts?: Array<{ userId: string; name: string | null; email: string; role: string }>;
 };
 
-export type LineupTab = "lineup" | "rundown" | "panitia" | "tugas";
+export type LineupTab = "lineup" | "rundown" | "panitia" | "tugas" | "konsumsi";
 
 const errText = (error: unknown) => (error instanceof GarageApiError || error instanceof Error ? error.message : "Gagal menyimpan.");
 const waLink = (phone: string, text?: string) => `https://wa.me/62${phone.replace(/^0/, "")}${text ? `?text=${encodeURIComponent(text)}` : ""}`;
@@ -95,10 +108,10 @@ function Field({ label, children, hint }: { label: string; children: ReactNode; 
   );
 }
 
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+function Modal({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/70 p-3 sm:items-center" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="max-h-[calc(100dvh-1.5rem)] w-full max-w-lg overflow-y-auto rounded-lg border border-white/15 bg-[var(--garage-bg-2)] p-4 shadow-2xl">
+      <div className={`max-h-[calc(100dvh-1.5rem)] w-full ${wide ? "max-w-3xl" : "max-w-lg"} overflow-y-auto rounded-lg border border-white/15 bg-[var(--garage-bg-2)] p-4 shadow-2xl`}>
         <div className="mb-3 flex items-center justify-between gap-2">
           <h2 className="text-base font-bold text-zinc-50">{title}</h2>
           <button type="button" className={smallBtn} onClick={onClose} aria-label="Tutup">
@@ -124,6 +137,10 @@ export function LineupPanel({ initialEvent = null, initialEventId = null, initia
   const event = board?.eventName ?? null;
   const [tab, setTab] = useState<LineupTab>(initialTab);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [paste, setPaste] = useState<null | "performer" | "crew">(null);
+  const [pasteConfirmed, setPasteConfirmed] = useState(true);
+  const [importing, setImporting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [dialog, setDialog] = useState<
     | { kind: "performer"; row: PerformerView | null }
@@ -198,6 +215,8 @@ export function LineupPanel({ initialEvent = null, initialEventId = null, initia
         }
       />
 
+      <EventControlNav current="lineup" eventId={board?.eventId ?? initialEventId ?? null} />
+
       {/* Pilih / buat event */}
       <div className={`${cardClass} grid gap-3 lg:grid-cols-[18rem_minmax(0,1fr)] lg:items-start`}>
         <Field label="Event">
@@ -241,6 +260,15 @@ export function LineupPanel({ initialEvent = null, initialEventId = null, initia
         </div>
       </div>
 
+      {notice ? (
+        <p role="status" className="flex items-start gap-2 rounded-md border border-amber-300/40 bg-amber-300/10 px-3 py-2 text-sm text-amber-100">
+          <CheckCircle2 size={16} className="mt-0.5 shrink-0" /> <span className="min-w-0">{notice}</span>
+          <button type="button" className="ml-auto shrink-0 text-amber-200 hover:text-white" aria-label="Tutup pesan" onClick={() => setNotice(null)}>
+            <X size={15} />
+          </button>
+        </p>
+      ) : null}
+
       {error ? (
         <p role="alert" className="flex items-start gap-2 rounded-md border border-[color-mix(in_srgb,var(--garage-red)_50%,transparent)] bg-[color-mix(in_srgb,var(--garage-red)_14%,transparent)] px-3 py-2 text-sm text-[#ffc4c4]">
           <AlertTriangle size={16} className="mt-0.5 shrink-0" /> {error}
@@ -278,6 +306,7 @@ export function LineupPanel({ initialEvent = null, initialEventId = null, initia
                 ["rundown", "Rundown", ListOrdered],
                 ["panitia", "Panitia", Users],
                 ["tugas", "Tugas", ClipboardList],
+                ["konsumsi", "Konsumsi & Catatan", Utensils],
               ] as const
             ).map(([key, label, Icon]) => (
               <button
@@ -297,6 +326,25 @@ export function LineupPanel({ initialEvent = null, initialEventId = null, initia
             <LineupTab
               board={board}
               onAdd={() => setDialog({ kind: "performer", row: null })}
+              importing={importing}
+              onPaste={() => setPaste("performer")}
+              onImport={() => {
+                setImporting(true);
+                setNotice(null);
+                void run(async () => {
+                  const res = await garageApi.post<{ platformName: string; created: string[]; logoFilled: string[]; skipped: string[]; renamed?: string[] }>(
+                    "/api/event-lineup/import-platform",
+                    { eventId: board?.eventId ?? null, eventName: event },
+                  );
+                  const parts = [
+                    res.created.length ? `${res.created.length} penampil baru (${res.created.join(", ")})` : null,
+                    res.logoFilled.length ? `logo diisi untuk ${res.logoFilled.join(", ")}` : null,
+                    res.renamed?.length ? `nama resmi dipakai: ${res.renamed.join(", ")}` : null,
+                    res.skipped.length ? `${res.skipped.length} sudah ada, tidak diubah` : null,
+                  ].filter(Boolean);
+                  setNotice(parts.length ? `Impor dari “${res.platformName}”: ${parts.join(" · ")}. Semua tetap bisa diubah lewat tombol Ubah.` : `Platform “${res.platformName}” belum punya lineup.`);
+                }).finally(() => setImporting(false));
+              }}
               onEdit={(row) => setDialog({ kind: "performer", row })}
               onCancel={(row) => setDialog({ kind: "cancel", row })}
               onStatus={(row, status) => void run(() => garageApi.patch(`/api/event-lineup/performers/${row.id}`, { status }))}
@@ -308,6 +356,7 @@ export function LineupPanel({ initialEvent = null, initialEventId = null, initia
             <CrewTab
               board={board}
               onAdd={() => setDialog({ kind: "crew", row: null })}
+              onPaste={() => setPaste("crew")}
               onEdit={(row) => setDialog({ kind: "crew", row })}
               onToggle={(row) => void run(() => garageApi.patch(`/api/event-lineup/crew/${row.id}`, { status: row.status === "aktif" ? "nonaktif" : "aktif" }))}
             />
@@ -320,19 +369,69 @@ export function LineupPanel({ initialEvent = null, initialEventId = null, initia
               onStatus={(row, status) => void run(() => garageApi.patch(`/api/event-lineup/tasks/${row.id}`, { status }))}
             />
           ) : null}
+          {tab === "konsumsi" ? <ExtrasTab eventId={board?.eventId ?? null} eventTitle={event ?? "event"} /> : null}
         </>
       ) : !loading ? (
         <div className={`${cardClass} text-sm text-zinc-300`}>Belum ada event. Buat event di menu Event (Garage OS) untuk mulai menyusun lineup dan panitia.</div>
       ) : null}
 
+      {paste === "performer" && event ? (
+        <PasteListDialog
+          title={`Tempel daftar talent · ${event}`}
+          intro="Salin baris dari Excel, Google Sheets, atau chat WhatsApp, lalu tempel. Talent yang namanya sudah ada di event ini dilewati."
+          columns={TALENT_COLUMNS}
+          example={"Nama\tJenis\tTagline\tInstagram\tJam\tDurasi\tWA\nLOST SIDE\tband\tHeavy / Metallic Roster\t@lostside\t20:00\t40\t081234567890\nSTAND OUT\tstand-up\tHigh-Energy Performer\t\t21:30\t30\t"}
+          parse={parseTalentRows}
+          options={
+            <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-zinc-100">
+              <input type="checkbox" className="size-4" checked={pasteConfirmed} onChange={(e) => setPasteConfirmed(e.target.checked)} />
+              Langsung terkonfirmasi (tampil di website). Tidak dicentang = masuk sebagai calon.
+            </label>
+          }
+          onSubmit={async (rows) => {
+            const res = await garageApi.post<PasteResult>("/api/event-lineup/bulk", {
+              kind: "performer",
+              eventId: board?.eventId ?? null,
+              eventName: event,
+              status: pasteConfirmed ? "konfirmasi" : "calon",
+              rows,
+            });
+            await load(selected);
+            return res;
+          }}
+          onClose={() => setPaste(null)}
+          onDone={setNotice}
+        />
+      ) : null}
+      {paste === "crew" && event ? (
+        <PasteListDialog
+          title={`Tempel daftar panitia · ${event}`}
+          intro="Salin daftar panitia dari Excel atau WhatsApp, lalu tempel. Jabatan dikenali dari namanya (Ketua, Sekretaris, Bendahara, Stage Manager, SM, LO, …); kosong = Lainnya."
+          columns={CREW_COLUMNS}
+          example={"Ace - Ketua - 081211112222 - Lineup & honor band\nRafly - Sound - 081233334444 - Sound, lighting, konsumsi\nAress - Dokumentasi - 081255556666 - Foto & video"}
+          parse={parseCrewRows}
+          onSubmit={async (rows) => {
+            const res = await garageApi.post<PasteResult>("/api/event-lineup/bulk", { kind: "crew", eventId: board?.eventId ?? null, eventName: event, rows });
+            await load(selected);
+            return res;
+          }}
+          onClose={() => setPaste(null)}
+          onDone={setNotice}
+        />
+      ) : null}
+
       {dialog?.kind === "performer" && event ? (
-        <PerformerForm event={event} row={dialog.row} onClose={() => setDialog(null)} onSave={(body) => run(() => (dialog.row ? garageApi.patch(`/api/event-lineup/performers/${dialog.row.id}`, body) : garageApi.post("/api/event-lineup", { ...body, eventId: board?.eventId ?? null, eventName: event })))} />
+        <PerformerForm
+          event={event}
+          row={dialog.row ? board?.performers.find((p) => p.id === dialog.row?.id) ?? dialog.row : null}
+          onLogoChanged={() => load(selected)}
+          onClose={() => setDialog(null)} onSave={(body) => run(() => (dialog.row ? garageApi.patch(`/api/event-lineup/performers/${dialog.row.id}`, body) : garageApi.post("/api/event-lineup", { ...body, eventId: board?.eventId ?? null, eventName: event })))} />
       ) : null}
       {dialog?.kind === "cancel" ? (
         <CancelForm row={dialog.row} onClose={() => setDialog(null)} onSave={(reason) => run(() => garageApi.patch(`/api/event-lineup/performers/${dialog.row.id}`, { status: "batal", cancelReason: reason }))} />
       ) : null}
       {dialog?.kind === "crew" && event ? (
-        <CrewForm row={dialog.row} onClose={() => setDialog(null)} onSave={(body) => run(() => (dialog.row ? garageApi.patch(`/api/event-lineup/crew/${dialog.row.id}`, body) : garageApi.post("/api/event-lineup/crew", { ...body, eventId: board?.eventId ?? null, eventName: event })))} />
+        <CrewForm row={dialog.row} accounts={board?.accounts ?? []} onClose={() => setDialog(null)} onSave={(body) => run(() => (dialog.row ? garageApi.patch(`/api/event-lineup/crew/${dialog.row.id}`, body) : garageApi.post("/api/event-lineup/crew", { ...body, eventId: board?.eventId ?? null, eventName: event })))} />
       ) : null}
       {dialog?.kind === "task" && event && board ? (
         <TaskForm row={dialog.row} crew={board.crew.filter((c) => c.status === "aktif" || c.id === dialog.row?.crewId)} onClose={() => setDialog(null)} onSave={(body) => run(() => (dialog.row ? garageApi.patch(`/api/event-lineup/tasks/${dialog.row.id}`, body) : garageApi.post("/api/event-lineup/tasks", { ...body, eventId: board?.eventId ?? null, eventName: event })))} />
@@ -357,6 +456,9 @@ function Stat({ label, value, sub, tone }: { label: string; value: string; sub: 
 function LineupTab({
   board,
   onAdd,
+  onImport,
+  onPaste,
+  importing,
   onEdit,
   onCancel,
   onStatus,
@@ -364,6 +466,9 @@ function LineupTab({
 }: {
   board: Board;
   onAdd: () => void;
+  onImport: () => void;
+  onPaste: () => void;
+  importing: boolean;
   onEdit: (row: PerformerView) => void;
   onCancel: (row: PerformerView) => void;
   onStatus: (row: PerformerView, status: PerformerStatus) => void;
@@ -384,10 +489,24 @@ function LineupTab({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-zinc-400">Urutan slot mengikuti rundown. Naik/turun mengubah urutan tampil.</p>
-        <button type="button" className={primaryBtn} onClick={onAdd}>
-          <Plus size={16} /> Tambah penampil
-        </button>
+        <ol className="grid min-w-0 flex-1 gap-1 text-sm text-zinc-200 sm:grid-cols-3" aria-label="Cara pakai lineup">
+          <li><b className="text-amber-300">1.</b> {EVENT_PLATFORM_RETIRED ? "Tambah penampil atau Tempel daftar" : "Impor dari platform GIGS atau Tambah penampil"}</li>
+          <li><b className="text-amber-300">2.</b> Klik “Ubah”: logo, tagline, Instagram, jam</li>
+          <li><b className="text-amber-300">3.</b> Status Terkonfirmasi → otomatis tayang di website</li>
+        </ol>
+        <div className="flex flex-wrap gap-2">
+          {EVENT_PLATFORM_RETIRED ? null : (
+            <button type="button" className={ghostBtn} onClick={onImport} disabled={importing} title="Ambil band/talent yang sudah tayang di platform GIGS (nama, jenis, logo)">
+              <Download size={16} /> {importing ? "Mengimpor…" : "Impor dari platform GIGS"}
+            </button>
+          )}
+          <button type="button" className={ghostBtn} onClick={onPaste} title="Tempel daftar talent dari Excel, Google Sheets, atau WhatsApp">
+            <ClipboardPaste size={16} /> Tempel daftar
+          </button>
+          <button type="button" className={primaryBtn} onClick={onAdd}>
+            <Plus size={16} /> Tambah penampil
+          </button>
+        </div>
       </div>
       {!groups.length ? <div className={`${cardClass} text-sm text-zinc-300`}>Belum ada penampil di event ini.</div> : null}
       {groups.map(({ kind, items }) => {
@@ -407,7 +526,21 @@ function LineupTab({
                       <span className="font-mono text-xs text-[#ff6b75]">{rd ? `SLOT #${String(rd.slot).padStart(2, "0")}` : "—"}</span>
                       <Badge tone={STATUS_TONE[row.status as PerformerStatus]}>{PERFORMER_STATUS_LABEL[row.status as PerformerStatus]}</Badge>
                     </div>
-                    <strong className="break-words text-lg font-black uppercase text-zinc-50">{row.name}</strong>
+                    <div className="flex min-w-0 items-center gap-3">
+                      {row.logoUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element -- logo unggahan webp kecil
+                        <img src={row.logoUrl} alt="" className="size-12 shrink-0 rounded border border-white/10 bg-black object-contain p-0.5" />
+                      ) : null}
+                      <div className="min-w-0">
+                        <strong className="block break-words text-lg font-black uppercase text-zinc-50">{row.name}</strong>
+                        {row.tagline ? <span className="block break-words text-sm text-zinc-300">{row.tagline}</span> : null}
+                        {row.instagram ? (
+                          <a className="block break-all text-sm text-amber-300 underline-offset-2 hover:underline" href={`https://www.instagram.com/${row.instagram}/`} target="_blank" rel="noreferrer">
+                            @{row.instagram}
+                          </a>
+                        ) : null}
+                      </div>
+                    </div>
                     <p className="text-sm text-zinc-300">
                       {[row.genre, row.memberCount ? `${row.memberCount} orang` : null].filter(Boolean).join(" · ") || LINEUP_KIND_LABEL[kind]}
                     </p>
@@ -447,7 +580,20 @@ function LineupTab({
                       <p className="text-xs text-amber-300">Kontak belum diisi</p>
                     )}
                     {row.status === "batal" && row.cancelReason ? <p className="text-xs text-zinc-400">Alasan batal: {row.cancelReason}</p> : null}
-                    {!row.showOnWebsite ? <p className="text-xs text-zinc-400">Tidak ditampilkan di website</p> : null}
+                    {row.status !== "batal" ? (
+                      row.showOnWebsite ? (
+                        <ReadinessChips
+                          items={[
+                            { label: "Logo", ok: Boolean(row.logoUrl) },
+                            { label: "Instagram", ok: Boolean(row.instagram) },
+                            { label: "Tagline", ok: Boolean(row.tagline) },
+                            { label: "Jam tampil", ok: Boolean(rd?.start) },
+                          ]}
+                        />
+                      ) : (
+                        <p className="text-xs text-amber-200">Tidak tampil di website</p>
+                      )
+                    ) : null}
                     <div className="mt-auto flex flex-wrap gap-1.5 pt-1">
                       {row.status === "calon" ? (
                         <button type="button" className={smallBtn} onClick={() => onStatus(row, "konfirmasi")}>
@@ -556,15 +702,32 @@ function RundownTab({ board }: { board: Board }) {
 
 // ─── Panitia ───────────────────────────────────────────────────────────────
 
-function CrewTab({ board, onAdd, onEdit, onToggle }: { board: Board; onAdd: () => void; onEdit: (row: CrewView) => void; onToggle: (row: CrewView) => void }) {
+function CrewTab({
+  board,
+  onAdd,
+  onPaste,
+  onEdit,
+  onToggle,
+}: {
+  board: Board;
+  onAdd: () => void;
+  onPaste: () => void;
+  onEdit: (row: CrewView) => void;
+  onToggle: (row: CrewView) => void;
+}) {
   const roles = CREW_ROLES.filter((role) => board.crew.some((c) => c.role === role));
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-zinc-400">Panitia dikelompokkan per peran. Nonaktif tidak dihapus agar riwayat tugas tetap ada.</p>
-        <button type="button" className={primaryBtn} onClick={onAdd}>
-          <UserPlus size={16} /> Tambah panitia
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={ghostBtn} onClick={onPaste} title="Tempel daftar panitia dari Excel, Google Sheets, atau WhatsApp">
+            <ClipboardPaste size={16} /> Tempel daftar
+          </button>
+          <button type="button" className={primaryBtn} onClick={onAdd}>
+            <UserPlus size={16} /> Tambah panitia
+          </button>
+        </div>
       </div>
       {!roles.length ? <div className={`${cardClass} text-sm text-zinc-300`}>Belum ada panitia. Mulai dari Ketua Panitia dan Stage Manager.</div> : null}
       <div className="grid gap-3 md:grid-cols-2">
@@ -582,6 +745,11 @@ function CrewTab({ board, onAdd, onEdit, onToggle }: { board: Board; onAdd: () =
                       </p>
                       {c.duties ? <p className="whitespace-pre-line text-sm text-zinc-300">{c.duties}</p> : null}
                       <p className="text-xs text-zinc-400">{c.openTasks} tugas terbuka</p>
+                      <p className={`text-xs ${c.userId ? "text-emerald-200" : "text-zinc-400"}`}>
+                        {c.userId
+                          ? `Akun tertaut: ${board.accounts?.find((a) => a.userId === c.userId)?.name ?? "akun staf"} · bisa membuka /panitia`
+                          : "Belum ditautkan ke akun login (Ubah → Akun login)"}
+                      </p>
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                       {c.phone ? (
@@ -702,12 +870,25 @@ function useSubmit(onSave: () => Promise<boolean>, onClose: () => void) {
   };
 }
 
-function PerformerForm({ event, row, onClose, onSave }: { event: string; row: PerformerView | null; onClose: () => void; onSave: (body: Record<string, unknown>) => Promise<boolean> }) {
+function PerformerForm({
+  event,
+  row,
+  onClose,
+  onSave,
+  onLogoChanged,
+}: {
+  event: string;
+  row: PerformerView | null;
+  onClose: () => void;
+  onSave: (body: Record<string, unknown>) => Promise<boolean>;
+  onLogoChanged: () => void | Promise<void>;
+}) {
   const [f, setF] = useState({
     name: row?.name ?? "",
     kind: (row?.kind as LineupKind) ?? "band",
     status: (row?.status as PerformerStatus) ?? "calon",
     genre: row?.genre ?? "",
+    tagline: row?.tagline ?? "",
     memberCount: row?.memberCount ? String(row.memberCount) : "",
     contactName: row?.contactName ?? "",
     contactPhone: row?.contactPhone ?? "",
@@ -728,6 +909,7 @@ function PerformerForm({ event, row, onClose, onSave }: { event: string; row: Pe
         kind: f.kind,
         ...(row ? {} : { status: f.status }),
         genre: f.genre || null,
+        tagline: f.tagline || null,
         memberCount: numOrNull(f.memberCount),
         contactName: f.contactName || null,
         contactPhone: f.contactPhone || null,
@@ -743,79 +925,135 @@ function PerformerForm({ event, row, onClose, onSave }: { event: string; row: Pe
     onClose,
   );
   return (
-    <Modal title={row ? `Ubah ${row.name}` : `Tambah penampil · ${event}`} onClose={onClose}>
-      <form className="grid gap-3 sm:grid-cols-2" onSubmit={submit}>
-        <div className="sm:col-span-2">
-          <Field label="Nama penampil">
-            <input className={inputClass} value={f.name} onChange={set("name")} required minLength={2} maxLength={80} />
-          </Field>
-        </div>
-        <Field label="Jenis">
-          <select className={inputClass} value={f.kind} onChange={set("kind")}>
-            {LINEUP_KIND_ORDER.map((k) => (
-              <option key={k} value={k}>
-                {LINEUP_KIND_LABEL[k]}
-              </option>
-            ))}
-          </select>
-        </Field>
-        {!row ? (
-          <Field label="Status">
-            <select className={inputClass} value={f.status} onChange={set("status")}>
-              <option value="calon">Calon</option>
-              <option value="konfirmasi">Terkonfirmasi</option>
-            </select>
-          </Field>
-        ) : (
-          <Field label="Genre / materi">
-            <input className={inputClass} value={f.genre} onChange={set("genre")} maxLength={60} />
-          </Field>
-        )}
-        {!row ? (
-          <Field label="Genre / materi">
-            <input className={inputClass} value={f.genre} onChange={set("genre")} maxLength={60} placeholder="mis. pop punk, komedi observasi" />
-          </Field>
-        ) : null}
-        <Field label="Jumlah personel">
-          <input className={inputClass} inputMode="numeric" value={f.memberCount} onChange={(e) => setF((s) => ({ ...s, memberCount: e.target.value.replace(/\D/g, "").slice(0, 2) }))} />
-        </Field>
-        <Field label="Jam tampil (WIB)">
-          <input className={inputClass} type="time" value={f.setStart} onChange={set("setStart")} />
-        </Field>
-        <Field label="Durasi (menit)">
-          <input className={inputClass} inputMode="numeric" value={f.setMinutes} onChange={(e) => setF((s) => ({ ...s, setMinutes: e.target.value.replace(/\D/g, "").slice(0, 3) }))} placeholder="mis. 30" />
-        </Field>
-        <Field label="Nama kontak">
-          <input className={inputClass} value={f.contactName} onChange={set("contactName")} maxLength={80} />
-        </Field>
-        <Field label="WhatsApp kontak">
-          <input className={inputClass} inputMode="tel" value={f.contactPhone} onChange={set("contactPhone")} placeholder="08…" maxLength={24} />
-        </Field>
-        <div className="sm:col-span-2">
-          <Field label="Instagram">
-            <input className={inputClass} value={f.instagram} onChange={set("instagram")} placeholder="@akun" maxLength={60} />
-          </Field>
-        </div>
-        <div className="sm:col-span-2">
-          <Field label="Tech rider / kebutuhan panggung">
-            <textarea className={areaClass} value={f.techRider} onChange={set("techRider")} maxLength={1000} placeholder="mis. 2 vokal mic, 1 DI bass, drum set lengkap" />
-          </Field>
-          <Field label="Hospitality (opsional)">
-            <textarea className={areaClass} value={f.hospitality} onChange={set("hospitality")} maxLength={1000} placeholder="mis. 6 air mineral, makan malam 5 orang, ruang ganti" />
-          </Field>
-          <Field label="Tautan kontrak (opsional)" hint="Google Drive / dokumen https://…">
-            <input className={inputClass} value={f.contractUrl} onChange={set("contractUrl")} maxLength={500} placeholder="https://…" />
-          </Field>
-        </div>
-        <div className="sm:col-span-2">
-          <Field label="Catatan">
-            <textarea className={areaClass} value={f.notes} onChange={set("notes")} maxLength={1000} />
-          </Field>
-        </div>
-        <label className="flex items-center gap-2 text-sm text-zinc-200 sm:col-span-2">
-          <input type="checkbox" checked={f.showOnWebsite} onChange={(e) => setF((s) => ({ ...s, showOnWebsite: e.target.checked }))} />
-          Tampilkan di website saat terkonfirmasi
-        </label>
+    <Modal title={row ? `Ubah ${row.name}` : `Tambah penampil · ${event}`} onClose={onClose} wide>
+      <form className="grid gap-4 sm:grid-cols-2" onSubmit={submit}>
+        <FormSection tone="plain" title="1. Data utama" hint="Nama & jenis tampil di website dan di rundown.">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <Field label="Nama penampil">
+                <input className={inputClass} value={f.name} onChange={set("name")} required minLength={2} maxLength={80} placeholder="mis. Lost Side" />
+              </Field>
+            </div>
+            <Field label="Jenis">
+              <select className={inputClass} value={f.kind} onChange={set("kind")}>
+                {LINEUP_KIND_ORDER.map((k) => (
+                  <option key={k} value={k}>
+                    {LINEUP_KIND_LABEL[k]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            {!row ? (
+              <Field label="Status" hint="Terkonfirmasi = siap tayang di website.">
+                <select className={inputClass} value={f.status} onChange={set("status")}>
+                  <option value="calon">Calon</option>
+                  <option value="konfirmasi">Terkonfirmasi</option>
+                </select>
+              </Field>
+            ) : (
+              <Field label="Genre / materi">
+                <input className={inputClass} value={f.genre} onChange={set("genre")} maxLength={60} placeholder="mis. pop punk, komedi observasi" />
+              </Field>
+            )}
+            {!row ? (
+              <div className="sm:col-span-2">
+                <Field label="Genre / materi">
+                  <input className={inputClass} value={f.genre} onChange={set("genre")} maxLength={60} placeholder="mis. pop punk, komedi observasi" />
+                </Field>
+              </div>
+            ) : null}
+          </div>
+        </FormSection>
+
+        <FormSection tone="public" title="2. Tampil di website" hint="Semua di bagian ini terlihat pengunjung beranda. Klik kartu di website membuka Instagram.">
+          <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
+            <div className="grid min-w-0 gap-3">
+              <div className="grid min-w-0 gap-1 text-xs font-semibold text-zinc-300">
+                Logo
+                {row ? (
+                  <LogoUpload endpoint={`/api/event-lineup/performers/${row.id}/logo`} logoUrl={row.logoUrl} label={row.name} onChanged={onLogoChanged} />
+                ) : (
+                  <p className="text-sm font-normal text-zinc-300">Klik Simpan dulu, lalu tombol “Ubah” pada kartu untuk mengunggah logo.</p>
+                )}
+              </div>
+              <div className="grid min-w-0 gap-1 text-xs font-semibold text-zinc-300">
+                Foto latar kartu (halaman event GIGS)
+                {row ? (
+                  <LogoUpload
+                    kind="foto"
+                    endpoint={`/api/event-lineup/performers/${row.id}/photo`}
+                    logoUrl={row.photoUrl}
+                    label={row.name}
+                    onChanged={onLogoChanged}
+                    hint="JPG/PNG/WebP, maks 8 MB. Foto panggung/band; tampil gelap di belakang logo. Kosong = foto umum."
+                  />
+                ) : (
+                  <p className="text-sm font-normal text-zinc-300">Klik Simpan dulu, lalu tombol “Ubah” pada kartu untuk mengunggah foto.</p>
+                )}
+              </div>
+              <Field label="Tagline (baris kecil di bawah nama)">
+                <input className={inputClass} value={f.tagline} onChange={set("tagline")} maxLength={40} placeholder="mis. Heavy / Metallic Roster" />
+              </Field>
+              <Field label="Instagram">
+                <input className={inputClass} value={f.instagram} onChange={set("instagram")} placeholder="@akun atau tautan instagram.com/akun" maxLength={60} />
+              </Field>
+              <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-zinc-100">
+                <input type="checkbox" className="size-4" checked={f.showOnWebsite} onChange={(e) => setF((s) => ({ ...s, showOnWebsite: e.target.checked }))} />
+                Tampilkan di website (saat status Terkonfirmasi)
+              </label>
+            </div>
+            <TalentCardPreview
+              name={f.name}
+              kindLabel={LINEUP_KIND_LABEL[f.kind]}
+              tagline={f.tagline}
+              instagram={f.instagram}
+              logo={row?.logoUrl ?? null}
+              time={f.setStart ? f.setStart.replace(":", ".") : null}
+              hidden={!f.showOnWebsite}
+            />
+          </div>
+        </FormSection>
+
+        <FormSection tone="plain" title="3. Jadwal panggung" hint="Mengisi rundown; jam tampil juga muncul di kartu website.">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="Jam tampil (WIB)">
+              <input className={inputClass} type="time" value={f.setStart} onChange={set("setStart")} />
+            </Field>
+            <Field label="Durasi (menit)">
+              <input className={inputClass} inputMode="numeric" value={f.setMinutes} onChange={(e) => setF((s) => ({ ...s, setMinutes: e.target.value.replace(/\D/g, "").slice(0, 3) }))} placeholder="mis. 30" />
+            </Field>
+            <Field label="Jumlah personel">
+              <input className={inputClass} inputMode="numeric" value={f.memberCount} onChange={(e) => setF((s) => ({ ...s, memberCount: e.target.value.replace(/\D/g, "").slice(0, 2) }))} />
+            </Field>
+          </div>
+        </FormSection>
+
+        <FormSection tone="internal" title="4. Internal panitia" hint="TIDAK tampil di website. Kontak, kebutuhan panggung, dan catatan hanya untuk panitia.">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Nama kontak">
+              <input className={inputClass} value={f.contactName} onChange={set("contactName")} maxLength={80} />
+            </Field>
+            <Field label="WhatsApp kontak">
+              <input className={inputClass} inputMode="tel" value={f.contactPhone} onChange={set("contactPhone")} placeholder="08…" maxLength={24} />
+            </Field>
+            <div className="sm:col-span-2">
+              <Field label="Tech rider / kebutuhan panggung">
+                <textarea className={areaClass} value={f.techRider} onChange={set("techRider")} maxLength={1000} placeholder="mis. 2 vokal mic, 1 DI bass, drum set lengkap" />
+              </Field>
+            </div>
+            <div className="sm:col-span-2">
+              <Field label="Hospitality (opsional)">
+                <textarea className={areaClass} value={f.hospitality} onChange={set("hospitality")} maxLength={1000} placeholder="mis. 6 air mineral, makan malam 5 orang, ruang ganti" />
+              </Field>
+            </div>
+            <Field label="Tautan kontrak (opsional)" hint="Google Drive / dokumen https://…">
+              <input className={inputClass} value={f.contractUrl} onChange={set("contractUrl")} maxLength={500} placeholder="https://…" />
+            </Field>
+            <Field label="Catatan">
+              <textarea className={areaClass} value={f.notes} onChange={set("notes")} maxLength={1000} />
+            </Field>
+          </div>
+        </FormSection>
         <div className="sm:col-span-2">
           <FormActions busy={busy} onClose={onClose} />
         </div>
@@ -840,9 +1078,19 @@ function CancelForm({ row, onClose, onSave }: { row: PerformerView; onClose: () 
   );
 }
 
-function CrewForm({ row, onClose, onSave }: { row: CrewView | null; onClose: () => void; onSave: (body: Record<string, unknown>) => Promise<boolean> }) {
-  const [f, setF] = useState({ name: row?.name ?? "", role: (row?.role as CrewRole) ?? "ketua", phone: row?.phone ?? "", duties: row?.duties ?? "" });
-  const { busy, submit } = useSubmit(() => onSave({ name: f.name, role: f.role, phone: f.phone || null, duties: f.duties || null }), onClose);
+function CrewForm({
+  row,
+  accounts,
+  onClose,
+  onSave,
+}: {
+  row: CrewView | null;
+  accounts: NonNullable<Board["accounts"]>;
+  onClose: () => void;
+  onSave: (body: Record<string, unknown>) => Promise<boolean>;
+}) {
+  const [f, setF] = useState({ name: row?.name ?? "", role: (row?.role as CrewRole) ?? "ketua", phone: row?.phone ?? "", duties: row?.duties ?? "", userId: row?.userId ?? "" });
+  const { busy, submit } = useSubmit(() => onSave({ name: f.name, role: f.role, phone: f.phone || null, duties: f.duties || null, userId: f.userId || null }), onClose);
   return (
     <Modal title={row ? `Ubah ${row.name}` : "Tambah panitia"} onClose={onClose}>
       <form className="grid gap-3" onSubmit={submit}>
@@ -863,6 +1111,19 @@ function CrewForm({ row, onClose, onSave }: { row: CrewView | null; onClose: () 
         </Field>
         <Field label="Tugas utama">
           <textarea className={areaClass} value={f.duties} onChange={(e) => setF((s) => ({ ...s, duties: e.target.value }))} maxLength={1000} placeholder="mis. memandu urutan tampil, cek sound tiap penampil" />
+        </Field>
+        <Field
+          label="Akun login (opsional)"
+          hint="Panitia ini bisa membuka Ruang Panitia (/panitia) untuk event ini: rundown, tugas, dan ubah status tugasnya. Ketua & Sekretaris bisa membuat tugas; Ketua & Bendahara melihat ringkasan anggaran. Tidak bisa mencatat uang. Belum punya akun? Buat di Kelola Staff dengan peran Panitia: akun itu HANYA bisa membuka Ruang Panitia (tidak bisa kasir, menu, stok, keuangan; tidak ikut absen/gaji)."
+        >
+          <select className={inputClass} value={f.userId} onChange={(e) => setF((s) => ({ ...s, userId: e.target.value }))}>
+            <option value="">Tidak ditautkan</option>
+            {accounts.map((a) => (
+              <option key={a.userId} value={a.userId}>
+                {a.name ?? a.email} · {a.role} · {a.email}
+              </option>
+            ))}
+          </select>
         </Field>
         <FormActions busy={busy} onClose={onClose} />
       </form>
@@ -914,5 +1175,38 @@ function TaskForm({ row, crew, onClose, onSave }: { row: TaskView | null; crew: 
         </div>
       </form>
     </Modal>
+  );
+}
+
+/** Catatan panitia + rekap konsumsi (Owner ubah; Manajer baca). Hanya event master. */
+function ExtrasTab({ eventId, eventTitle }: { eventId: string | null; eventTitle: string }) {
+  const [data, setData] = useState<{ eventId: string; notes: EventNotes; consumption: Consumption; canEditNotes: boolean } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [version, setVersion] = useState(0);
+  const load = useCallback(() => setVersion((v) => v + 1), []);
+  useEffect(() => {
+    if (!eventId) return;
+    let alive = true;
+    garageApi
+      .get<{ notes: EventNotes; consumption: Consumption; canEditNotes: boolean }>(`/api/event-lineup/extras?eventId=${eventId}`, { cache: "no-store" })
+      .then((d) => {
+        if (!alive) return;
+        setData({ ...d, eventId });
+        setError(null);
+      })
+      .catch((e) => alive && setError(e instanceof Error ? e.message : "Gagal memuat."));
+    return () => {
+      alive = false;
+    };
+  }, [eventId, version]);
+  if (!eventId) return <div className={`${cardClass} text-sm text-zinc-300`}>Catatan & rekap konsumsi butuh event dari menu Event (bukan nama lama).</div>;
+  if (error) return <div className={`${cardClass} text-sm text-amber-200`} role="alert">{error}</div>;
+  // Data event sebelumnya tidak pernah dipakai untuk event yang baru dipilih (simpan bisa salah event).
+  if (!data || data.eventId !== eventId) return <div className={`${cardClass} text-sm text-zinc-300`}>Memuat…</div>;
+  return (
+    <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <CrewNotesCard key={eventId} eventId={eventId} notes={data.notes} canEdit={data.canEditNotes} onSaved={load} />
+      <ConsumptionCard data={data.consumption} fileName={`Rekap-konsumsi-${eventTitle.replace(/[^\w-]+/g, "_").slice(0, 40)}.csv`} />
+    </div>
   );
 }

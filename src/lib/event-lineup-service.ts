@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDb } from "@/db";
-import { eventCrew, eventCrewTasks, eventOpsChecks, eventPerformers, events, eventSponsorObligations, eventSponsors, staffProfiles } from "@/db/schema";
+import { eventCrew, eventCrewTasks, eventOpsChecks, eventPerformers, events, eventSponsorObligations, eventSponsors, staffProfiles, user } from "@/db/schema";
 import {
   buildRundown,
   cleanCrewPhone,
@@ -25,6 +25,8 @@ import {
 } from "@/lib/event-lineup-rules";
 import { OPS_CHECK_TEMPLATE } from "@/lib/event-day-rules";
 import { wibDate } from "@/lib/event-sponsor-rules";
+import { parseInstagramHandle } from "@/lib/gigs-lineup";
+import { fetchPlatformLineup } from "@/lib/gigs-promo";
 import { EventRefError, findEventForPlatform, listMasterEvents, resolveEventRef } from "@/lib/event-master";
 import { createAuditLog } from "@/lib/garage-service";
 import type { GarageSession } from "@/lib/server-auth";
@@ -86,6 +88,8 @@ const performerFields = {
   kind: z.enum(LINEUP_KIND_ORDER as [LineupKind, ...LineupKind[]]),
   eventDate: isoDate.nullable().optional(),
   genre: optionalText(60),
+  // Baris kecil di kartu lineup website, mis. "Heavy / Metallic Roster".
+  tagline: optionalText(40),
   contactName: optionalText(80),
   contactPhone: optionalText(24),
   instagram: optionalText(60),
@@ -118,6 +122,9 @@ export const performerPatchSchema = performerInputSchema
     scheduleSent: z.boolean().optional(),
   });
 
+export const importPlatformSchema = z.object({ ...eventRef });
+
+
 export const reorderSchema = z.object({ eventId: z.string().uuid().nullable().optional(), eventName, ids: z.array(z.string().uuid()).min(1).max(200) });
 
 const crewFields = {
@@ -125,6 +132,8 @@ const crewFields = {
   role: z.enum(CREW_ROLES),
   phone: optionalText(24),
   duties: optionalText(1000),
+  // Akun login staf yang ditautkan (opsional): membuka /panitia untuk event ini saja.
+  userId: z.string().trim().min(1).max(100).nullable().optional(),
 };
 export const crewInputSchema = z.object({ ...eventRef, ...crewFields });
 export const crewPatchSchema = z.object({
@@ -132,8 +141,42 @@ export const crewPatchSchema = z.object({
   role: crewFields.role.optional(),
   phone: crewFields.phone,
   duties: crewFields.duties,
+  userId: crewFields.userId,
   status: z.enum(["aktif", "nonaktif"]).optional(),
 });
+
+// ─── Tempel daftar (Owner 17 Nov 2026) ──────────────────────────────────────
+const bulkLine = z.number().int().min(1).max(100_000).optional();
+export const bulkPasteSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("performer"),
+    ...eventRef,
+    status: z.enum(["calon", "konfirmasi"]).default("konfirmasi"),
+    rows: z
+      .array(
+        z.object({
+          line: bulkLine,
+          name: performerFields.name,
+          kind: performerFields.kind,
+          tagline: performerFields.tagline,
+          instagram: performerFields.instagram,
+          setStart: performerFields.setStart,
+          setMinutes: performerFields.setMinutes,
+          contactPhone: performerFields.contactPhone,
+        }),
+      )
+      .min(1, "Tidak ada baris untuk disimpan.")
+      .max(100, "Maksimal 100 baris sekali tempel."),
+  }),
+  z.object({
+    kind: z.literal("crew"),
+    ...eventRef,
+    rows: z
+      .array(z.object({ line: bulkLine, name: crewFields.name, role: crewFields.role, phone: crewFields.phone, duties: crewFields.duties }))
+      .min(1, "Tidak ada baris untuk disimpan.")
+      .max(100, "Maksimal 100 baris sekali tempel."),
+  }),
+]);
 
 export const taskInputSchema = z.object({
   ...eventRef,
@@ -171,10 +214,11 @@ function phoneOrThrow(value: string | null | undefined, field: string): string |
 }
 
 const instagramHandle = (value: string | null | undefined) => {
-  if (!value) return null;
-  const handle = value.trim().replace(/^@/, "").replace(/^https?:\/\/(www\.)?instagram\.com\//, "").replace(/\/+$/, "");
-  if (!/^[A-Za-z0-9._]{1,30}$/.test(handle)) throw new LineupError("INVALID_INSTAGRAM", "Akun Instagram tidak valid.");
-  return handle;
+  try {
+    return parseInstagramHandle(value);
+  } catch {
+    throw new LineupError("INVALID_INSTAGRAM", "Akun Instagram tidak valid.");
+  }
 };
 
 const emptyToNull = (value: string | null | undefined) => (value === undefined ? undefined : value && value.trim() ? value.trim() : null);
@@ -342,10 +386,22 @@ export async function getLineupBoard(garage: GarageSession, requested: LineupBoa
     const list = (rows as unknown as { rows?: Array<{ performer_id: string; planned: number; paid: number }> }).rows ?? (rows as unknown as Array<{ performer_id: string; planned: number; paid: number }>);
     for (const r of list) honor[r.performer_id] = { planned: Number(r.planned), paid: Number(r.paid) };
   }
+  // Akun staf aktif untuk ditautkan ke panitia (Owner saja; tanpa nomor HP).
+  const accounts =
+    garage.profile.role === "Owner"
+      ? await db
+          .select({ userId: user.id, name: user.name, email: user.email, role: staffProfiles.role })
+          .from(staffProfiles)
+          .innerJoin(user, eq(user.id, staffProfiles.userId))
+          .where(eq(staffProfiles.status, "active"))
+          .orderBy(asc(user.name))
+          .limit(300)
+      : [];
   return {
     today,
     honor,
     sponsorNotes,
+    accounts,
     events: events_.includes(event) ? events_ : [event, ...events_],
     masterEvents,
     legacyEvents,
@@ -374,6 +430,7 @@ export async function createPerformer(input: z.infer<typeof performerInputSchema
       name: input.name,
       kind: input.kind,
       genre: emptyToNull(input.genre) ?? null,
+      tagline: emptyToNull(input.tagline) ?? null,
       contactName: emptyToNull(input.contactName) ?? null,
       contactPhone: phoneOrThrow(input.contactPhone, "Kontak penampil"),
       instagram: instagramHandle(input.instagram),
@@ -407,6 +464,7 @@ export async function updatePerformer(id: string, patch: z.infer<typeof performe
   if (patch.kind !== undefined) values.kind = patch.kind;
   if (patch.eventDate !== undefined) values.eventDate = patch.eventDate;
   if (patch.genre !== undefined) values.genre = emptyToNull(patch.genre);
+  if (patch.tagline !== undefined) values.tagline = emptyToNull(patch.tagline);
   if (patch.contactName !== undefined) values.contactName = emptyToNull(patch.contactName);
   if (patch.contactPhone !== undefined) values.contactPhone = phoneOrThrow(patch.contactPhone, "Kontak penampil");
   if (patch.instagram !== undefined) values.instagram = instagramHandle(patch.instagram);
@@ -437,6 +495,42 @@ export async function updatePerformer(id: string, patch: z.infer<typeof performe
   return row;
 }
 
+/** Logo penampil (unggahan webp di /garage-uploads/event-lineup) atau null = hapus → website memakai logo platform. */
+export async function setPerformerLogo(id: string, logoUrl: string | null, garage: GarageSession) {
+  assertOwnerHuman(garage);
+  const before = await findPerformer(id);
+  const [row] = await getDb()
+    .update(eventPerformers)
+    .set({ logoUrl, updatedAt: new Date() })
+    .where(eq(eventPerformers.id, id))
+    .returning();
+  await audit(garage, logoUrl ? "Ganti logo penampil" : "Hapus logo penampil", row.name, {
+    eventName: row.eventName,
+    performerId: id,
+    before: { logoUrl: before.logoUrl },
+    after: { logoUrl: row.logoUrl },
+  });
+  return row;
+}
+
+/** Foto latar kartu lineup halaman event (Owner 19 Nov 2026). null = kembali ke foto umum platform. */
+export async function setPerformerPhoto(id: string, photoUrl: string | null, garage: GarageSession) {
+  assertOwnerHuman(garage);
+  const before = await findPerformer(id);
+  const [row] = await getDb()
+    .update(eventPerformers)
+    .set({ photoUrl, updatedAt: new Date() })
+    .where(eq(eventPerformers.id, id))
+    .returning();
+  await audit(garage, photoUrl ? "Ganti foto penampil" : "Hapus foto penampil", row.name, {
+    eventName: row.eventName,
+    performerId: id,
+    before: { photoUrl: before.photoUrl },
+    after: { photoUrl: row.photoUrl },
+  });
+  return row;
+}
+
 /** Urutan slot baru sesuai urutan id yang dikirim (penampil lain event ini tidak disentuh). */
 export async function reorderPerformers(input: z.infer<typeof reorderSchema>, garage: GarageSession) {
   assertOwnerHuman(garage);
@@ -458,11 +552,181 @@ export async function reorderPerformers(input: z.infer<typeof reorderSchema>, ga
   return result;
 }
 
+/**
+ * Impor lineup yang sudah tayang di platform GIGS ke Garage OS (sekali klik, agar tidak input 2x).
+ * - Nama yang belum ada → penampil baru: terkonfirmasi, tampil di website, logo platform, urutan di belakang.
+ * - Nama yang sudah ada (tanpa peduli huruf, status apa pun) → TIDAK diubah, kecuali logo masih kosong → diisi logo platform.
+ * Setelah impor, semua data adalah data Garage OS biasa: nama, jenis, logo, tagline, IG, jadwal bebas diubah.
+ */
+export async function importPlatformLineup(input: z.infer<typeof importPlatformSchema>, garage: GarageSession) {
+  assertOwnerHuman(garage);
+  const ref = await eventFor(input);
+  const db = getDb();
+  const [master] = ref.eventId ? await db.select({ platformSlug: events.platformSlug }).from(events).where(eq(events.id, ref.eventId)).limit(1) : [];
+  let platform: Awaited<ReturnType<typeof fetchPlatformLineup>>;
+  try {
+    platform = await fetchPlatformLineup({ slug: master?.platformSlug ?? null, name: ref.eventName }, { useSnapshot: false });
+  } catch {
+    throw new LineupError("PLATFORM_UNREACHABLE", "Platform GIGS tidak bisa dihubungi. Coba lagi beberapa saat.", 502);
+  }
+  if (!platform) {
+    throw new LineupError(
+      "PLATFORM_EVENT_NOT_FOUND",
+      "Event ini tidak ditemukan di platform GIGS. Isi slug platform di menu Event, atau samakan judul event.",
+      404,
+    );
+  }
+  if (!platform.lineup.length) return { platformName: platform.name, created: [] as string[], logoFilled: [] as string[], skipped: [] as string[], renamed: [] as string[] };
+
+  const result = await db.transaction(async (tx) => {
+    const existing = await tx
+      .select({
+        id: eventPerformers.id,
+        name: eventPerformers.name,
+        platformName: eventPerformers.platformName,
+        logoUrl: eventPerformers.logoUrl,
+        slotOrder: eventPerformers.slotOrder,
+      })
+      .from(eventPerformers)
+      .where(ref.eventId ? eq(eventPerformers.eventId, ref.eventId) : and(isNull(eventPerformers.eventId), eq(eventPerformers.eventName, ref.eventName)))
+      .for("update");
+    type Existing = (typeof existing)[number];
+    // Kenali talent lewat nama asli di platform dulu (tetap cocok walau Owner sudah mengganti nama, mis. SURAU → SURAI),
+    // lalu lewat nama sekarang.
+    const byPlatform = new Map<string, Existing>(existing.filter((r) => r.platformName).map((r) => [r.platformName!.trim().toLowerCase(), r]));
+    const byName = new Map<string, Existing>(existing.map((r) => [r.name.trim().toLowerCase(), r]));
+    let slot = existing.reduce((max, r) => Math.max(max, r.slotOrder ?? 0), 0);
+    const created: string[] = [];
+    const logoFilled: string[] = [];
+    const skipped: string[] = [];
+    const renamed: string[] = [];
+    for (const item of platform.lineup) {
+      const key = item.name.trim().toLowerCase();
+      // Nama resmi (SURAI) DAN ejaan asli platform (SURAU) sama-sama dikenali → tidak pernah dobel.
+      const rawKey = item.platformName?.trim().toLowerCase();
+      const found = byPlatform.get(key) ?? (rawKey ? byPlatform.get(rawKey) : undefined) ?? byName.get(key) ?? (rawKey ? byName.get(rawKey) : undefined);
+      if (found) {
+        const values: Partial<typeof eventPerformers.$inferInsert> = {};
+        // Tautkan baris lama (dibuat manual / impor sebelum kolom ini) ke nama platformnya.
+        if (!found.platformName) values.platformName = item.platformName ?? item.name;
+        if (!found.logoUrl && item.logo) values.logoUrl = item.logo;
+        // Nama yang masih persis ejaan platform yang dikoreksi Owner (SURAU) → nama resmi (SURAI). Nama lain tidak ditimpa.
+        if (rawKey && found.name.trim().toLowerCase() === rawKey && found.name !== item.name) values.name = item.name;
+        if (Object.keys(values).length) {
+          await tx.update(eventPerformers).set({ ...values, updatedAt: new Date() }).where(eq(eventPerformers.id, found.id));
+          byPlatform.set(key, { ...found, ...values } as Existing);
+        }
+        if (values.name) renamed.push(`${found.name} → ${item.name}`);
+        if (values.logoUrl) logoFilled.push(values.name ?? found.name);
+        else if (!values.name) skipped.push(found.name);
+        continue;
+      }
+      slot += 1;
+      await tx.insert(eventPerformers).values({
+        eventId: ref.eventId,
+        eventName: ref.eventName,
+        name: item.name,
+        kind: item.kind ?? "band",
+        logoUrl: item.logo,
+        status: "konfirmasi",
+        slotOrder: slot,
+        showOnWebsite: true,
+        notes: "Diimpor dari platform GIGS.",
+        platformName: item.platformName ?? item.name,
+        createdBy: garage.user.id,
+      });
+      byPlatform.set(key, { id: "", name: item.name, platformName: item.platformName ?? item.name, logoUrl: item.logo, slotOrder: slot });
+      created.push(item.name);
+    }
+    return { created, logoFilled, skipped, renamed };
+  });
+  // Audit setelah transaksi (PGlite satu koneksi).
+  await audit(garage, "Impor lineup dari platform GIGS", ref.eventName, { eventName: ref.eventName, platform: platform.slug, ...result });
+  return { platformName: platform.name, ...result };
+}
+
+/**
+ * Simpan banyak talent / panitia sekaligus dari "Tempel daftar". Semua baris divalidasi DULU (WA, Instagram); satu salah
+ * = tidak ada yang disimpan (pesan per baris). Nama yang sudah ada di event (tanpa peduli huruf) dilewati, tidak ditimpa.
+ * Tiap baris disimpan lewat createPerformer/createCrew yang sama (audit per baris).
+ */
+export async function bulkPaste(input: z.infer<typeof bulkPasteSchema>, garage: GarageSession) {
+  assertOwnerHuman(garage);
+  const ref = await eventFor(input);
+  const errors: string[] = [];
+  input.rows.forEach((row, index) => {
+    const label = `Baris ${row.line ?? index + 1}`;
+    try {
+      if ("contactPhone" in row) phoneOrThrow(row.contactPhone, "WA");
+      if ("phone" in row) phoneOrThrow(row.phone, "WA");
+      if ("instagram" in row) instagramHandle(row.instagram);
+    } catch (error) {
+      errors.push(`${label}: ${error instanceof Error ? error.message : "tidak valid"}`);
+    }
+  });
+  if (errors.length) throw new LineupError("ROWS_INVALID", `Belum disimpan. Perbaiki dulu: ${errors.slice(0, 8).join(" · ")}`, 400);
+
+  const db = getDb();
+  const sameEvent = (table: typeof eventPerformers | typeof eventCrew) =>
+    ref.eventId ? eq(table.eventId, ref.eventId) : and(isNull(table.eventId), eq(table.eventName, ref.eventName));
+  const created: string[] = [];
+  const skipped: string[] = [];
+  if (input.kind === "performer") {
+    const existing = await db
+      .select({ name: eventPerformers.name, platformName: eventPerformers.platformName, slotOrder: eventPerformers.slotOrder })
+      .from(eventPerformers)
+      .where(sameEvent(eventPerformers));
+    const names = new Set(existing.flatMap((r) => [r.name, r.platformName ?? ""]).filter(Boolean).map((n) => n.trim().toLowerCase()));
+    let slot = existing.reduce((max, r) => Math.max(max, r.slotOrder ?? 0), 0);
+    for (const row of input.rows) {
+      const key = row.name.trim().toLowerCase();
+      if (names.has(key)) {
+        skipped.push(row.name);
+        continue;
+      }
+      slot += 1;
+      await createPerformer(
+        {
+          eventId: ref.eventId,
+          eventName: ref.eventName,
+          name: row.name,
+          kind: row.kind,
+          tagline: row.tagline,
+          instagram: row.instagram,
+          setStart: row.setStart,
+          setMinutes: row.setMinutes,
+          contactPhone: row.contactPhone,
+          status: input.status,
+          slotOrder: slot,
+        },
+        garage,
+      );
+      names.add(key);
+      created.push(row.name);
+    }
+  } else {
+    const existing = await db.select({ name: eventCrew.name }).from(eventCrew).where(and(sameEvent(eventCrew), eq(eventCrew.status, "aktif")));
+    const names = new Set(existing.map((r) => r.name.trim().toLowerCase()));
+    for (const row of input.rows) {
+      const key = row.name.trim().toLowerCase();
+      if (names.has(key)) {
+        skipped.push(row.name);
+        continue;
+      }
+      await createCrew({ eventId: ref.eventId, eventName: ref.eventName, name: row.name, role: row.role, phone: row.phone, duties: row.duties }, garage);
+      names.add(key);
+      created.push(row.name);
+    }
+  }
+  return { created, skipped };
+}
+
 // ─── Panitia ────────────────────────────────────────────────────────────────
 
 export async function createCrew(input: z.infer<typeof crewInputSchema>, garage: GarageSession) {
   assertOwnerHuman(garage);
   const ref = await eventFor(input);
+  const account = await crewAccountOrThrow(input.userId);
   const [row] = await getDb()
     .insert(eventCrew)
     .values({
@@ -472,11 +736,26 @@ export async function createCrew(input: z.infer<typeof crewInputSchema>, garage:
       role: input.role,
       phone: phoneOrThrow(input.phone, "Nomor panitia"),
       duties: emptyToNull(input.duties) ?? null,
+      userId: account ?? null,
       createdBy: garage.user.id,
     })
     .returning();
   await audit(garage, "Tambah panitia event", row.name, { eventName: row.eventName, crewId: row.id, role: row.role });
   return row;
+}
+
+/** Akun yang boleh ditautkan = akun staf AKTIF (bukan API key agent). null/kosong = lepas tautan. */
+async function crewAccountOrThrow(userId: string | null | undefined): Promise<string | null | undefined> {
+  if (userId === undefined) return undefined;
+  if (!userId) return null;
+  const [row] = await getDb()
+    .select({ id: user.id })
+    .from(user)
+    .innerJoin(staffProfiles, eq(staffProfiles.userId, user.id))
+    .where(and(eq(user.id, userId), eq(staffProfiles.status, "active")))
+    .limit(1);
+  if (!row) throw new LineupError("ACCOUNT_NOT_FOUND", "Akun staf tidak ditemukan atau tidak aktif.", 404);
+  return row.id;
 }
 
 export async function updateCrew(id: string, patch: z.infer<typeof crewPatchSchema>, garage: GarageSession) {
@@ -488,6 +767,8 @@ export async function updateCrew(id: string, patch: z.infer<typeof crewPatchSche
   if (patch.phone !== undefined) values.phone = phoneOrThrow(patch.phone, "Nomor panitia");
   if (patch.duties !== undefined) values.duties = emptyToNull(patch.duties);
   if (patch.status !== undefined) values.status = patch.status;
+  const account = await crewAccountOrThrow(patch.userId);
+  if (account !== undefined) values.userId = account;
   const [row] = await getDb().update(eventCrew).set(values).where(eq(eventCrew.id, id)).returning();
   const changed = Object.keys(values).filter((k) => k !== "updatedAt");
   await audit(garage, "Ubah panitia event", row.name, {
@@ -551,7 +832,16 @@ export async function updateTask(id: string, patch: z.infer<typeof taskPatchSche
 
 // ─── Website (publik) ───────────────────────────────────────────────────────
 
-export type PublicLineupItem = { name: string; kind: LineupKind; time: string | null; live: boolean };
+export type PublicLineupItem = {
+  name: string;
+  kind: LineupKind;
+  time: string | null;
+  live: boolean;
+  logo: string | null;
+  photo: string | null;
+  tagline: string | null;
+  instagram: string | null;
+};
 
 /**
  * Lineup terkonfirmasi untuk website (tanpa kontak/catatan). Dicocokkan dengan nama event GIGS tanpa
@@ -569,6 +859,10 @@ export async function publicLineupFor(platform: string | { slug: string; name: s
       id: eventPerformers.id,
       name: eventPerformers.name,
       kind: eventPerformers.kind,
+      logoUrl: eventPerformers.logoUrl,
+      photoUrl: eventPerformers.photoUrl,
+      tagline: eventPerformers.tagline,
+      instagram: eventPerformers.instagram,
       status: eventPerformers.status,
       slotOrder: eventPerformers.slotOrder,
       setStart: eventPerformers.setStart,
@@ -593,7 +887,17 @@ export async function publicLineupFor(platform: string | { slug: string; name: s
   );
   // "Sedang tampil" = mode stage manager (Fase 3): sudah mulai, belum selesai.
   const live = new Set(rows.filter((r) => r.actualStart && !r.actualEnd).map((r) => r.id));
-  return rundown.map((r) => ({ name: r.name, kind: r.kind, time: publicSetTime(r), live: live.has(r.id) }));
+  const extra = new Map(rows.map((r) => [r.id, r]));
+  return rundown.map((r) => ({
+    name: r.name,
+    kind: r.kind,
+    time: publicSetTime(r),
+    live: live.has(r.id),
+    logo: extra.get(r.id)?.logoUrl ?? null,
+    photo: extra.get(r.id)?.photoUrl ?? null,
+    tagline: extra.get(r.id)?.tagline ?? null,
+    instagram: extra.get(r.id)?.instagram ?? null,
+  }));
 }
 
 // ─── Pengingat tugas panitia (otomatis, ke HP Owner) ────────────────────────

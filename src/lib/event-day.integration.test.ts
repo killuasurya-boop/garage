@@ -72,9 +72,13 @@ afterAll(async () => {
 });
 
 describe("Hari-H: akses", () => {
-  it("Owner & Manajer boleh; Kasir & API key agent ditolak; agenda hanya Owner", async () => {
+  it("Owner & Manajer boleh; Kasir/Waiter = meja pintu (tanpa panggung); Panitia & API key agent ditolak; agenda hanya Owner", async () => {
     await expect(day.getEventDay(manajer(), eventId)).resolves.toMatchObject({ event: { id: eventId } });
-    await expect(day.getEventDay(session("Kasir" as Role), eventId)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    const desk = await day.getEventDay(session("Kasir" as Role), eventId);
+    expect(desk).toMatchObject({ event: { id: eventId }, role: "Kasir", stage: null });
+    await expect(day.setSlotState(standup, "start", session("Waiter" as Role))).rejects.toMatchObject({ code: "FORBIDDEN" });
+    // Panitia yang bukan panitia event ini → tidak terlihat.
+    await expect(day.getEventDay(session("Panitia" as Role), eventId)).rejects.toMatchObject({ code: "EVENT_NOT_FOUND" });
     await expect(day.getEventDay(session("Owner" as Role, { agentKey: { id: "k" } }), eventId)).rejects.toMatchObject({ code: "HUMAN_SESSION_REQUIRED" });
     await expect(day.syncAgendaFromRundown(eventId, manajer())).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
@@ -100,6 +104,32 @@ describe("Hari-H: check-in", () => {
     const view = await day.getEventDay(owner(), eventId);
     expect(view.checkin).toMatchObject({ totalActive: 3, capacity: 5, byKind: { undangan: 2, walkin: 1 } });
     expect(view.checkin.recent.some((r: any) => r.status === "batal" && r.voidReason === "Salah hitung")).toBe(true);
+  });
+
+  it("meja pintu (Kasir): cari nama/HP tanpa membocorkan HP, check-in dari hasil cari, batal tetap Owner/Manajer; undangan menampilkan 'sudah masuk'", async () => {
+    const inv = await import("@/lib/event-invitations");
+    const actor = { userId: OWNER, name: "Owner Eday" };
+    await inv.createGuest(eventId, { fullName: "Sari Dewi", phone: "081299998888", maxPax: 2 } as any, actor);
+    await inv.createInvitations(eventId, null, actor);
+    const kasir = session("Kasir" as Role);
+    const byName = await day.searchCheckinGuests(eventId, "sari", kasir);
+    expect(byName).toEqual([{ invitationId: expect.any(String), name: "Sari Dewi", maxPax: 2, checkedInPax: 0, checkedInAt: null }]);
+    expect(JSON.stringify(byName)).not.toContain("99998888");
+    const byPhone = await day.searchCheckinGuests(eventId, "0812-9999-8888", kasir);
+    expect(byPhone.map((h: any) => h.name)).toEqual(["Sari Dewi"]);
+    expect(await day.searchCheckinGuests(eventId, "x", kasir)).toEqual([]);
+
+    const done = await day.checkIn({ eventId, invitationId: byName[0].invitationId, pax: 1 }, kasir);
+    expect(done).toMatchObject({ guestName: "Sari Dewi", kind: "undangan", pax: 1 });
+    expect((await day.searchCheckinGuests(eventId, "sari dewi", kasir))[0]).toMatchObject({ checkedInPax: 1, checkedInAt: expect.any(String) });
+    await expect(day.checkIn({ eventId: otherEventId, invitationId: byName[0].invitationId, pax: 1 }, owner())).rejects.toMatchObject({ code: "INVITATION_INVALID" });
+    await expect(day.voidCheckin(done.id, "salah orang", kasir)).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+    const [guest] = (await inv.listGuests(eventId)).filter((g: any) => g.fullName === "Sari Dewi");
+    const share = await inv.getInvitationShareInfo(eventId, guest.invitation!.id);
+    const page = await inv.getPublicInvitation(share.url.split("/undangan/")[1]);
+    expect(page?.checkedIn).toMatchObject({ pax: 1, at: expect.any(String) });
+    expect((await inv.getPublicInvitation(token))?.checkedIn).toMatchObject({ pax: 2 });
   });
 });
 
@@ -160,5 +190,76 @@ describe("Hari-H: panggung", () => {
     expect(asManajer.masterEvents.map((e: any) => e.title)).not.toContain("Event Outlet Lain");
     expect(asManajer.event).toBeTruthy();
     expect(asManajer.event.title).not.toBe("Event Outlet Lain");
+  });
+});
+
+describe("Banner 'Sedang tampil' halaman event platform (satu pintu, Owner 18 Nov 2026)", () => {
+  it("mengikuti tombol Mulai/Selesai di Garage; event platform dicocokkan nama/slug master", async () => {
+    await day.setSlotState(standup, "undo", owner()).catch(() => undefined);
+    await day.setSlotState(surai, "undo", owner()).catch(() => undefined);
+    const before = await day.publicStageForPlatform({ slug: "slug-platform-tidak-ada", name: "gigs hari h" });
+    expect(before).toEqual({ current: null, since: null, next: { name: "Standup Indo", category: "standup", startTime: "19.00", performer: "" } });
+
+    await day.setSlotState(standup, "start", manajer(), new Date("2026-12-20T12:05:00Z"));
+    const live = await day.publicStageForPlatform({ slug: "", name: "GIGS HARI H" });
+    expect(live).toMatchObject({ current: { name: "Standup Indo" }, since: "19.05", next: { name: "Surai", performer: "" } });
+
+    await day.setSlotState(standup, "undo", owner());
+    expect(await day.publicStageForPlatform({ slug: "", name: "EVENT TANPA MASTER" })).toBeNull();
+  });
+});
+
+describe("Akun Panitia di Hari-H (Owner 18 Nov 2026)", () => {
+  it("panitia aktif event: check-in + Mulai/Selesai; event lain tidak; batal check-in tetap Owner/Manajer", async () => {
+    const panitia = () => session("Panitia" as Role);
+    await t.getDb().insert(t.schema.eventCrew).values({ eventId, eventName: "GIGS HARI H", name: "Ketua Panitia", role: "ketua", userId: OWNER, status: "aktif" } as any);
+    const view = await day.getEventDay(panitia(), null);
+    expect(view.event.id).toBe(eventId);
+    expect(view.masterEvents.map((e: { id: string }) => e.id)).toEqual([eventId]);
+    expect(view.stage).not.toBeNull();
+    await expect(day.getEventDay(panitia(), otherEventId)).rejects.toMatchObject({ code: "EVENT_NOT_FOUND" });
+
+    const walkin = await day.checkIn({ eventId, walkInName: "Tamu Panitia", pax: 1 }, panitia());
+    expect(walkin).toBeTruthy();
+    await day.setSlotState(standup, "start", panitia(), new Date("2026-12-20T12:01:00Z"));
+    expect((await day.publicStageForPlatform({ slug: "", name: "GIGS HARI H" })).current).toMatchObject({ name: "Standup Indo" });
+    await day.setSlotState(standup, "undo", panitia());
+
+    const recent = (await day.getEventDay(owner(), eventId)).checkin.recent.find((r: { guestName: string }) => r.guestName === "Tamu Panitia");
+    await expect(day.voidCheckin(recent.id, "salah input", panitia())).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(day.setSlotState(standup, "start", session("Panitia" as Role, { agentKey: { id: "k" } }))).rejects.toMatchObject({ code: "HUMAN_SESSION_REQUIRED" });
+  });
+});
+
+describe("Log kejadian Hari-H (Owner 20 Nov 2026)", () => {
+  it("Panitia event & Owner mencatat; TINGGI → notifikasi Owner; selesai sekali dengan keterangan; laporan akhir menghitungnya", async () => {
+    const panitia = () => session("Panitia" as Role);
+    // Kasir (meja pintu) & panitia event lain tidak boleh.
+    await expect(day.reportIncident({ eventId, type: "teknis", severity: "sedang", note: "Mic mati" }, session("Kasir" as Role))).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(day.listIncidents(otherEventId, panitia())).rejects.toMatchObject({ code: "EVENT_NOT_FOUND" });
+    await expect(day.reportIncident({ eventId, type: "teknis", severity: "sedang", note: "x" }, session("Panitia" as Role, { agentKey: { id: "k" } }))).rejects.toMatchObject({ code: "HUMAN_SESSION_REQUIRED" });
+
+    await t.getDb().insert(t.schema.staffProfiles).values({ userId: OWNER, role: "Owner", outletId, shiftLabel: "Pagi", deviceLabel: "HP Owner", status: "active" } as any).onConflictDoNothing();
+    const low = await day.reportIncident({ eventId, type: "teknis", severity: "rendah", note: "Kabel gitar longgar" }, panitia());
+    const high = await day.reportIncident({ eventId, type: "kesehatan", severity: "tinggi", note: "Penonton pingsan dekat panggung" }, owner());
+    const notes = (await t.getDb().select().from(t.schema.staffNotifications)).filter((n: any) => n.kind === "event_incident");
+    expect(notes.length).toBeGreaterThanOrEqual(1);
+    expect(notes[0]).toMatchObject({ title: expect.stringContaining("Kejadian TINGGI"), url: `/event-day?event=${eventId}&tab=kejadian` });
+    expect(notes.every((n: any) => !String(n.body).includes("Kabel gitar"))).toBe(true);
+
+    await day.resolveIncident(high.id, { resolution: "Dibawa ke pos P3K, sadar kembali" }, panitia());
+    await expect(day.resolveIncident(high.id, { resolution: "lagi" }, owner())).rejects.toMatchObject({ code: "ALREADY_RESOLVED" });
+    const list = await day.listIncidents(eventId, panitia());
+    expect(list).toMatchObject({ total: 2, open: 1 });
+    expect(list.items.find((i: any) => i.id === low.id)).toMatchObject({ resolved: false, reportedByName: "Panitia Eday" });
+    expect(await day.incidentCounts(eventId)).toEqual({ total: 2, resolved: 1 });
+    expect(await day.incidentCounts(otherEventId)).toBeNull();
+    // Yang belum selesai tetap tampil walau sudah ada >300 kejadian selesai; hitungan dari seluruh log.
+    await t.getDb().insert(t.schema.eventIncidents).values(
+      Array.from({ length: 305 }, (_, i) => ({ eventId, type: "lainnya", severity: "rendah", note: `Selesai ${i}`, resolvedAt: new Date(), resolution: "ok", createdAt: new Date(Date.now() + 60_000 + i) })) as any,
+    );
+    const big = await day.listIncidents(eventId, owner());
+    expect(big).toMatchObject({ total: 307, open: 1 });
+    expect(big.items.some((i: any) => i.id === low.id && !i.resolved)).toBe(true);
   });
 });

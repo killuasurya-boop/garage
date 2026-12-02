@@ -125,7 +125,8 @@ description: Aturan WAJIB uang/kas Garage OS: shift & laci, Kas Keluar/Masuk, bu
   P&L: `otherIncome` (from the ledger by business date) adds to net profit, never to net sales (ENGINE_VERSION 6). In-kind
   sponsorship is a note only (no ledger, no P&L). Installments are allocated earliest-due-first (pure `event-sponsor-rules.ts`);
   reminders via `sweepSponsorReminders` (H-3, due day, late day 1/3/7 then weekly; neutral wording). The GIGS platform
-  (separate stack, `/event`) is not changed by this module.
+  (separate stack, `/event`) is not changed by this module. Public branding (logo, https link, `show_on_website` default
+  false) is display-only, never money/contact — see skill `garage-event-lineup` (migration 0201).
 - Biaya Event (GIGS EO Fase 2, owner 17 Nov 2026, migration 0198): event costs are paid from bank_jago/bank_bni (one
   `event_expense` ledger row bank → external in the same tx) or `external` (Owner personal money, no ledger row). Void =
   `event_expense_void` reversal. P&L reads `event_expense_payments` (paid date +, void date −) as category `Biaya Event`
@@ -138,3 +139,28 @@ description: Aturan WAJIB uang/kas Garage OS: shift & laci, Kas Keluar/Masuk, bu
   via `recordCashPurchases` (`src/lib/finance-purchases.ts`, `sourceDoc` idempoten) — tidak membuat hutang supplier.
   Hanya expense ber-`sourceDoc` yang jadi biaya bahan; expense/pelunasan kategori belanja lain = cash-out saja.
 - Target profit bersih/bulan (`netProfitTargetMonthly`) = patokan balik modal (`computeCapitalTarget`).
+- HPP Mitra (audit Owner 23 Nov 2026, ENGINE_VERSION 8): biaya setoran mitra yang disetujui (expense `sourceDoc` `PSET:…`,
+  `approvePartnerSettlement`) = biaya bahan SEKALI. `loadDayRaws` memisahkannya ke `DayRaw.partnerCost` (tidak masuk
+  `expenses` per kategori, `purchases`, maupun stok awal `loadOpeningStockPurchases`) → `DayFigure.cogsPartner`, ditambahkan ke
+  `cogs` di mode purchase DAN recipe; arus kas tetap (grup `cogs_purchase`). Dulu terhitung dua kali (opex + belanja). Baris
+  laporan "Setoran mitra (HPP mitra)". Tanggal biaya = 12.00 WIB hari penjualan (`periodFrom` + 12 jam). Hari yang sudah
+  dikunci (snapshot `locked`) tidak dihitung ulang.
+
+## Laporan penjualan + HPP produk (Owner 24 Nov 2026, tanpa migrasi)
+- Satu sumber: `src/lib/sales-hpp-summary.ts` (murni) + `src/lib/sales-hpp-report.ts` (loader). HPP = **HPP per produk**
+  (`menu_variants.base_cost`: resep / harga modal retail / harga setor mitra) × qty dari order `paid` — BUKAN belanja gudang,
+  bukan persen. Varian HPP 0 = dihitung Rp0 + ditandai "HPP belum diisi". Satuan: Bar = cup, Dapur & mitra = porsi, lainnya pcs.
+- PDF tutup shift (`cash-sessions/[id]/report`, loader `salesHppForCashSession`: order lunas yang pembayaran captured
+  TERAKHIRNYA masuk sesi itu → bill shift A yang dibayar di shift B hanya terhitung di B): bagian "Penjualan per Kategori &
+  Produk" (qty & omzet item untuk semua);
+  HPP, laba kotor, "laba setelah biaya shift" (laba kotor − kas keluar laci kelompok `operational`) HANYA bila
+  `canSeeProductHpp(role)` = Owner/Manajer. Kasir tidak pernah melihat HPP/laba produk sendiri (beda dengan mitra A3).
+- Laporan Harian Rekening Bersama: `GET /api/finance/reports/daily-bank?from&to&format=json|pdf|xlsx` (`finance:read`, maks
+  62 hari). Angka Finance (`getDayFigures`: omzet, diskon, refund, upah, biaya tetap & operasional, non-op, pendapatan lain,
+  uang masuk per metode tanpa "Modal"; Daily Closing = "Dikunci") + HPP produk. `closeFinanceDay` membekukan ringkasan HPP
+  produk di `finance_daily_closings.figures.productSales` (tanpa migrasi); hari dikunci tanpa itu (sebelum fitur) = label
+  "Dikunci, HPP dihitung ulang" (`dailyBankStatusLabel`), tidak pernah disebut beku. Laba bersih = omzet bersih − HPP produk −
+  upah − biaya operasional − non-op + pendapatan lain (`buildDailyBankReport`). Ini laporan baca saja; P&L Finance tetap
+  memakai `cogsBasis` di pengaturan. PDF 1 halaman/tanggal (`daily-bank-report-pdf.ts`), Excel 1 baris/tanggal
+  (`daily-bank-report-xlsx.ts`, teks aman rumus), "Salin ringkasan" WA (`dailyBankReportText`). UI: kartu di Closing Keuangan
+  (`DailyBankReportCard`).

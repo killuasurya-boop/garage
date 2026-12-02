@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { Role } from "@/lib/garage-data";
 import type { GarageSession } from "@/lib/server-auth";
@@ -142,5 +142,162 @@ describe("Keuangan event", () => {
     await expect(
       svc.recordExpensePayment({ budgetLineId: lineId, amount: 1_000, paidAt: "2026-11-10", source: "external", payee: "X", idempotencyKey: "evfin-pay-arsip" }, owner()),
     ).rejects.toMatchObject({ code: "LINE_ARCHIVED" });
+  });
+
+  it("impor RAB platform GIGS: pos baru (rencana saja), cadangan dilewati, impor ulang tidak menimpa", async () => {
+    // RAB asli GIGS AKHIR TAHUN 2026 (konfigurasi publik platform, 17 Nov 2026), dipetakan ke judul event uji.
+    const config = {
+      finance: {
+        target: 21300000,
+        budgetLines: [
+          { code: "01", name: "Band", budget: 3200000, purpose: "Honor band lokal yang tampil (kontrak & bukti bayar).", pic: "Ace" },
+          { code: "02", name: "Sound (LIGHTING + DRUM + STAGE)", budget: 10000000, purpose: "Sewa sound system dari vendor.", pic: "Rafly" },
+          { code: "03", name: "Komsumsi", budget: 1000000, purpose: "Untuk para panitia dan talent", pic: "Rafly" },
+          { code: "04", name: "Stand-up Comedy", budget: 1200000, purpose: "Honor komika lokal Tebing Tinggi.", pic: "Ace" },
+          { code: "05", name: "Sewa Tempat", budget: 1200000, purpose: "Tempat stage dan sound", pic: "" },
+          { code: "06", name: "Kembang Api", budget: 1000000, purpose: "Hanya dipakai setelah keputusan keselamatan & izin.", pic: "" },
+          { code: "07", name: "Dokumentasi", budget: 1000000, purpose: "Foto & video acara.", pic: "Aress" },
+          { code: "08", name: "Save Money", budget: 1500000, purpose: "Simpanan cadangan, bukan biaya. Dipakai hanya setelah disetujui.", pic: "" },
+          { code: "09", name: "MC (2 orang)", budget: 1200000, purpose: "Honor total 2 MC (kontrak & cue sheet).", pic: "" },
+          { code: "10", name: "", budget: 5000 },
+          { code: "11", name: "Minus", budget: -1 },
+        ],
+      },
+    };
+    const calls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        calls.push(String(url));
+        if (String(url).endsWith("/api/events")) return new Response(JSON.stringify({ events: [{ slug: "gigs-uang", name: "gigs uang" }] }), { status: 200 });
+        return new Response(JSON.stringify(config), { status: 200 });
+      }),
+    );
+    try {
+      const before = (await svc.getEventFinance(owner(), eventId)).budget.rows.length;
+      const ledgerBefore = await t.getDb().select().from(t.schema.cashLedgerEntries);
+      const res = await svc.importPlatformBudget({ eventId }, owner());
+      expect(calls.at(-1)).toMatch(/\/event\/gigs-uang\/api\/public\/config$/);
+      expect(res.created.map((r: any) => r.title)).toEqual([
+        "Band",
+        "Sound (LIGHTING + DRUM + STAGE)",
+        "Komsumsi",
+        "Stand-up Comedy",
+        "Sewa Tempat",
+        "Kembang Api",
+        "Dokumentasi",
+        "MC (2 orang)",
+      ]);
+      expect(res.createdTotal).toBe(19_800_000);
+      expect(res.reserve).toEqual([{ title: "Save Money", amount: 1_500_000 }]);
+      const view = await svc.getEventFinance(owner(), eventId);
+      expect(view.budget.rows.length).toBe(before + 8);
+      const sound = view.budget.rows.find((r: any) => r.title === "Sound (LIGHTING + DRUM + STAGE)");
+      expect(sound).toMatchObject({ category: "sound", plannedAmount: 10_000_000 });
+      expect(view.budget.rows.find((r: any) => r.title === "MC (2 orang)")).toMatchObject({ category: "honor" });
+      // Rencana saja: tidak ada baris buku kas baru.
+      expect((await t.getDb().select().from(t.schema.cashLedgerEntries)).length).toBe(ledgerBefore.length);
+      // Impor ulang: tidak dobel, tidak menimpa perubahan Owner.
+      await svc.updateBudgetLine(sound.id, { plannedAmount: 9_000_000 }, owner());
+      const again = await svc.importPlatformBudget({ eventId }, owner());
+      expect(again.created).toEqual([]);
+      expect(again.skipped).toHaveLength(8);
+      expect((await svc.getEventFinance(owner(), eventId)).budget.rows.find((r: any) => r.id === sound.id).plannedAmount).toBe(9_000_000);
+      await expect(svc.importPlatformBudget({ eventId }, session("Manajer" as Role))).rejects.toMatchObject({ code: "FORBIDDEN" });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("fetch failed"); }));
+    try {
+      await expect(svc.importPlatformBudget({ eventId }, owner())).rejects.toMatchObject({ code: "PLATFORM_UNREACHABLE" });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("Kontrak vendor (Owner 20 Nov 2026)", () => {
+  it("tambah pada pos aktif, tampil dengan 'dibayar' dari pos; selesai/batal final; batal wajib alasan; tanpa uang", async () => {
+    const line = await svc.createBudgetLine({ eventId, category: "sound", title: "Sound Kontrak", plannedAmount: 4_000_000 }, owner());
+    await expect(svc.createVendorContract({ budgetLineId: line.id, vendor: "Vendor X", value: 1 }, session("Manajer" as Role))).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(svc.contractSchema.safeParse({ budgetLineId: line.id, vendor: "Vendor Besar", value: 2_500_000_000 }).success).toBe(false);
+    expect(svc.contractSchema.safeParse({ budgetLineId: line.id, vendor: "Vendor Besar", value: 2_000_000_000 }).success).toBe(true);
+    const ledgerBefore = (await t.getDb().select().from(t.schema.cashLedgerEntries)).length;
+    const a = await svc.createVendorContract({ budgetLineId: line.id, vendor: "Sound Jaya", pic: "Rafly", phone: "0812 3456 7890", value: 3_500_000, terms: "Termasuk lighting", dueDate: "2020-01-01" }, owner());
+    const b = await svc.createVendorContract({ budgetLineId: line.id, vendor: "Sound Cadangan", value: 1_000_000 }, owner());
+    expect((await t.getDb().select().from(t.schema.cashLedgerEntries)).length).toBe(ledgerBefore);
+
+    await svc.recordExpensePayment({ budgetLineId: line.id, amount: 1_000_000, paidAt: "2026-11-01", source: "external", payee: "Sound Jaya", idempotencyKey: `kontrak-${line.id}` }, owner());
+    const view = await svc.getEventFinance(owner(), eventId);
+    const ca = view.contracts.find((c: any) => c.id === a.id);
+    expect(ca).toMatchObject({ vendor: "Sound Jaya", lineTitle: "Sound Kontrak", value: 3_500_000, linePaid: 1_000_000, status: "aktif", overdue: true });
+
+    await expect(svc.updateVendorContract(b.id, { status: "batal" }, owner())).rejects.toMatchObject({ code: "CANCEL_REASON_REQUIRED" });
+    await svc.updateVendorContract(b.id, { status: "batal", cancelReason: "Tidak jadi dipakai" }, owner());
+    await svc.updateVendorContract(a.id, { value: 3_750_000 }, owner());
+    await svc.updateVendorContract(a.id, { status: "selesai", doneNote: "Alat sudah dikembalikan" }, owner());
+    await expect(svc.updateVendorContract(a.id, { value: 1 }, owner())).rejects.toMatchObject({ code: "CONTRACT_CLOSED" });
+    await expect(svc.updateVendorContract(b.id, { status: "aktif" }, owner())).rejects.toMatchObject({ code: "CONTRACT_CLOSED" });
+
+    const after = (await svc.getEventFinance(owner(), eventId)).contracts;
+    expect(after.find((c: any) => c.id === a.id)).toMatchObject({ status: "selesai", value: 3_750_000, overdue: false, doneNote: "Alat sudah dikembalikan" });
+    expect(after.find((c: any) => c.id === b.id)).toMatchObject({ status: "batal", cancelReason: "Tidak jadi dipakai" });
+
+    await svc.updateBudgetLine(line.id, { status: "arsip" }, owner()).catch(() => null);
+    const archived = (await svc.getEventFinance(owner(), eventId)).budget.rows.find((r: any) => r.id === line.id);
+    if (archived?.status === "arsip") await expect(svc.createVendorContract({ budgetLineId: line.id, vendor: "Telat", value: 1 }, owner())).rejects.toMatchObject({ code: "LINE_ARCHIVED" });
+  });
+});
+
+describe("Impor Dashboard Penyelenggara platform (Owner 22 Nov 2026)", () => {
+  it("pratinjau tidak menulis; impor menyimpan kontrak, kejadian & dana Transparansi; impor ulang tidak dobel; tanpa buku kas", async () => {
+    const imp = await import("@/lib/platform-import-service");
+    await svc.createBudgetLine({ eventId, category: "sound", title: "Sound Impor", plannedAmount: 5_000_000, notes: "RAB platform GIGS #02" }, owner());
+    const payload = {
+      eventId,
+      budgetLines: [{ code: "02", name: "Sound Impor", budget: 5_000_000 }],
+      ledger: [
+        { id: 1, kind: "masuk", declared_amount: 500000, approved_at: "2026-11-17 03:00:00", participant_name: "Kopi Sponsor" },
+        { id: 2, kind: "keluar", declared_amount: 1_000_000, approved_at: "2026-11-18 03:00:00", budget_code: "02", business_name: "Sound Jaya" },
+        { id: 3, kind: "masuk", declared_amount: 700000, approved_at: null },
+      ],
+      contracts: [{ id: 11, budgetCode: "02", vendor: "Sound Jaya", value: 5_000_000, status: "dipesan" }, { id: 12, budgetCode: "77", vendor: "Tanpa Pos", value: 1 }],
+      log: [{ id: 21, type: "keamanan", severity: "kritis", message: "Ribut dekat pintu", at: "2026-11-18 14:00:00", resolved: true, resolved_note: "Aman" }],
+      notes: { rundown: "Open gate 18.30", readiness: null, updated_by: "ketua", revision: 4 },
+    };
+    await expect(imp.importFromPlatformDashboard({ ...payload, dryRun: true } as any, session("Manajer" as Role))).rejects.toMatchObject({ code: "FORBIDDEN" });
+    const ledgerBefore = (await t.getDb().select().from(t.schema.cashLedgerEntries)).length;
+
+    const preview = await imp.importFromPlatformDashboard({ ...payload, dryRun: true } as any, owner());
+    expect(preview).toMatchObject({ dryRun: true, funds: { incomes: 1, expenses: 1 }, contracts: { new: 1, unmatched: ["Tanpa Pos (pos 77)"] }, incidents: { new: 1 }, notes: "akan diisi" });
+    expect((await t.getDb().select().from(t.schema.eventIncidents)).filter((i: any) => i.eventId === eventId)).toHaveLength(0);
+
+    const done = await imp.importFromPlatformDashboard({ ...payload, dryRun: false } as any, owner());
+    expect(done).toMatchObject({ dryRun: false, contracts: { new: 1 }, incidents: { new: 1 } });
+    const contracts = (await t.getDb().select().from(t.schema.eventVendorContracts)).filter((c: any) => c.platformRef === "contract:11");
+    expect(contracts).toEqual([expect.objectContaining({ vendor: "Sound Jaya", value: 5_000_000, status: "aktif" })]);
+    const incidents = (await t.getDb().select().from(t.schema.eventIncidents)).filter((i: any) => i.eventId === eventId);
+    expect(incidents).toEqual([expect.objectContaining({ type: "keamanan", severity: "tinggi", platformRef: "log:21" })]);
+    expect(incidents[0].resolvedAt).not.toBeNull();
+    const pf = await import("@/lib/event-public-finance");
+    const fin = (await pf.getPublicFinance(eventId, owner())).data!;
+    expect(fin.incomes).toEqual([expect.objectContaining({ from: "Kopi Sponsor", amount: 500000 })]);
+    expect(fin.expenses).toEqual([expect.objectContaining({ code: "02", amount: 1_000_000 })]);
+    expect((await t.getDb().select().from(t.schema.cashLedgerEntries)).length).toBe(ledgerBefore);
+
+    // Jalur route memvalidasi lewat schema: catatan dengan nilai null tetap diterima.
+    expect(imp.platformImportSchema.safeParse({ ...payload, dryRun: true }).success).toBe(true);
+    const notesSvc = await import("@/lib/event-crew-notes-service");
+    expect(await notesSvc.loadEventNotes(eventId)).toMatchObject({ rundown: "Open gate 18.30", readiness: "", revision: 1, updatedByName: "Impor Dashboard Penyelenggara" });
+
+    const again = await imp.importFromPlatformDashboard({ ...payload, notes: { rundown: "Versi lain", readiness: "" }, dryRun: false } as any, owner());
+    expect(again.notes).toBe("Garage OS sudah punya catatan (tidak ditimpa)");
+    expect((await notesSvc.loadEventNotes(eventId)).rundown).toBe("Open gate 18.30");
+    expect(again).toMatchObject({ funds: { incomes: 0, expenses: 0 }, contracts: { new: 0, existing: 1 }, incidents: { new: 0, existing: 1 } });
+    expect((await pf.getPublicFinance(eventId, owner())).data!.incomes).toHaveLength(1);
+
+    // Lebih dari kapasitas Transparansi → ditolak jelas (pratinjau pun), tidak dipotong diam-diam.
+    const many = Array.from({ length: 300 }, (_, i) => ({ id: 1000 + i, kind: "masuk", declared_amount: 1000 + i, approved_at: "2026-11-19 03:00:00", participant_name: `Donatur ${i}` }));
+    await expect(imp.importFromPlatformDashboard({ ...payload, ledger: many, dryRun: true } as any, owner())).rejects.toMatchObject({ code: "FINANCE_CAPACITY" });
   });
 });

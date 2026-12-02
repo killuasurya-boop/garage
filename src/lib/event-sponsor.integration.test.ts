@@ -197,4 +197,41 @@ describe("Sponsor Event — pengingat", () => {
     const rows = await t.getDb().select().from(t.schema.staffNotifications).where(eq(t.schema.staffNotifications.kind, "sponsor_reminder"));
     expect(rows.some((r: any) => /Bengkel Jaya/.test(r.body ?? "") && r.userId === OWNER && r.url === "/control/sponsors")).toBe(true);
   });
+
+  it("website: hanya sponsor yang dicentang & tidak batal, tanpa nilai uang/kontak", async () => {
+    const shown = await sp.createSponsor({ ...base, name: "Brand Tampil", contactPhone: null, showOnWebsite: true, websiteUrl: "https://brandtampil.test", instagram: "@brand.tampil" }, owner());
+    await sp.createSponsor({ ...base, name: "Brand Diam", contactPhone: null }, owner());
+    await expect(sp.updateSponsor(shown.id, { instagram: "akun salah!" }, owner())).rejects.toMatchObject({ code: "INVALID_INSTAGRAM" });
+    // Tautan publik wajib https (divalidasi skema route).
+    expect(sp.sponsorUpdateSchema.safeParse({ websiteUrl: "http://tidak-aman.test" }).success).toBe(false);
+    expect(sp.sponsorUpdateSchema.safeParse({ websiteUrl: "javascript:alert(1)" }).success).toBe(false);
+    const withLogo = await sp.setSponsorLogo(shown.id, "/garage-uploads/event-sponsor/brand.webp", owner());
+    expect(withLogo.logoUrl).toBe("/garage-uploads/event-sponsor/brand.webp");
+    const list = await sp.publicSponsorsFor({ slug: "", name: "gigs akhir tahun 2026" });
+    expect(list).toEqual([{ name: "Brand Tampil", logo: "/garage-uploads/event-sponsor/brand.webp", url: "https://brandtampil.test", instagram: "brand.tampil", packageName: "Gold" }]);
+    await sp.setSponsorStatus(shown.id, "batal", "Mundur", owner());
+    expect(await sp.publicSponsorsFor({ slug: "", name: "GIGS AKHIR TAHUN 2026" })).toEqual([]);
+  });
+
+  it("tempel daftar sponsor: kesepakatan saja, tanpa buku kas; satu salah = tidak ada yang disimpan", async () => {
+    const ledgerBefore = await t.getDb().select().from(t.schema.cashLedgerEntries);
+    await expect(
+      sp.bulkCreateSponsors({ eventName: base.eventName, showOnWebsite: false, rows: [{ name: "Tempel A", agreedAmount: 1 }, { name: "Tempel B", agreedAmount: 1, contactPhone: "99" }] }, owner()),
+    ).rejects.toMatchObject({ code: "ROWS_INVALID" });
+    const res = await sp.bulkCreateSponsors(
+      {
+        eventName: base.eventName,
+        showOnWebsite: true,
+        rows: [
+          { line: 2, name: "Tempel A", packageName: "Gold", agreedAmount: 1_000_000, instagram: "@tempela", contactPhone: "081234567890" },
+          { line: 3, name: "brand diam", agreedAmount: 500_000 },
+        ],
+      },
+      owner(),
+    );
+    expect(res).toEqual({ created: ["Tempel A"], skipped: ["brand diam"] });
+    const list = await sp.publicSponsorsFor({ slug: "", name: base.eventName });
+    expect(list.find((x: any) => x.name === "Tempel A")).toMatchObject({ instagram: "tempela", packageName: "Gold" });
+    expect((await t.getDb().select().from(t.schema.cashLedgerEntries)).length).toBe(ledgerBefore.length);
+  });
 });

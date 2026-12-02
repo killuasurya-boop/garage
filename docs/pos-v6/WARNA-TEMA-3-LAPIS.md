@@ -61,7 +61,8 @@ komponen bersama (Kas Keluar/Masuk, Tutup Shift, laporan) belum dipotret.
 
 ## Tahap 1 selesai: `pos-quick-retail.tsx` (Des 2026, 25 → 16 kelas hex)
 
-- Token peran ada di akhir `pos-v6.css`, pada elemen ber-`data-cashier-theme-scope`. Nilai bawaan (gelap) sama dengan
+- Token peran ada di akhir `pos-v6.css`, pada elemen ber-`data-cashier-theme-scope` (dan `:root` untuk dialog tanpa scope,
+  mis. Owner/Manajer di luar mode kiosk). Nilai bawaan (gelap) sama dengan
   hex asli. Untuk tema selain `garage-default`, nilainya sama dengan hasil remap lapis 3:
   - `--pos-l-amber` (#f5a742 → `--pos-warning`)
   - `--pos-l-amber-soft` (#ffd08a → `--pos-warning`)

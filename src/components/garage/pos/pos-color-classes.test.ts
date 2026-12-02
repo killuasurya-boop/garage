@@ -47,7 +47,8 @@ describe("warna POS: tidak ada kelas warna hex baru", () => {
 
   it("setiap token peran --pos-l-* yang dipakai file POS terdefinisi untuk tema gelap & terang", () => {
     const css = readFileSync(path.join(process.cwd(), "src/components/garage/pos/pos-v6.css"), "utf8");
-    const dark = css.match(/^\[data-cashier-theme-scope\] \{([^}]*)\}/m)?.[1] ?? "";
+    // `:root` ikut: dialog tanpa scope (Owner/Manajer di luar kiosk) tetap mendapat nilai gelap = hex asli.
+    const dark = css.match(/^:root,\n\[data-cashier-theme-scope\] \{([^}]*)\}/m)?.[1] ?? "";
     const light = css.match(/^\[data-cashier-theme-scope\]:not\(\[data-cashier-theme-scope="garage-default"\]\) \{([^}]*)\}/m)?.[1] ?? "";
     const used = new Set(posFiles().flatMap((file) => readFileSync(path.join(process.cwd(), file), "utf8").match(/--pos-l-[a-z-]+/g) ?? []));
     expect(used.size).toBeGreaterThan(0);

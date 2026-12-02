@@ -1458,7 +1458,9 @@
    Token peran warna lama (migrasi warna tahap 1, Des 2026 — docs/pos-v6/WARNA-TEMA-3-LAPIS.md).
    Pengganti kelas hex di dialog POS ber-`data-cashier-theme-scope`: nilai gelap = hex asli, nilai tema terang =
    hasil pemetaan lapis 3 di atas → tampilan identik (dibuktikan harness piksel), tanpa selector substring.
+   `:root` = nilai bawaan untuk dialog tanpa scope (Owner/Manajer di luar mode kiosk: dulu hex mentah).
    ============================================================================= */
+:root,
 [data-cashier-theme-scope] {
   --pos-l-amber: #f5a742;
   --pos-l-amber-soft: #ffd08a;

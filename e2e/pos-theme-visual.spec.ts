@@ -5,7 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { login } from "./helpers";
 
-// Harness piksel tema POS (U9, owner 25 Nov 2026): memotret 6 layar POS di 5 tema kasir supaya perubahan warna/kelas
+// Harness piksel tema POS (U9, owner 25 Nov 2026): memotret 7 layar POS di 5 tema kasir supaya perubahan warna/kelas
 // bisa dibuktikan TIDAK mengubah tampilan (lihat docs/pos-v6/WARNA-TEMA-3-LAPIS.md). Hanya jalan bila POS_VISUAL_DIR
 // diisi — folder di LUAR .e2e-data (server E2E menghapus .e2e-data tiap start):
 //   POS_VISUAL_DIR=/tmp/pos-visual/before npx playwright test e2e/pos-theme-visual.spec.ts --project=desktop-1366 --trace off
@@ -91,6 +91,18 @@ test("tema POS: potret layar utama di 5 tema", async ({ page }, info) => {
     await page.keyboard.press("F4");
     await shot(page, `${theme}-05-riwayat`);
     await page.keyboard.press("Escape");
+
+    // Penjualan Langsung (pos-quick-retail.tsx, migrasi warna tahap 1): dialog + satu produk di keranjang.
+    const quickRetail = page.getByTestId("quick-retail-open").first();
+    if (await quickRetail.isVisible().catch(() => false)) {
+      await quickRetail.click();
+      const retail = page.getByRole("dialog");
+      await expect(retail).toBeVisible();
+      const firstProduct = retail.getByRole("button", { name: /Rp/ }).first();
+      if (await firstProduct.isVisible().catch(() => false)) await firstProduct.click();
+      await shot(page, `${theme}-07-penjualan-langsung`);
+      await page.keyboard.press("Escape");
+    }
 
     await page.keyboard.press("F1");
     await page.setViewportSize({ width: 390, height: 844 });

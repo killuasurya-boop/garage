@@ -125,6 +125,8 @@ description: Aturan WAJIB modul POS Garage OS: kasir, keranjang, order/invoice a
   old cashier theme, POS V6 remap) — `docs/pos-v6/WARNA-TEMA-3-LAPIS.md`. New colour classes in POS files MUST use `--pos-*`
   tokens; `pos/pos-color-classes.test.ts` fails if a file's hex-class count rises (new POS files = 0). Any colour/class change
   in POS = run the pixel harness (`e2e/pos-theme-visual.spec.ts` + `scripts/pos-visual-diff.mjs`, 5 themes, must be 0 diff).
+  Portaled POS dialogs (`data-cashier-theme-scope`): legacy hex → role tokens `--pos-l-*` (end of `pos-v6.css`); keep hex where a
+  context `!important` rule would otherwise win (tranche 1 = quick-retail, see doc).
 
 - Browser-dialog printing uses `browserColumns` (huruf Besar → 24 col on 58 mm) with tall
   TOTAL/Kembali lines; cashier can print Bar/Dapur chits manually (`printKitchenChits`).

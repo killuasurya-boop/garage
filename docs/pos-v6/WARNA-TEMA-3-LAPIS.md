@@ -47,7 +47,7 @@ node scripts/pos-visual-diff.mjs /tmp/pos-visual/before /tmp/pos-visual/after   
 Batasan harness: harness hanya memakai preset OS bawaan (default akun seed). Preset OS lain dan dialog dari
 komponen bersama (Kas Keluar/Masuk, Tutup Shift, laporan) belum dipotret.
 
-## Rencana migrasi bertahap (belum dikerjakan)
+## Rencana migrasi bertahap
 
 1. Untuk tiap peran warna, buat token yang nilai gelapnya sama dengan hex asli dan nilai terangnya sama dengan target
    remap sekarang. Contoh: `--pos-l-line` (#34343c), `--pos-l-panel-deep` (#111116), `--pos-l-dim` (#b8b8bf).
@@ -58,3 +58,27 @@ komponen bersama (Kas Keluar/Masuk, Tutup Shift, laporan) belum dipotret.
    terang, lalu turunkan `BASELINE` di tes penjaga.
 4. Hapus kelas dari daftar remap lapis 3 hanya setelah kelas itu tidak dipakai lagi di file POS **dan** komponen
    bersama.
+
+## Tahap 1 selesai: `pos-quick-retail.tsx` (Des 2026, 25 → 16 kelas hex)
+
+- Token peran ada di akhir `pos-v6.css`, pada elemen ber-`data-cashier-theme-scope`. Nilai bawaan (gelap) sama dengan
+  hex asli. Untuk tema selain `garage-default`, nilainya sama dengan hasil remap lapis 3:
+  - `--pos-l-amber` (#f5a742 → `--pos-warning`)
+  - `--pos-l-amber-soft` (#ffd08a → `--pos-warning`)
+  - `--pos-l-line` (#34343c → `--pos-border`)
+  - `--pos-l-soft` (#d0d0d6 → `--pos-text-2`)
+  - `--pos-l-faint` (#6b6b75 → `--pos-muted`)
+- Dialog POS di-portal ke `body`, jadi berada di luar `.garage-shell`. Akibatnya preset OS (lapis 1) tidak berlaku di
+  dalam dialog, dan yang menentukan warnanya hanya `data-cashier-theme-scope`. Token dialog cukup mengikuti scope itu.
+  Elemen di permukaan POS (di dalam `.garage-shell`, mis. tombol pembuka) masih terkena preset OS, jadi **belum**
+  dimigrasi.
+- Ada dua kelas yang sengaja tetap hex karena aturan konteks lain menimpa kelas utilitas biasa. Remap lama memakai
+  `!important`, token tidak:
+  - bintang di tab Favorit aktif (`.pos-v6-qr-tab[data-active] svg { color: currentColor !important }`)
+  - teks pesan error di kotak merah `bg-[#d11a2a]/14`
+- Kelas yang juga tetap hex: badge solid `bg-[#d11a2a] text-white` / `bg-[#f5a742] text-black` (dikecualikan dari
+  remap `text-white`), kelas ber-opacity, dan `DialogContent` (ditimpa `.pos-v6-qr`).
+- Bukti: harness 5 tema, layar `07-penjualan-langsung` 0 piksel beda. Keadaan yang tidak dipotret (pesan error, kosong,
+  catatan) dicek dengan probe warna terhitung kelas lama vs baru di dalam dialog untuk 5 tema; hasilnya identik.
+- `pos-color-classes.test.ts` juga memastikan setiap `--pos-l-*` yang dipakai file POS terdefinisi untuk gelap dan
+  terang.

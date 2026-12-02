@@ -15,7 +15,7 @@ const BASELINE: Record<string, number> = {
   "src/components/garage/pos/pos-checkout-panels.tsx": 201,
   "src/components/garage/pos/pos-dialogs.tsx": 247,
   "src/components/garage/pos/pos-event-bundles.tsx": 39,
-  "src/components/garage/pos/pos-quick-retail.tsx": 25,
+  "src/components/garage/pos/pos-quick-retail.tsx": 16,
   "src/components/garage/pos/pos-receipt-panels.tsx": 76,
   "src/components/garage/pos/pos-table-detail-dialog.tsx": 79,
   "src/components/garage/pos/pos-ui-shared.tsx": 5,
@@ -38,6 +38,18 @@ describe("warna POS: tidak ada kelas warna hex baru", () => {
   it("pola mengenali kelas hex & putih/hitam, bukan token", () => {
     expect(countHexColorClasses('className="bg-[#111116] text-white border-[#34343c]/50 bg-[var(--pos-surface)]"')).toBe(3);
     expect(countHexColorClasses('className="text-[var(--pos-muted)] bg-white/[0.04] text-whitesmoke"')).toBe(1);
+  });
+
+  it("setiap token peran --pos-l-* yang dipakai file POS terdefinisi untuk tema gelap & terang", () => {
+    const css = readFileSync(path.join(process.cwd(), "src/components/garage/pos/pos-v6.css"), "utf8");
+    const dark = css.match(/^\[data-cashier-theme-scope\] \{([^}]*)\}/m)?.[1] ?? "";
+    const light = css.match(/^\[data-cashier-theme-scope\]:not\(\[data-cashier-theme-scope="garage-default"\]\) \{([^}]*)\}/m)?.[1] ?? "";
+    const used = new Set(posFiles().flatMap((file) => readFileSync(path.join(process.cwd(), file), "utf8").match(/--pos-l-[a-z-]+/g) ?? []));
+    expect(used.size).toBeGreaterThan(0);
+    for (const token of used) {
+      expect(dark, `${token} (gelap)`).toContain(`${token}:`);
+      expect(light, `${token} (terang)`).toContain(`${token}:`);
+    }
   });
 
   for (const file of posFiles()) {

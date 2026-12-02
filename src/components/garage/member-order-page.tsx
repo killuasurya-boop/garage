@@ -879,7 +879,8 @@ export function MemberOrderPage({
   const [customerNote, setCustomerNote] = useState("");
   // Pakai poin member saat checkout (maks sesuai Pengaturan).
   const [usePoints, setUsePoints] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState<CustomerPaymentMethod>("QRIS");
+  // Owner 1 Des 2026: pembayaran WAJIB dipilih tamu sendiri (tidak ada metode terpilih otomatis, kecuali delivery = QRIS saja).
+  const [paymentMethod, setPaymentMethod] = useState<CustomerPaymentMethod | null>(null);
   // Pesan dari luar Garage (link tanpa meja): Take away atau Delivery.
   const [fulfillment, setFulfillment] = useState<"takeaway" | "delivery">("takeaway");
   const [guestPhone, setGuestPhone] = useState("");
@@ -1519,6 +1520,13 @@ export function MemberOrderPage({
   const allowedPaymentMethods: CustomerPaymentMethod[] = isDelivery
     ? ["QRIS"]
     : customerPaymentMethods.filter((method) => method !== "E-Wallet" || customerEwallets.length > 0);
+  /** Metode yang benar-benar dipakai: satu-satunya pilihan (delivery = QRIS) atau pilihan tamu yang masih tersedia. */
+  const chosenPaymentMethod: CustomerPaymentMethod | null =
+    allowedPaymentMethods.length === 1
+      ? allowedPaymentMethods[0]
+      : paymentMethod && allowedPaymentMethods.includes(paymentMethod)
+        ? paymentMethod
+        : null;
   const phoneDigits = guestPhone.replace(/\D/g, "");
   const deliveryPhoneMissing = isDelivery && mode === "guest" && phoneDigits.length < 8;
   const deliveryAddressMissing = isDelivery && deliveryAddress.trim().length < 10;
@@ -1542,13 +1550,13 @@ export function MemberOrderPage({
   const cashPaymentLabel =
     effectiveOrderType === "takeaway" ? "Bayar di kasir" : "Bayar di Meja / Kasir";
   const paymentProviderValue =
-    paymentMethod === "QRIS"
+    chosenPaymentMethod === "QRIS"
       ? qrisProvider
-      : paymentMethod === "Bank Transfer"
+      : chosenPaymentMethod === "Bank Transfer"
         ? selectedBank
           ? `${selectedBank.bank} ${selectedBank.number}`
           : "Transfer"
-        : paymentMethod === "E-Wallet"
+        : chosenPaymentMethod === "E-Wallet"
           ? selectedEwallet
             ? `${selectedEwallet.bank} ${selectedEwallet.number}`
             : "DANA"
@@ -1565,6 +1573,7 @@ export function MemberOrderPage({
     orderingOpen &&
     !qrContext.tableIssue &&
     !(needsTable && !tableHold) &&
+    (staffOrder || chosenPaymentMethod !== null) &&
     !deliveryPhoneMissing &&
     !deliveryAddressMissing &&
     !deliveryBelowMin &&
@@ -1577,6 +1586,8 @@ export function MemberOrderPage({
     ? qrContext.tableIssue
     : needsTable && !tableHold
     ? "Pilih meja dulu."
+    : !staffOrder && !chosenPaymentMethod
+    ? "Pilih cara bayar dulu (QRIS, Transfer bank, atau DANA)."
     : deliveryOutOfRange && !deliveryQuoteResult.ok
     ? deliveryQuoteResult.reason
     : deliveryBelowMin
@@ -1802,7 +1813,7 @@ export function MemberOrderPage({
         source: qrContext.source,
         campaign: qrContext.campaign,
         pointsToRedeem: pointsUsed > 0 ? pointsUsed : undefined,
-        paymentMethod,
+        paymentMethod: chosenPaymentMethod ?? undefined,
         paymentProvider: paymentProviderValue || undefined,
         paymentReference: paymentReference.trim() || undefined,
         chatToken: existingChatToken,
@@ -2472,7 +2483,7 @@ export function MemberOrderPage({
                     ? (customerEwallets[0]?.bank ?? "DANA")
                     : "Transfer bank";
             const Icon = method === "Cash" ? Banknote : method === "QRIS" ? QrCode : method === "E-Wallet" ? WalletCards : Landmark;
-            const selected = paymentMethod === method;
+            const selected = chosenPaymentMethod === method;
             return (
               <button
                 key={method}
@@ -2496,7 +2507,7 @@ export function MemberOrderPage({
           })}
         </div>
 
-        {paymentMethod === "Cash" ? (
+        {chosenPaymentMethod === "Cash" ? (
           <p className="mt-3 text-sm leading-6 text-garage-dim">
             <strong className="text-white">{cashPaymentLabel}</strong> —{" "}
             {effectiveOrderType === "takeaway"
@@ -2510,7 +2521,7 @@ export function MemberOrderPage({
           </p>
         ) : null}
 
-        {paymentMethod === "QRIS" ? (
+        {chosenPaymentMethod === "QRIS" ? (
           <div className="mt-3 grid gap-3 sm:grid-cols-[132px_minmax(0,1fr)]">
             <div className="mx-auto w-[180px] rounded-md bg-white p-2 sm:w-auto">
               <Image
@@ -2536,7 +2547,7 @@ export function MemberOrderPage({
           </div>
         ) : null}
 
-        {paymentMethod === "Bank Transfer" ? (
+        {chosenPaymentMethod === "Bank Transfer" ? (
           <div className="mt-3 grid gap-3">
             {customerBankAccounts.length === 0 ? (
               <p className="rounded-md border border-garage-amber/45 bg-garage-amber/10 px-3 py-2.5 text-sm text-[#ffd79a]">
@@ -2582,7 +2593,7 @@ export function MemberOrderPage({
           </div>
         ) : null}
 
-        {paymentMethod === "E-Wallet" ? (
+        {chosenPaymentMethod === "E-Wallet" ? (
           <div className="mt-3 grid gap-3">
             {customerEwallets.length > 1 ? (
               <label className="grid gap-1.5">

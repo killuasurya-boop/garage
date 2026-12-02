@@ -13,13 +13,20 @@ const entryId = "9f70befd-19b3-4d73-8b8d-c40c342695ad";
 const regularItem = { itemId: "coffee", variantId: "cold", qty: 1 };
 beforeEach(() => { vi.clearAllMocks(); mocks.create.mockResolvedValue({ order: { id: "order" } }); mocks.menuMode.mockResolvedValue("self_order"); });
 function request(body: object, key = "mixed-checkout-12345") {
-  return new Request("http://localhost/api/customer/orders", { method: "POST", headers: { "Content-Type": "application/json", ...(key ? { "X-Idempotency-Key": key } : {}) }, body: JSON.stringify({ orderType: "takeaway", guestName: "Tamu Uji", ...body }) });
+  return new Request("http://localhost/api/customer/orders", { method: "POST", headers: { "Content-Type": "application/json", ...(key ? { "X-Idempotency-Key": key } : {}) }, body: JSON.stringify({ orderType: "takeaway", guestName: "Tamu Uji", paymentMethod: "QRIS", ...body }) });
 }
 describe("mixed event checkout request boundary", () => {
   it("accepts regular items and event packages together", async () => {
     const response = await POST(request({ eventId, items: [regularItem], eventItems: [{ entryId, qty: 1 }] }));
     expect(response.status).toBe(201);
     expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ eventId, clientRequestKey: "mixed-checkout-12345", items: [regularItem], eventItems: [{ entryId, qty: 1 }] }));
+  });
+  it("cara bayar wajib dikirim: tanpa paymentMethod ditolak 400 tanpa membuat pesanan (Owner 2 Des 2026)", async () => {
+    mocks.create.mockClear();
+    const response = await POST(request({ items: [regularItem], paymentMethod: undefined }));
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.code).toBe("PAYMENT_METHOD_REQUIRED");
+    expect(mocks.create).not.toHaveBeenCalled();
   });
   it("accepts main-menu single items without an explicit eventItems array", async () => {
     expect((await POST(request({ eventId, items: [regularItem] }))).status).toBe(201);

@@ -74,6 +74,10 @@ test("Tanpa kode meja: menu → checkout (nama, meja, catatan, DANA) → WhatsAp
   await expect(methods.getByRole("radio", { name: /QRIS/ })).toBeVisible();
   await expect(methods.getByRole("radio", { name: /Transfer bank/ })).toBeVisible();
   await expect(methods.getByRole("radio", { name: /Tunai/ })).toHaveCount(0);
+  // Pembayaran wajib dipilih tamu sendiri: belum ada yang terpilih → tombol kirim nonaktif dengan alasan jelas.
+  await expect(methods.getByRole("radio", { checked: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Kirim ke kasir" })).toBeDisabled();
+  await expect(page.getByText("Pilih cara bayar dulu (QRIS, Transfer bank, atau DANA).")).toBeVisible();
   await methods.getByRole("radio", { name: /DANA/ }).click();
   await expect(page.getByTestId("ewallet-account-card")).toContainText("DANA");
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);

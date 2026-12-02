@@ -1,48 +1,55 @@
-# Panduan Kasir — Menu Digital V3
+# Panduan Kasir — Menu Digital (berlaku sejak 2 Des 2026)
 
-> **Pembaruan 1 Des 2026 (Owner): kode meja TIDAK dipakai.** Tamu memilih meja sendiri saat checkout (Nama → Meja →
-> Catatan → Pembayaran QRIS / Transfer bank / DANA), lalu menekan **Kirim bukti ke WhatsApp** (detail pesanan terisi
-> otomatis). Kasir tidak perlu "Buka sesi meja" — langkah 1 di bawah hanya berlaku bila Owner menyalakan lagi
-> **Pengaturan → "Dine-in QR wajib kode meja dari kasir"**. Langkah 3 (cek pembayaran) tetap wajib; untuk DANA cek di
-> aplikasi DANA, ketik nomor transaksinya, centang "Sudah dicek".
+Prinsipnya:
 
-Panduan ini berlaku setelah rilis PR #288. Prinsipnya:
+- Tamu memesan dari HP lewat **QR**. **Tidak perlu kode meja**: tamu memilih meja sendiri saat checkout.
+- Pesanan baru dibuat Bar/Dapur setelah **kasir mengecek pembayarannya** di BNI Merchant atau aplikasi DANA.
 
-- Tamu dine-in memesan dari HP dengan **satu QR umum**.
-- Pesanan baru dibuat Bar/Dapur setelah **kasir mengecek pembayarannya di BNI Merchant**.
+## 1. Tamu memesan (di HP tamu)
+1. Scan QR → pilih **Makan di Tempat** → pilih menu.
+2. Checkout:
+   - isi **nama** (wajib);
+   - **pilih meja** (wajib);
+   - tulis **catatan** (opsional);
+   - pilih **cara bayar** (wajib): **QRIS**, **Transfer bank**, atau **DANA**.
+3. Setelah tekan **Kirim ke kasir**, layar tamu menampilkan QRIS atau nomor tujuan (dengan tombol Salin) dan total yang harus dibayar.
+4. Tamu bayar, lalu tekan **Kirim bukti ke WhatsApp**:
+   - pesan WhatsApp sudah terisi otomatis: nomor order, nama, meja, daftar pesanan, catatan, total, cara bayar dan tujuan, waktu, serta link invoice;
+   - tamu tinggal melampirkan screenshot bukti bayar.
 
-## 1. Tamu datang dan duduk
-1. Di POS buka **Meja (F3)**, lalu tekan **Buka sesi meja**.
-2. Pilih **Lantai Bawah** atau **Lantai Atas**, lalu pilih nomor meja tamu.
-3. Kode 6 angka muncul. Tekan **Cetak kode** dan berikan slipnya ke tamu, atau sebutkan kodenya.
-4. Teman satu meja memakai kode yang sama.
+Tamu hanya bisa bayar QRIS, Transfer bank, atau DANA. Kalau mau bayar tunai, layani langsung di kasir. Tombol **Terima** ditolak untuk pesanan menu digital, dan itu memang disengaja.
 
-Kalau meja tidak muncul di daftar, berarti meja itu masih dipakai atau perlu dibersihkan. Kosongkan meja dulu.
-
-## 2. Tamu memesan
-- Tamu scan QR umum, pilih **Makan di Tempat**, lalu mengisi nomor meja dan kode.
-- Tamu hanya bisa bayar **QRIS** atau **Transfer**. Kalau mau bayar tunai, layani langsung di kasir.
-- Pesanan masuk ke **Pesanan QR / Belum Bayar** dengan status belum lunas. Tombol **Terima** ditolak untuk pesanan ini, dan itu memang disengaja.
-
-## 3. Mengecek pembayaran (wajib)
-1. Buka **Belum Bayar (F6)**. Tab **Perlu dicek BNI** berisi pesanan yang buktinya sudah dikirim tamu.
-2. Buka aplikasi **BNI Merchant** dan cari transaksi dengan **nominal dan waktu yang sama**.
+## 2. Mengecek pembayaran (wajib)
+1. Buka **Belum Bayar (F6)**.
+   - Tab **Perlu dicek** berisi pesanan yang sudah mengirim bukti, lewat WhatsApp atau unggahan.
+   - Tanda **Bukti via WhatsApp** berarti cek dulu chat WA Admin.
+   - Tanda **Bukti bayar masuk** berarti tamu mengunggah file; tekan **Lihat bukti**.
+2. Cari transaksi dengan **nominal dan waktu yang sama**:
+   - QRIS atau Transfer bank: di **BNI Merchant** atau mutasi rekening;
+   - DANA: di **aplikasi DANA**.
 3. Kalau ketemu, tekan **Final Bayar**:
-   - pilih QRIS atau Transfer;
-   - **ketik nomor referensi transaksi dari BNI**;
-   - centang **"Sudah dicek di BNI Merchant"**;
+   - cara bayar sudah terpilih sesuai pesanan (QRIS / Transfer / DANA);
+   - **ketik nomor transaksi**;
+   - centang **"Sudah dicek"**;
    - tekan lunas. Pesanan langsung masuk Bar/Dapur.
 4. Kalau tidak ketemu, jangan dilunasi. Tekan **Tolak** dengan alasan "Pembayaran tidak ditemukan di BNI".
 
-Hal yang perlu diingat saat mengecek:
-- Screenshot atau pesan WhatsApp dari tamu **bukan** bukti lunas. Hanya transaksi yang benar-benar ada di BNI yang dihitung.
-- Satu referensi BNI hanya bisa melunasi satu pesanan. Kalau sistem menolak "referensi sudah dipakai", cek ulang transaksinya.
-- Pesanan yang tidak dibayar dan tidak mengirim bukti akan ditolak otomatis setelah 30 menit (bisa diatur di Pengaturan).
+Yang perlu diingat:
+- Screenshot atau pesan WhatsApp **bukan** tanda lunas. Hanya transaksi yang benar-benar masuk yang dihitung.
+- Satu nomor transaksi hanya bisa melunasi satu pesanan. Kalau sistem menolak "referensi sudah dipakai", cek ulang transaksinya.
+
+## 3. Aturan batal otomatis
+- Pesanan yang **sudah mengirim bukti** (WhatsApp atau unggah) **tidak pernah batal otomatis**. Hanya kasir yang bisa menolak.
+- Kalau pesanan itu belum dicek lebih dari 30 menit, kasir dan Owner mendapat pengingat **"bukti bayar belum dicek"**.
+- Pesanan **tanpa bukti sama sekali** batal otomatis setelah 30 menit, supaya meja tidak tertahan pesanan iseng. Batas ini bisa diubah di Pengaturan.
 
 ## 4. Tamu selesai
-- Tekan **Bersihkan / Kosongkan meja** seperti biasa. Kode meja langsung tidak berlaku.
-- Kalau kode tersebar ke orang lain, buka detail meja dan tekan **Reset kode** (wajib isi alasan). HP lama harus memasukkan kode baru.
-- Kalau tamu pindah meja, kodenya ikut pindah, tapi tamu perlu masuk ulang dengan nomor meja baru.
+- Tekan **Bersihkan / Kosongkan meja** seperti biasa.
+- Kalau tamu pindah meja, pakai **Pindah meja** di POS.
 
-## 5. Darurat
-Kalau sistem kode meja bermasalah saat ramai, Owner/Manajer bisa mematikan **Pengaturan → "Dine-in QR wajib kode meja dari kasir"**. Tamu lalu kembali memilih meja sendiri seperti dulu. Aturan bayar dulu baru diproduksi tetap berlaku.
+## 5. Mode kode meja (opsional, untuk acara ramai)
+Owner bisa menyalakan **Pengaturan → "Dine-in QR wajib kode meja dari kasir"**. Bila nyala:
+1. Kasir membuka meja di POS: **Meja (F3) → Buka sesi meja** → pilih lantai → pilih meja.
+2. Kasir memberikan kode 6 angka ke tamu, atau menekan **Cetak kode**.
+
+Bila mati (bawaan), tombol Buka sesi meja tidak tampil.

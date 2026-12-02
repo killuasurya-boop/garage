@@ -1,4 +1,29 @@
-# Menu Digital V3 — Uji Penerimaan (F5, 1 Des 2026)
+# Menu Digital V3 — Uji Penerimaan (F5, 1 Des 2026; diperbarui 2 Des 2026)
+
+## Pembaruan 2 Des 2026 — alur tanpa kode meja (PR #289 dan rapikan)
+Sejak 2 Des 2026 kode meja **mati secara bawaan**. Butir "Sesi meja" di bawah hanya berlaku bila Owner menyalakan kode meja.
+Butir yang menggantikannya untuk alur bawaan:
+
+| # | Butir | Status | Bukti |
+|---|---|---|---|
+| B1 | Dine-in langsung ke menu tanpa layar kode/pemilih meja | PASS | E2E `table-selector.spec.ts` (HP 390 & desktop), `digital-menu-tablet.spec.ts` (768) |
+| B2 | Checkout: nama wajib, meja wajib dipilih di checkout, catatan opsional | PASS | E2E `table-selector` (Belum pilih meja → Pilih meja → konfirmasi → Meja NN) |
+| B3 | Cara bayar wajib dipilih sendiri: QRIS / Transfer bank / DANA, tanpa Tunai | PASS | E2E: tanpa pilihan tombol Kirim nonaktif + alasan; tidak ada Tunai; integrasi DANA (`E-Wallet`) |
+| B4 | Setelah pesan: tujuan bayar + tombol Kirim bukti ke WhatsApp berisi detail order & pembayaran | PASS | E2E: isi pesan WA (nama, meja, pesanan, catatan, DANA + nomor); unit `whatsapp-link.test.ts` |
+| B5 | Tombol WA mencatat bukti → kasir "Perlu dicek", tidak pernah batal otomatis, pengingat setelah batas | PASS | Integrasi `digital-menu-v3.integration.test.ts`; unit `pos-pending-bills.test.ts` |
+| B6 | Pesanan tanpa bukti batal otomatis setelah batas (30 mnt) | PASS | Integrasi (sweep) |
+| B7 | Final Bayar DANA (referensi + centang) → lunas + tiket Bar/Dapur | PASS | Integrasi |
+| B8 | Mitra tutup otomatis 00.00; pesanan mitra setelah tengah malam ditolak | PASS | Unit `partner-hub-rules.test.ts`; integrasi `partner-hub.integration.test.ts` |
+| B9 | Bayar sungguhan (QRIS/Transfer/DANA) & cetak di printer toko | NOT TESTED | Uji manual di toko (lihat bawah) |
+
+Uji manual di toko (alur bawaan):
+1. HP: pesan 1 item → pilih meja → DANA → Kirim ke kasir.
+2. Bayar DANA nominal kecil → Kirim bukti ke WhatsApp → lampirkan screenshot.
+3. POS F6 → tab Perlu dicek → pesanan ada (tanda Bukti via WhatsApp).
+4. Final Bayar → ketik nomor transaksi DANA → centang → tiket muncul di Bar/Dapur.
+5. Cetak ulang kartu QR umum (`/order/qr-print`).
+
+---
 
 Ini 31 butir uji dari prompt V3. Statusnya:
 

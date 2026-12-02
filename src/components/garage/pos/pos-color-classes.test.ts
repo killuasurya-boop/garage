@@ -11,21 +11,26 @@ import { describe, expect, it } from "vitest";
 const HEX_COLOR_CLASS = /\b(?:bg|text|border)-(?:\[#[0-9a-fA-F]{3,8}\]|(?:white|black)\b)/g;
 
 const BASELINE: Record<string, number> = {
-  "src/components/garage/pos-view.tsx": 969,
+  "src/components/garage/pos-view.tsx": 903,
   "src/components/garage/pos/pos-checkout-panels.tsx": 201,
   "src/components/garage/pos/pos-dialogs.tsx": 247,
   "src/components/garage/pos/pos-event-bundles.tsx": 39,
   "src/components/garage/pos/pos-quick-retail.tsx": 16,
   "src/components/garage/pos/pos-receipt-panels.tsx": 76,
+  "src/components/garage/pos/pos-status.ts": 171,
   "src/components/garage/pos/pos-table-detail-dialog.tsx": 79,
   "src/components/garage/pos/pos-ui-shared.tsx": 5,
   "src/components/garage/pos/pos-v6-module-sheet.tsx": 3,
+  // Dipecah dari pos-view.tsx (Des 2026) — kelas dipindah apa adanya, total tidak bertambah (961 = 903 + 1 + 19 + 38).
+  "src/components/garage/pos/pos-view-lazy.tsx": 1,
+  "src/components/garage/pos/pos-view-parts.tsx": 19,
+  "src/components/garage/pos/pos-v6-overlays.tsx": 38,
 };
 
 function posFiles() {
   const dir = "src/components/garage/pos";
   const files = readdirSync(path.join(process.cwd(), dir))
-    .filter((name) => name.endsWith(".tsx") && !name.includes(".test."))
+    .filter((name) => /\.tsx?$/.test(name) && !name.includes(".test."))
     .map((name) => `${dir}/${name}`);
   return ["src/components/garage/pos-view.tsx", ...files];
 }

@@ -46,7 +46,8 @@ const customerOrderSchema = z.object({
   pointsToRedeem: z.number().int().min(0).max(1_000_000).optional(),
   voucherCode: z.string().trim().max(40).optional(),
   // Menu digital V3: Cash tetap dikenali skema (klien lama) tapi ditolak dengan pesan jelas di handler.
-  paymentMethod: z.enum(["Cash", "QRIS", "Bank Transfer", "E-Wallet"]).default("QRIS"),
+  // Owner 2 Des 2026: cara bayar wajib dipilih tamu — tidak ada default di server (Codex #290).
+  paymentMethod: z.enum(["Cash", "QRIS", "Bank Transfer", "E-Wallet"]).optional(),
   paymentProvider: z.string().trim().max(60).optional(),
   paymentReference: z.string().trim().max(80).optional(),
   // Token chat (opsional). Bila customer sudah ngobrol, order ditautkan ke
@@ -119,6 +120,9 @@ export async function POST(request: Request) {
   }
 
   // Anti double-tap QR ordering: klien kirim X-Idempotency-Key per submission.
+  if (!body.data.paymentMethod) {
+    return fail(400, "PAYMENT_METHOD_REQUIRED", "Pilih cara bayar dulu (QRIS, Transfer bank, atau DANA).");
+  }
   if (!isDigitalMenuPaymentMethod(body.data.paymentMethod)) {
     return fail(400, "DIGITAL_MENU_PAYMENT_METHOD", DIGITAL_MENU_CASH_MESSAGE);
   }

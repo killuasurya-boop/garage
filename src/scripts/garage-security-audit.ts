@@ -641,6 +641,7 @@ async function createQaOrder(
       customerNote: `${marker} safe-active audit ../qa https://example.invalid/qa 127.0.0.1.invalid`,
       source: "qr_table",
       campaign: "security_audit",
+      paymentMethod: "QRIS",
       items: [{ itemId: selected.item.id, variantId: selected.variant.id, qty: 1 }],
     },
   });

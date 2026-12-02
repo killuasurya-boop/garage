@@ -5,9 +5,17 @@ import {
   createContentPublishingItem,
   listContentPublishingQueue,
 } from "@/lib/garage-content-publishing";
+import { assetUrlBlockReason } from "@/lib/safe-asset-url";
 import { requirePermission } from "@/lib/server-auth";
 
 export const runtime = "nodejs";
+
+// Guard SSRF (F2): server mengunduh assetUrl (TikTok/YouTube), jadi URL internal
+// ditolak sejak di route — bukan hanya https, tapi juga bukan IP/host internal.
+const publishableUrl = z
+  .string()
+  .url()
+  .refine((value) => !assetUrlBlockReason(value), "URL aset harus https publik, bukan alamat/host internal.");
 
 const createSchema = z.object({
   campaignId: z.string().uuid().nullable().optional(),
@@ -15,9 +23,9 @@ const createSchema = z.object({
   contentText: z.string().max(10_000).optional(),
   caption: z.string().max(2_200).optional(),
   hashtags: z.array(z.string().trim().min(1).max(100)).max(30).optional(),
-  assetUrl: z.string().url().nullable().optional(),
-  assetUrls: z.array(z.string().url()).max(10).optional(),
-  thumbnailUrl: z.string().url().nullable().optional(),
+  assetUrl: publishableUrl.nullable().optional(),
+  assetUrls: z.array(publishableUrl).max(10).optional(),
+  thumbnailUrl: publishableUrl.nullable().optional(),
   platforms: z
     .array(
       z.enum([

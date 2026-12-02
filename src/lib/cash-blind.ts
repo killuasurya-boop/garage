@@ -2,36 +2,69 @@
 // Blind count di SERVER (owner, Okt 2026): Kasir tidak boleh melihat "kas
 // seharusnya" & selisih selama shift masih buka — dulu hanya disembunyikan di
 // layar, padahal API tetap mengirim angkanya. Owner/Manajer tetap melihat.
+//
+// Audit Des 2026 (F3/F4):
+//  - F4: gerbang redaksi berbasis KAPABILITAS, bukan string role "Kasir" —
+//    sembunyikan untuk peran yang pegang laci (`shift:cash`) tetapi tanpa
+//    otoritas pengawasan (`finance:write`). Owner/Manajer (punya finance:write)
+//    tetap lihat penuh. Robust bila kelak ada peran operasional baru.
+//  - F3: selain expected/selisih, ikut sembunyikan modal awal, penjualan tunai,
+//    kas masuk & kas keluar. Dulu keempatnya masih dikirim ke Kasir, sehingga
+//    kas seharusnya bisa dihitung ulang: openingCash + cashSales + cashIn −
+//    cashOut (+ penyesuaian) = expected cash — mematahkan tujuan blind count.
 // =============================================================================
+
+import type { Role } from "@/lib/garage-data";
+import { canUseApi } from "@/lib/role-access";
 
 type CashFigures = {
   status?: string | null;
   expectedCash?: number | null;
   discrepancy?: number | null;
+  openingCash?: number | null;
 };
 
 export function hidesOpenShiftCash(role: string | null | undefined) {
-  return role === "Kasir";
+  if (!role) return false;
+  // Pegang laci tapi bukan pengawas keuangan → buta saat shift buka.
+  return canUseApi(role as Role, "shift:cash") && !canUseApi(role as Role, "finance:write");
 }
 
-/** Nolkan kas seharusnya & selisih bila sesi masih buka dan peminta Kasir. */
+/** Nolkan kas seharusnya, selisih & modal awal bila sesi masih buka dan peminta buta. */
 export function redactOpenShiftCash<T extends CashFigures>(session: T, role: string | null | undefined): T {
   if (!hidesOpenShiftCash(role) || session.status !== "open") return session;
   return {
     ...session,
     ...(session.expectedCash !== undefined ? { expectedCash: 0 } : {}),
     ...(session.discrepancy !== undefined ? { discrepancy: 0 } : {}),
+    ...(session.openingCash !== undefined ? { openingCash: 0 } : {}),
     cashFiguresHidden: true,
   };
 }
 
+type ReconciliationFigures = {
+  expectedCash: number;
+  otherAdjustments: number;
+  openingCash?: number;
+  cashSales?: number;
+  cashIn?: number;
+  cashOut?: number;
+} & Record<string, unknown>;
+
+type CashMovementTotals = {
+  cashIn?: number;
+  cashOut?: number;
+  byGroup?: unknown[];
+} & Record<string, unknown>;
+
 type SummaryWithDrawer = {
   session: CashFigures;
-  reconciliation?: { expectedCash: number; otherAdjustments: number } & Record<string, unknown>;
+  reconciliation?: ReconciliationFigures;
+  cashMovements?: CashMovementTotals;
   movements?: Array<{ balanceBefore: number | null; balanceAfter: number | null } & Record<string, unknown>>;
 };
 
-/** Ringkasan shift: ikut sembunyikan saldo laci per transaksi & kas akhir rekonsiliasi. */
+/** Ringkasan shift: ikut sembunyikan saldo laci per transaksi & semua komponen kas seharusnya. */
 export function redactOpenShiftSummary<T extends SummaryWithDrawer>(summary: T, role: string | null | undefined): T {
   if (!hidesOpenShiftCash(role) || summary.session.status !== "open") return summary;
   return {
@@ -39,9 +72,26 @@ export function redactOpenShiftSummary<T extends SummaryWithDrawer>(summary: T, 
     session: redactOpenShiftCash(summary.session, role),
     ...(summary.reconciliation
       ? {
-          // Rincian penyesuaian buku kas juga disembunyikan: bersama modal & penjualan
-          // tunai, kasir bisa menghitung ulang kas seharusnya.
-          reconciliation: { ...summary.reconciliation, expectedCash: 0, otherAdjustments: 0, adjustmentsBreakdown: [], adjustmentLines: [], hidden: true },
+          // Semua komponen kas seharusnya disembunyikan: kalau tidak, bersama modal
+          // awal & penjualan tunai, kasir bisa menghitung ulang kas seharusnya.
+          reconciliation: {
+            ...summary.reconciliation,
+            expectedCash: 0,
+            otherAdjustments: 0,
+            openingCash: 0,
+            cashSales: 0,
+            cashIn: 0,
+            cashOut: 0,
+            adjustmentsBreakdown: [],
+            adjustmentLines: [],
+            hidden: true,
+          },
+        }
+      : {}),
+    ...(summary.cashMovements
+      ? {
+          // Total kas masuk/keluar juga menyusun kas seharusnya → disembunyikan.
+          cashMovements: { ...summary.cashMovements, cashIn: 0, cashOut: 0, byGroup: [], hidden: true },
         }
       : {}),
     ...(summary.movements

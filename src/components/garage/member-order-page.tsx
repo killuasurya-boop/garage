@@ -198,6 +198,8 @@ function customerWhatsappInvoiceUrl(
 const HERO_SECTION_ID = "menu-unggulan";
 /** Arah A (HP): AYA berjalan hanya di kolom foto kiri, tidak menutupi harga/tombol "Tambah" di kanan. */
 const PHONE_AYA_LANE = { min: 0, max: 104 };
+// Celah Aya di atas navigasi bawah / bilah pesanan (HP) supaya tidak menempel & tidak terlihat terpotong.
+const PHONE_AYA_GAP = 12;
 
 const number = new Intl.NumberFormat("id-ID");
 
@@ -2538,10 +2540,19 @@ export function MemberOrderPage({
               : "bayar tunai langsung ke staf. Kasir mengonfirmasi sebelum pesanan diproses."}
           </p>
         ) : !staffOrder ? (
-          <p className="mt-3 text-sm leading-6 text-garage-dim">
-            Pesanan dibuat setelah pembayaran dicek kasir. Mau bayar tunai? Pesan langsung ke kasir. Setelah kirim pesanan, tekan{" "}
-            <strong className="text-white">Kirim bukti ke WhatsApp</strong> — detail pesananmu terisi otomatis.
-          </p>
+          // Owner 3 Des 2026: pelanggan wajib bayar online + kirim bukti ke WhatsApp; tanpa bukti pesanan tidak diproses.
+          <div
+            role="note"
+            data-testid="online-payment-required"
+            className="mt-3 rounded-md border border-garage-amber/55 bg-garage-amber/10 p-3 text-sm leading-6 text-white"
+          >
+            <p className="font-bold">Pembayaran wajib online: QRIS, Transfer bank, atau DANA.</p>
+            <p className="mt-1 text-[var(--garage-silver)]">
+              Setelah bayar, tekan <strong className="text-white">Kirim bukti ke WhatsApp</strong> dan lampirkan screenshot
+              bukti bayar. <strong className="text-white">Tanpa bukti di WhatsApp, pesanan tidak akan diproses.</strong> Kasir
+              mengecek pembayaranmu dulu, baru pesanan dibuat. Mau bayar tunai? Pesan langsung ke kasir.
+            </p>
+          </div>
         ) : null}
 
         {chosenPaymentMethod === "QRIS" ? (
@@ -3343,7 +3354,7 @@ export function MemberOrderPage({
       }} /> : null}
 
       {!staffOrder ? (
-        <AyaFloatingPet scope="order" guide={orderGuide.petGuide} onGuideExit={orderGuide.stop} laneBottom={isDesktop ? 12 : navHeight + 4 + (itemCount > 0 ? CART_BAR_SPACE : 0)} laneX={isDesktop ? laneX : PHONE_AYA_LANE}>
+        <AyaFloatingPet scope="order" guide={orderGuide.petGuide} onGuideExit={orderGuide.stop} laneBottom={isDesktop ? 12 : navHeight + PHONE_AYA_GAP + (itemCount > 0 ? CART_BAR_SPACE : 0)} laneX={isDesktop ? laneX : PHONE_AYA_LANE}>
           {({ close, hide }) =>
             orderGuide.active && orderGuide.step ? (
               <AyaGuideBubble

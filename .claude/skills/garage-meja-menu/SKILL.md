@@ -90,3 +90,9 @@ description: Aturan WAJIB meja (nomor, status, warna, hold, join code, pindah me
   bukti sama sekali tetap batal otomatis. E-wallet menu digital = DANA saja. Kartu kode gabung 4 digit hanya tampil bila `tableJoinCodeRequired` nyala. POS: tombol "Buka sesi
   meja" hanya saat `tableAccessRequired` nyala.
 
+- Wajib bayar online + bukti WhatsApp (Owner 3 Des 2026): checkout pelanggan menampilkan kotak `online-payment-required`
+  ("Pembayaran wajib online: QRIS, Transfer bank, atau DANA … Tanpa bukti di WhatsApp, pesanan tidak akan diproses"),
+  `PaymentProofPanel` menampilkan `proof-required-note`. Kasir: dialog Final Bayar order menu digital = daftar cek
+  `finalize-check-steps` (1 bukti WA sudah/BELUM ada, 2 cocokkan di `digitalMenuCheckSource(method)`: QRIS → BNI Merchant,
+  Transfer → mutasi rekening, E-Wallet → aplikasi DANA, 3 ketik referensi). Order menu digital diterima lewat
+  "Cek Bayar & Terima" (skill `garage-pos`).

@@ -564,7 +564,14 @@ export function AyaFloatingPet({
       className={`aya-pet ${facingLeft ? "aya-pet-facing-left" : ""}`}
       data-moving={moving && !dragging ? "true" : "false"}
       data-gait={gait}
-      style={{ transform: `translate3d(${pos.x}px, ${pos.y}px, 0)`, ["--aya-travel" as string]: `${travel}s` }}
+      data-anchor={laneBottom != null ? "bottom" : undefined}
+      // Jalur aman (menu digital HP): Aya dijangkar ke BAWAH layar seperti navigasi bawah. Saat bilah alamat browser HP
+      // muncul/hilang ketika digulir, tinggi layar berubah sebelum event resize; dijangkar ke atas, Aya sempat menimpa /
+      // terpotong navigasi bawah & bilah pesanan. Dijangkar ke bawah, jaraknya ke navigasi selalu tetap.
+      style={{
+        transform: `translate3d(${pos.x}px, ${laneBottom != null ? pos.y - (vp.height - PET_SIZE) : pos.y}px, 0)`,
+        ["--aya-travel" as string]: `${travel}s`,
+      }}
     >
       <button
         type="button"

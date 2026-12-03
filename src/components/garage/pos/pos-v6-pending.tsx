@@ -37,10 +37,18 @@ import { digitalMenuVerificationError } from "@/lib/digital-menu-v3";
 import {
   classifyPendingBill,
   formatAge,
+  hasPaymentProof,
   pendingBillsView,
   type PendingBill,
   type PendingFilter,
 } from "@/lib/pos-pending-bills";
+
+/** Tempat kasir mencocokkan dana pesanan menu digital, per metode yang dipilih pelanggan. */
+export function digitalMenuCheckSource(method: string) {
+  if (method === "E-Wallet") return "aplikasi DANA";
+  if (method === "Bank Transfer") return "mutasi rekening bank (transfer)";
+  return "BNI Merchant";
+}
 
 const timeFmt = new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" });
 const dateTimeFmt = new Intl.DateTimeFormat("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" });
@@ -603,11 +611,19 @@ export function PosV6FinalizeDialog({
             )}
             {digitalMenu ? (
               <div className="space-y-2 rounded-lg border border-[var(--pos-border)] p-3" data-testid="finalize-bni-check">
-                <p className="text-sm font-semibold text-[var(--pos-text)]">Pesanan menu digital — wajib cek {method === "E-Wallet" ? "aplikasi DANA" : "BNI Merchant"}</p>
-                <p className="text-sm text-[var(--pos-muted)]">
-                  Cari transaksi {currency.format(total)} di {method === "E-Wallet" ? "aplikasi DANA" : "BNI Merchant"}, ketik nomor referensinya di atas. Screenshot / WhatsApp
-                  pelanggan bukan bukti lunas.
-                </p>
+                <p className="text-sm font-semibold text-[var(--pos-text)]">Pesanan menu digital — teliti dulu sebelum terima</p>
+                {/* Owner 3 Des 2026: kasir WAJIB cek bukti di WhatsApp lalu cocokkan di sumber dananya sebelum menerima. */}
+                <ol className="list-decimal space-y-1 pl-5 text-sm text-[var(--pos-text)]" data-testid="finalize-check-steps">
+                  <li>
+                    Bukti bayar pelanggan di WhatsApp:{" "}
+                    <strong data-testid="finalize-proof-status">{hasPaymentProof(target) ? "sudah dikirim" : "BELUM ada — jangan diterima dulu"}</strong>
+                  </li>
+                  <li>
+                    Cocokkan {currency.format(total)} di <strong>{digitalMenuCheckSource(method)}</strong> (cek juga BNI Merchant, DANA &amp; rekening
+                    transfer bila pelanggan salah pilih).
+                  </li>
+                  <li>Ketik nomor referensi transaksinya di atas. Screenshot / WhatsApp saja bukan bukti lunas.</li>
+                </ol>
                 <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-semibold text-[var(--pos-text)]">
                   <input
                     type="checkbox"
@@ -617,7 +633,7 @@ export function PosV6FinalizeDialog({
                     disabled={pending}
                     data-testid="finalize-bni-checked"
                   />
-                  Sudah dicek di {method === "E-Wallet" ? "aplikasi DANA" : "BNI Merchant"} — nominal & waktu cocok
+                  Sudah dicek di {digitalMenuCheckSource(method)} — nominal & waktu cocok
                 </label>
                 <input
                   className="pos-v6-pend-input"

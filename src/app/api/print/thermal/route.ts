@@ -5,13 +5,13 @@ import { tmpdir } from "os";
 import { execFile } from "child_process";
 
 import { readJson } from "@/lib/api-response";
+import { resolvePrinterName } from "@/lib/printer-name";
 import { requirePermission } from "@/lib/server-auth";
 import { stripReceiptQr } from "@/lib/receipt-layout";
 import { buildKitchenChitContent, buildThermalContent } from "@/lib/thermal-receipt";
 
 export const runtime = "nodejs";
 
-const fallbackPrinterName = "RPP02N_Thermal";
 const optionalString = z.string().nullish();
 const optionalNumber = z.number().nullish();
 
@@ -353,20 +353,6 @@ async function listWindowsPrinters() {
   } catch {
     return [];
   }
-}
-
-function resolvePrinterName(requested: string | undefined, printers: string[]) {
-  const requestedName = requested?.trim();
-  if (requestedName && printers.includes(requestedName)) {
-    return requestedName;
-  }
-
-  const thermal = printers.find((name) => /rpp02n|thermal/i.test(name));
-  if (thermal) {
-    return thermal;
-  }
-
-  return requestedName || fallbackPrinterName;
 }
 
 async function printTextFile(tmpPath: string, printerName: string) {

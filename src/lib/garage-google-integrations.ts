@@ -6,6 +6,7 @@ import {
   verifySocialOAuthState,
 } from "@/lib/social-publisher-crypto";
 import { getDb } from "@/db";
+import { fetchAsset } from "@/lib/safe-asset-url";
 import { socialPublisherConnections } from "@/db/schema";
 import { eq } from "drizzle-orm";
 
@@ -185,7 +186,7 @@ export async function testGoogleProvider(provider: "youtube" | "google_business"
 
 export async function publishYouTubeShort(input: { assetUrl: string; title: string; caption: string }) {
   const { token, resource } = await googleAccessToken("youtube");
-  const asset = await fetch(input.assetUrl, { cache: "no-store" });
+  const asset = await fetchAsset(input.assetUrl);
   if (!asset.ok) throw new Error(`Asset YouTube tidak dapat diambil (${asset.status}).`);
   const video = Buffer.from(await asset.arrayBuffer());
   const metadata = {

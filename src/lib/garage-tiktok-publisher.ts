@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { socialPublisherConnections } from "@/db/schema";
 import { upsertIntegrationResource } from "@/lib/garage-integrations";
+import { fetchAsset } from "@/lib/safe-asset-url";
 import {
   decryptSocialToken,
   encryptSocialToken,
@@ -251,7 +252,7 @@ export async function publishTikTokVideo(input: {
     throw new Error(`Privasi TikTok ${privacy} tidak tersedia untuk akun ini.`);
   }
 
-  const asset = await fetch(input.assetUrl, { cache: "no-store" });
+  const asset = await fetchAsset(input.assetUrl);
   if (!asset.ok) throw new Error(`Asset TikTok tidak dapat diambil (${asset.status}).`);
   const contentType = asset.headers.get("content-type")?.split(";")[0] ?? "video/mp4";
   if (!["video/mp4", "video/quicktime", "video/webm"].includes(contentType)) {

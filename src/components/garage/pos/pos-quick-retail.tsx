@@ -198,6 +198,9 @@ export function PosQuickRetail({
 
   /** Kosongkan keranjang (kasir salah tambah barang) — hanya isi keranjang, tidak mencatat apa pun di server. */
   function clearCart() {
+    // Saat pembayaran sedang dikirim, keranjang tidak boleh dikosongkan: request /api/orders tidak bisa dibatalkan
+    // dan kunci idempoten harus tetap sama untuk percobaan ulang (anti dobel).
+    if (busy) return;
     setLines([]);
     setCash("");
     setReference("");
@@ -226,6 +229,7 @@ export function PosQuickRetail({
 
   async function pay() {
     if (!canPay) return;
+    setConfirmClear(false);
     setBusy(true);
     setError(null);
     const body = {
@@ -451,7 +455,7 @@ export function PosQuickRetail({
                       </button>
                     ) : null}
                   </div>
-                  {confirmClear && cartLines.length > 0 ? (
+                  {confirmClear && cartLines.length > 0 && !busy ? (
                     <div role="alertdialog" aria-label="Kosongkan keranjang?" className="pos-v6-warn mb-2 space-y-2 rounded-lg border p-2.5 text-sm font-semibold" data-testid="quick-retail-clear-confirm">
                       <p>Hapus semua barang di keranjang? Belum ada yang tercatat atau dibayar.</p>
                       <div className="grid grid-cols-2 gap-2">
@@ -465,6 +469,7 @@ export function PosQuickRetail({
                         <button
                           type="button"
                           onClick={clearCart}
+                          disabled={busy}
                           data-testid="quick-retail-clear-yes"
                           className="pos-v6-qr-pay garage-press min-h-11 rounded-lg text-sm font-bold"
                         >
@@ -499,7 +504,8 @@ export function PosQuickRetail({
                               type="button"
                               aria-label={line.qty === 1 ? `Hapus ${line.item.name}` : `Kurangi ${line.item.name}`}
                               onClick={() => changeQty(line, -1)}
-                              className="pos-v6-qr-step garage-press flex size-11 items-center justify-center rounded-lg border"
+                              disabled={busy}
+                              className="pos-v6-qr-step garage-press flex size-11 items-center justify-center rounded-lg border disabled:opacity-40"
                             >
                               {line.qty === 1 ? <Trash2 className="size-4" /> : <Minus className="size-4" />}
                             </button>
@@ -508,8 +514,8 @@ export function PosQuickRetail({
                               type="button"
                               aria-label={`Tambah ${line.item.name}`}
                               onClick={() => changeQty(line, 1)}
-                              disabled={line.qty >= QUICK_RETAIL_MAX_QTY}
-                              className="pos-v6-qr-step garage-press flex size-11 items-center justify-center rounded-lg border"
+                              disabled={busy || line.qty >= QUICK_RETAIL_MAX_QTY}
+                              className="pos-v6-qr-step garage-press flex size-11 items-center justify-center rounded-lg border disabled:opacity-40"
                             >
                               <Plus className="size-4" />
                             </button>

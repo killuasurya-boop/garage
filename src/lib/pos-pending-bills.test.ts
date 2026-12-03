@@ -142,3 +142,14 @@ describe("Bukti via WhatsApp & label DANA (Owner 1 Des 2026)", () => {
   });
 });
 
+
+describe("menu digital V3: tidak ada Terima sebelum lunas", () => {
+  it("order menu digital belum diterima → cek mutasi & lunasi, bukan accept_first", () => {
+    const bill = classifyPendingBill(order({ status: "pending_cashier", paymentMethod: "QRIS", digitalMenu: true }), NOW);
+    expect(bill.next.kind).toBe("verify_digital");
+  });
+  it("order QR kasir lama (tanpa penanda) tetap Terima dulu", () => {
+    const bill = classifyPendingBill(order({ status: "pending_cashier", paymentMethod: "QRIS" }), NOW);
+    expect(bill.next.kind).toBe("accept_first");
+  });
+});

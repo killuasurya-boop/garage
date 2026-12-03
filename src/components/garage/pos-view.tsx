@@ -101,6 +101,7 @@ type MouseEvent
 import {
 bankAccounts,
 canAcceptCustomerOrder,
+finalizeLabelFor,
 customerOrderFulfillmentLabel,
 deliveryStatusLabel,
 canConfirmCustomerPayment,
@@ -6733,7 +6734,7 @@ export function PosView({
                           disabled={Boolean(busyAction)}
                           onClick={() => openFinalizeDialog(order)}
                         >
-                          Final Bayar
+                          {finalizeLabelFor(order, "Final Bayar")}
                         </Button>
                       ) : null}
                       {canReject ? (
@@ -6902,7 +6903,7 @@ export function PosView({
                             disabled={Boolean(busyAction)}
                             onClick={() => openFinalizeDialog(order)}
                           >
-                            Final Bayar
+                            {finalizeLabelFor(order, "Final Bayar")}
                           </Button>
                         ) : null}
                         {canReject ? (
@@ -7888,7 +7889,7 @@ export function PosView({
                     }
                     onClick={() => openFinalizeDialog(selectedCustomerOrder)}
                   >
-                    Finalkan Pembayaran
+                    {finalizeLabelFor(selectedCustomerOrder, "Finalkan Pembayaran")}
                   </Button>
                 ) : null}
                 {!canRejectCustomerOrder(selectedCustomerOrder, me.role) &&

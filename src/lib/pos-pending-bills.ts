@@ -111,7 +111,7 @@ export function nextActionFor(order: CustomerOrder, lane: PendingLane, cashWithW
           : "Pelanggan mengirim bukti lewat WhatsApp Admin. Cocokkan dengan mutasi BNI/DANA sebelum lunas.",
       };
     }
-    if (order.status === "pending_cashier") {
+    if (order.status === "pending_cashier" && !order.digitalMenu) {
       return { kind: "accept_first", label: "Terima pesanan", hint: "Pesanan belum diterima kasir. Terima dulu, lalu tagih." };
     }
   }

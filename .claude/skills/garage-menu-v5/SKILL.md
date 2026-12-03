@@ -118,4 +118,6 @@ desktop ≥ lg tetap papan V5 + hero):
   (`CopyNumberButton`), tombol kirim "Kirim pesanan" (staf tetap "Kirim ke kasir").
 - Setelah pesan (menu digital belum lunas): judul "Tinggal bayar, {nama}", kartu "1 Bayar lewat …" (`PayToCard`) dan
   "2 Kirim bukti ke kasir" (`PaymentProofPanel`) langsung di bawah judul; tahapan status & tombol lain sesudahnya.
-
+- AYA di jalur aman HP dijangkar ke BAWAH layar (`.aya-pet[data-anchor="bottom"]`, Owner 3 Des 2026): bilah alamat browser HP
+  yang muncul/hilang saat menggulir tidak lagi membuat AYA menimpa/terpotong navigasi bawah & bilah pesanan. Celah
+  `PHONE_AYA_GAP` = 12 px di atas nav/bilah pesanan.

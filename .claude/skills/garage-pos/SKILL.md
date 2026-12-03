@@ -185,5 +185,7 @@ description: Aturan WAJIB modul POS Garage OS: kasir, keranjang, order/invoice a
   (+ approval) dan tukar poin member. `qrPromoDiscount` selalu 0; isian Promo QR & cap voucher dihapus dari Pengaturan.
 
 - Menu digital V3 (Des 2026): order pelanggan menu digital (`CustomerOrder.digitalMenu`) hanya QRIS/Transfer, tidak bisa
-  Terima/Bayar nanti sebelum lunas, Final Bayar wajib referensi BNI diketik kasir + centang cek BNI. Detail di skill
+  Terima/Bayar nanti sebelum lunas, Final Bayar wajib referensi BNI diketik kasir + centang cek BNI. UI (Des 2026): tombol
+  Terima TIDAK ditampilkan untuk order `digitalMenu` (`canAcceptCustomerOrder`), tombol Final Bayar diberi label "Cek Bayar & Terima"
+  (`finalizeLabelFor`), Belum Bayar → "Cek mutasi & lunasi" (bukan `accept_first`). Jangan tampilkan aksi yang pasti ditolak server. Detail di skill
   `garage-meja-menu` dan `docs/digital-menu-v3/AUDIT-2026-11-30.md`.

@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
@@ -62,6 +61,7 @@ import {
 import { MENU_GRID_V5, MENU_LIST_V5, MenuCardV5 } from "@/components/garage/order/v5/menu-card-v5";
 import { CHIP_LABEL, availableChips, cardPrice, categoryPhoto, filterByChip, heroCtaLabel, type MenuChip } from "@/components/garage/order/v5/menu-v5-model";
 import { OrderLandingCrystal } from "@/components/garage/order/order-landing-crystal";
+import { QrisViewer } from "@/components/garage/order/qris-viewer";
 import { decodeDaftar, encodeDaftar, readSavedCart, savedCartKey, writeSavedCart } from "@/components/garage/order/v5/saved-cart";
 import { QuickViewV5 } from "@/components/garage/order/v5/quick-view-v5";
 import { DaftarListV5, DaftarSheetV5, DaftarSummaryV5, ShowToWaiterSheetV5 } from "@/components/garage/order/v5/daftar-pilihan-v5";
@@ -198,6 +198,16 @@ function customerWhatsappInvoiceUrl(
 const HERO_SECTION_ID = "menu-unggulan";
 /** Arah A (HP): AYA berjalan hanya di kolom foto kiri, tidak menutupi harga/tombol "Tambah" di kanan. */
 const PHONE_AYA_LANE = { min: 0, max: 104 };
+// Celah Aya di atas navigasi bawah / bilah pesanan (HP) supaya tidak menempel & tidak terlihat terpotong.
+const PHONE_AYA_GAP = 12;
+
+/** Dari QRIS layar penuh: buka tombol WhatsApp bukti bayar (pesan detail terisi otomatis) di panel bukti. */
+function openProofWhatsapp() {
+  const link = document.querySelector<HTMLAnchorElement>('[data-testid="garage-wa-notice"]');
+  if (!link) return;
+  link.scrollIntoView({ block: "center", behavior: "smooth" });
+  link.click();
+}
 
 const number = new Intl.NumberFormat("id-ID");
 
@@ -2538,23 +2548,24 @@ export function MemberOrderPage({
               : "bayar tunai langsung ke staf. Kasir mengonfirmasi sebelum pesanan diproses."}
           </p>
         ) : !staffOrder ? (
-          <p className="mt-3 text-sm leading-6 text-garage-dim">
-            Pesanan dibuat setelah pembayaran dicek kasir. Mau bayar tunai? Pesan langsung ke kasir. Setelah kirim pesanan, tekan{" "}
-            <strong className="text-white">Kirim bukti ke WhatsApp</strong> — detail pesananmu terisi otomatis.
-          </p>
+          // Owner 3 Des 2026: pelanggan wajib bayar online + kirim bukti ke WhatsApp; tanpa bukti pesanan tidak diproses.
+          <div
+            role="note"
+            data-testid="online-payment-required"
+            className="mt-3 rounded-md border border-garage-amber/55 bg-garage-amber/10 p-3 text-sm leading-6 text-white"
+          >
+            <p className="font-bold">Pembayaran wajib online: QRIS, Transfer bank, atau DANA.</p>
+            <p className="mt-1 text-[var(--garage-silver)]">
+              Setelah bayar, tekan <strong className="text-white">Kirim bukti ke WhatsApp</strong> dan lampirkan screenshot
+              bukti bayar. <strong className="text-white">Tanpa bukti di WhatsApp, pesanan tidak akan diproses.</strong> Kasir
+              mengecek pembayaranmu dulu, baru pesanan dibuat. Mau bayar tunai? Pesan langsung ke kasir.
+            </p>
+          </div>
         ) : null}
 
         {chosenPaymentMethod === "QRIS" ? (
-          <div className="mt-3 grid gap-3 sm:grid-cols-[132px_minmax(0,1fr)]">
-            <div className="mx-auto w-[180px] rounded-md bg-white p-2 sm:w-auto">
-              <Image
-                src={qrisImagePath}
-                alt="QRIS GARAGE"
-                width={220}
-                height={220}
-                className="aspect-square w-full rounded-sm object-contain"
-              />
-            </div>
+          <div className="mt-3 grid gap-3 sm:grid-cols-[180px_minmax(0,1fr)]">
+            <QrisViewer src={qrisImagePath} total={total} thumbClassName="w-full max-w-[260px] sm:max-w-none" />
             <label className="grid content-start gap-1.5">
               <span className="text-sm font-bold text-garage-dim">Referensi QRIS (opsional)</span>
               <input
@@ -3033,6 +3044,7 @@ export function MemberOrderPage({
                           bankAccountsText={billingSettings.bankAccountsText}
                           total={lastOrder.order.total}
                           qrisImageSrc={qrisImagePath}
+                          onSendProof={openProofWhatsapp}
                         />
                       ) : null}
                       {lastOrder.order.paymentMethod && lastOrder.order.paymentMethod !== "Cash" && chatOrderToken ? (
@@ -3343,7 +3355,7 @@ export function MemberOrderPage({
       }} /> : null}
 
       {!staffOrder ? (
-        <AyaFloatingPet scope="order" guide={orderGuide.petGuide} onGuideExit={orderGuide.stop} laneBottom={isDesktop ? 12 : navHeight + 4 + (itemCount > 0 ? CART_BAR_SPACE : 0)} laneX={isDesktop ? laneX : PHONE_AYA_LANE}>
+        <AyaFloatingPet scope="order" guide={orderGuide.petGuide} onGuideExit={orderGuide.stop} laneBottom={isDesktop ? 12 : navHeight + PHONE_AYA_GAP + (itemCount > 0 ? CART_BAR_SPACE : 0)} laneX={isDesktop ? laneX : PHONE_AYA_LANE}>
           {({ close, hide }) =>
             orderGuide.active && orderGuide.step ? (
               <AyaGuideBubble

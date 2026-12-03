@@ -16,6 +16,16 @@ export function hasPaymentProof(order: Pick<CustomerOrder, "paymentProofUrl" | "
   return Boolean(order.paymentProofUrl || order.paymentProofAt);
 }
 
+/**
+ * Status bukti untuk daftar cek kasir (Owner 3 Des 2026). Unggahan di aplikasi juga mengisi `paymentProofAt`, jadi
+ * tanda WhatsApp tidak bisa dipisahkan dari unggahan: sebut apa adanya, kasir tetap wajib melihat chat WhatsApp.
+ */
+export function proofStatusLabel(order: Pick<CustomerOrder, "paymentProofUrl" | "paymentProofAt">) {
+  if (order.paymentProofUrl) return { ok: true, label: "bukti diunggah di aplikasi — cocokkan juga dengan chat WhatsApp" };
+  if (order.paymentProofAt) return { ok: true, label: "pelanggan menekan Kirim bukti WhatsApp — pastikan screenshot ada di chat WA" };
+  return { ok: false, label: "BELUM ada — jangan diterima dulu" };
+}
+
 /** Pesanan menu digital dengan bukti bayar terkirim: perlu dicocokkan kasir di BNI Merchant / aplikasi DANA. */
 export function needsBniCheck(order: Pick<CustomerOrder, "digitalMenu" | "paymentProofUrl" | "paymentProofAt">) {
   return Boolean(order.digitalMenu && hasPaymentProof(order));
@@ -111,7 +121,7 @@ export function nextActionFor(order: CustomerOrder, lane: PendingLane, cashWithW
           : "Pelanggan mengirim bukti lewat WhatsApp Admin. Cocokkan dengan mutasi BNI/DANA sebelum lunas.",
       };
     }
-    if (order.status === "pending_cashier") {
+    if (order.status === "pending_cashier" && !order.digitalMenu) {
       return { kind: "accept_first", label: "Terima pesanan", hint: "Pesanan belum diterima kasir. Terima dulu, lalu tagih." };
     }
   }

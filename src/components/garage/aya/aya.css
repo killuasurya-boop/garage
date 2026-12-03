@@ -285,6 +285,12 @@
   will-change: transform;
 }
 
+/* Jalur aman menu digital: jangkar bawah (lihat aya-floating-pet.tsx). */
+.aya-pet[data-anchor="bottom"] {
+  top: auto;
+  bottom: 0;
+}
+
 /* Saat dialog/sheet staf terbuka (popup modul POS, Pesanan Mitra, dll.), Aya turun ke bawah overlay supaya tidak menutupi
    teks, harga, atau tombol di dalam dialog (aturan: Aya tidak boleh menutupi harga/tombol). */
 body:has([data-slot="dialog-content"][data-open]) .aya-pet,

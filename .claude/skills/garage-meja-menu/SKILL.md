@@ -90,3 +90,15 @@ description: Aturan WAJIB meja (nomor, status, warna, hold, join code, pindah me
   bukti sama sekali tetap batal otomatis. E-wallet menu digital = DANA saja. Kartu kode gabung 4 digit hanya tampil bila `tableJoinCodeRequired` nyala. POS: tombol "Buka sesi
   meja" hanya saat `tableAccessRequired` nyala.
 
+- Wajib bayar online + bukti WhatsApp (Owner 3 Des 2026): checkout pelanggan menampilkan kotak `online-payment-required`
+  ("Pembayaran wajib online: QRIS, Transfer bank, atau DANA … Tanpa bukti di WhatsApp, pesanan tidak akan diproses"),
+  `PaymentProofPanel` menampilkan `proof-required-note`. Kasir: dialog Final Bayar order menu digital = daftar cek
+  `finalize-check-steps` (1 status bukti `proofStatusLabel`: unggahan ≠ tanda WA, BELUM ada = jangan terima, 2 cocokkan di `digitalMenuCheckSource(method)`: QRIS → BNI Merchant,
+  Transfer → mutasi rekening, E-Wallet → aplikasi DANA, 3 ketik referensi). Order menu digital diterima lewat
+  "Cek Bayar & Terima" (skill `garage-pos`).
+- QRIS bisa diperbesar (Owner 3 Des 2026): `order/qris-viewer.tsx` (`QrisViewer`) dipakai di checkout & `PayToCard`. Gambar asli
+  900×1184 tanpa optimasi (tajam), ketuk = layar penuh putih (nominal, "Kembali" atas & bawah, Back HP/Esc menutup lewat
+  history.pushState). Di dalam sheet/dialog dirender di tempat; di luar dialog WAJIB portal ke body (stacking context kartu).
+  Di layar "Tinggal bayar" ada tombol "Sudah bayar? Kirim bukti ke WhatsApp" → menutup layar penuh & membuka tautan WA
+  `garage-wa-notice`. Format pesan bukti (`buildPaymentProofMessage`): *DETAIL PESANAN* (Order ID, Nama, WhatsApp, Meja,
+  item, catatan) + *PEMBAYARAN* (Total dibayar, Metode, Waktu pesan, Invoice) + "Screenshot bukti … lampirkan".

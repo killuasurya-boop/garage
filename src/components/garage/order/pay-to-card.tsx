@@ -4,10 +4,10 @@
 // — gambar QRIS, atau nomor rekening bank / DANA + tombol salin — beserta total. Data tujuan dari Pengaturan
 // (`bankAccountsText`), dicocokkan dengan `paymentProvider` yang dipilih saat checkout.
 
-import Image from "next/image";
 import { useState } from "react";
 import { Check, Copy } from "lucide-react";
 
+import { QrisViewer } from "@/components/garage/order/qris-viewer";
 import { parseBankAccounts, type BankAccount } from "@/lib/bank-accounts";
 
 const rupiah = new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 });
@@ -57,12 +57,15 @@ export function PayToCard({
   bankAccountsText,
   total,
   qrisImageSrc,
+  onSendProof,
 }: {
   paymentMethod: string | null | undefined;
   paymentProvider: string | null | undefined;
   bankAccountsText: string | null | undefined;
   total: number;
   qrisImageSrc: string;
+  /** Tombol di QRIS layar penuh: buka WhatsApp kirim bukti (pesan detail terisi otomatis). */
+  onSendProof?: () => void;
 }) {
   const isQris = /qris/i.test(paymentMethod ?? "");
   const account = isQris ? null : payToAccount(paymentProvider, bankAccountsText);
@@ -79,8 +82,8 @@ export function PayToCard({
         <span className="font-mono text-2xl font-black tabular-nums text-white">{rupiah.format(total)}</span>
       </div>
       {isQris ? (
-        <div className="mx-auto mt-3 w-[200px] rounded-md bg-white p-2">
-          <Image src={qrisImageSrc} alt="QRIS GARAGE" width={220} height={220} className="aspect-square w-full rounded-sm object-contain" />
+        <div className="mt-3">
+          <QrisViewer src={qrisImageSrc} total={total} onSendProof={onSendProof} thumbClassName="w-full max-w-[280px]" />
         </div>
       ) : account ? (
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-garage-line bg-garage-bg-1 px-3 py-2.5">

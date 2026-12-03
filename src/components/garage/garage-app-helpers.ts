@@ -232,9 +232,27 @@ export const deliveryStatusLabel: Record<string, string> = {
   delivered: "Sudah sampai",
 };
 
+/**
+ * Menu digital V3 (Owner 30 Nov 2026): order pelanggan menu digital tidak punya "Terima" sebelum lunas —
+ * server menolak `accept` (`DIGITAL_MENU_PAYMENT_REQUIRED`). Kasir menerima order itu lewat Final Bayar
+ * (cek BNI/DANA → lunas → tiket Bar/Dapur), jadi tombol Terima tidak ditampilkan agar tidak gagal saat ditekan.
+ */
+export function isDigitalMenuPayFirst(order: Pick<CustomerOrder, "digitalMenu">) {
+  return Boolean(order.digitalMenu);
+}
+
+/** Label tombol Final Bayar: order menu digital yang belum lunas diterima lewat tombol ini ("Cek Bayar & Terima"). */
+export function finalizeLabelFor(order: CustomerOrder, fallback: string) {
+  return isDigitalMenuPayFirst(order) && (order.status === "pending_cashier" || order.status === "awaiting_payment")
+    ? "Cek Bayar & Terima"
+    : fallback;
+}
+
 export function canAcceptCustomerOrder(order: CustomerOrder) {
   return (
-    (order.status === "pending_cashier" || order.status === "awaiting_payment") && !isPayFirstOrder(order)
+    (order.status === "pending_cashier" || order.status === "awaiting_payment") &&
+    !isPayFirstOrder(order) &&
+    !isDigitalMenuPayFirst(order)
   );
 }
 

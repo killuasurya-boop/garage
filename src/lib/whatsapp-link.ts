@@ -173,6 +173,8 @@ export function buildPaymentProofMessage(input: {
   total: number;
   createdAt: string | Date;
   customerName?: string | null;
+  /** No. WhatsApp pelanggan (opsional) supaya kasir mudah membalas. */
+  customerPhone?: string | null;
   items?: InvoiceWhatsappItem[];
   customerNote?: string | null;
   subtotal?: number;
@@ -207,24 +209,29 @@ export function buildPaymentProofMessage(input: {
     input.tax ? `Pajak: ${rupiah(input.tax)}` : null,
     input.discount ? `Potongan: -${rupiah(input.discount)}` : null,
   ].filter((line): line is string => line !== null);
+  // Owner 3 Des 2026: copywriting jelas & rapi (judul tebal WhatsApp *…*), kasir langsung tahu apa yang harus dicek.
   return [
     "Halo Admin Garage Coffee.",
     "",
-    "Saya ingin mengirimkan bukti pembayaran.",
+    "Saya sudah membayar pesanan menu digital dan mengirim bukti pembayarannya. Mohon dicek ya.",
     "",
+    "*DETAIL PESANAN*",
     `Order ID: ${input.orderNo}`,
     input.customerName?.trim() ? `Nama: ${input.customerName.trim()}` : null,
+    input.customerPhone?.trim() ? `WhatsApp: ${input.customerPhone.trim()}` : null,
     `Meja: ${table}`,
     ...(items ? ["", "Pesanan:", itemLines(items)] : []),
     input.customerNote?.trim() ? `Catatan: ${input.customerNote.trim()}` : null,
     "",
+    "*PEMBAYARAN*",
     ...extras,
-    `Total: ${rupiah(input.total)}`,
+    `Total dibayar: ${rupiah(input.total)}`,
     `Metode: ${method}${destination ? ` (${destination})` : ""}`,
-    `Waktu: ${time} WIB`,
+    `Waktu pesan: ${time} WIB`,
     input.invoiceUrl ? `Invoice: ${input.invoiceUrl}` : null,
     "",
-    "Bukti pembayaran saya lampirkan.",
+    "Screenshot bukti pembayaran saya lampirkan di chat ini.",
+    "Mohon pesanan saya diproses setelah pembayaran dicek.",
     "",
     "Terima kasih.",
   ]

@@ -79,6 +79,7 @@ export function PaymentProofPanel({
           discount: order.discount,
           createdAt: order.createdAt,
           customerName: order.customerName,
+          customerPhone: order.customerPhone,
           items: order.items,
           customerNote: order.customerNote,
           invoiceUrl,
@@ -147,6 +148,9 @@ export function PaymentProofPanel({
         <>
           <p className="mt-2 text-sm leading-6 text-garage-dim">
             Pesan sudah terisi detail pesananmu. Lampirkan screenshot bukti bayar, lalu kirim.
+          </p>
+          <p className="mt-2 rounded-md border border-garage-amber/55 bg-garage-amber/10 px-3 py-2 text-sm font-bold leading-6 text-white" data-testid="proof-required-note">
+            Wajib: tanpa bukti bayar di WhatsApp, pesanan tidak akan diproses.
           </p>
           <div className="mt-3 grid gap-2">
             {waButton}

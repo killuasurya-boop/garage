@@ -16,6 +16,7 @@
 
 import type { Role } from "@/lib/garage-data";
 import { canUseApi } from "@/lib/role-access";
+import { isCashMethod } from "@/lib/shift-close-check";
 
 type CashFigures = {
   status?: string | null;
@@ -57,10 +58,13 @@ type CashMovementTotals = {
   byGroup?: unknown[];
 } & Record<string, unknown>;
 
+type PaymentMethodRow = { method: string; count?: number; total?: number } & Record<string, unknown>;
+
 type SummaryWithDrawer = {
   session: CashFigures;
   reconciliation?: ReconciliationFigures;
   cashMovements?: CashMovementTotals;
+  byMethod?: PaymentMethodRow[];
   movements?: Array<{ balanceBefore: number | null; balanceAfter: number | null } & Record<string, unknown>>;
 };
 
@@ -92,6 +96,15 @@ export function redactOpenShiftSummary<T extends SummaryWithDrawer>(summary: T, 
       ? {
           // Total kas masuk/keluar juga menyusun kas seharusnya → disembunyikan.
           cashMovements: { ...summary.cashMovements, cashIn: 0, cashOut: 0, byGroup: [], hidden: true },
+        }
+      : {}),
+    ...(summary.byMethod
+      ? {
+          // F3: total metode tunai (byMethod) = penjualan tunai; kalau dibiarkan,
+          // kasir yang tahu modal awal bisa menghitung ulang kas seharusnya.
+          byMethod: summary.byMethod.map((row) =>
+            isCashMethod(row.method) ? { ...row, total: 0, cashHidden: true } : row,
+          ),
         }
       : {}),
     ...(summary.movements

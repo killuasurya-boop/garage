@@ -23,6 +23,7 @@ type RedactedSummary = {
     hidden?: boolean;
   };
   cashMovements: { cashIn?: number; cashOut?: number; byGroup?: unknown[] };
+  byMethod: Array<{ method: string; count?: number; total?: number; cashHidden?: boolean }>;
   movements: Array<{ balanceBefore: number | null; balanceAfter: number | null }>;
 };
 
@@ -93,6 +94,10 @@ describe("blind count (F3/F4)", () => {
         pendingAmount: 0,
         byGroup: [{ group: "petty", label: "Petty", cashIn: 30_000, cashOut: 0, count: 1 }],
       },
+      byMethod: [
+        { method: "Cash", count: 3, total: 95_000 },
+        { method: "QRIS", count: 2, total: 60_000 },
+      ],
       movements: [{ balanceBefore: 150_000, balanceAfter: 180_000, amount: 30_000 }],
     };
 
@@ -111,6 +116,12 @@ describe("blind count (F3/F4)", () => {
       expect(out.cashMovements.byGroup).toEqual([]);
       expect(out.session.expectedCash).toBe(0);
       expect(out.session.openingCash).toBe(0);
+      // byMethod: total metode tunai dinolkan; non-tunai tetap utuh.
+      const cashRow = out.byMethod.find((m) => m.method === "Cash");
+      const qrisRow = out.byMethod.find((m) => m.method === "QRIS");
+      expect(cashRow?.total).toBe(0);
+      expect(cashRow?.cashHidden).toBe(true);
+      expect(qrisRow?.total).toBe(60_000);
       expect(out.movements.every((m) => m.balanceBefore === null && m.balanceAfter === null)).toBe(true);
     });
 

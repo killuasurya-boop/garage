@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { AssetUrlError, assetUrlBlockReason, fetchAsset } from "@/lib/safe-asset-url";
+import { AssetUrlError, assetUrlBlockReason, fetchAsset, isPrivateAddress } from "@/lib/safe-asset-url";
+
+// Resolver publik palsu agar tes hermetik (tanpa DNS nyata).
+const publicResolver = async () => ["93.184.216.34"];
 
 describe("assetUrlBlockReason (F2 SSRF)", () => {
   it("menerima URL https publik", () => {
@@ -53,12 +56,55 @@ describe("fetchAsset", () => {
       }
       return new Response("should-not-reach", { status: 200 });
     };
-    await expect(fetchAsset("https://cdn.example.com/a.mp4", {}, fetcher)).rejects.toBeInstanceOf(AssetUrlError);
+    await expect(fetchAsset("https://cdn.example.com/a.mp4", {}, fetcher, publicResolver)).rejects.toBeInstanceOf(
+      AssetUrlError,
+    );
+  });
+
+  it("menolak host publik yang resolusi DNS-nya mengarah ke IP privat (rebinding)", async () => {
+    let called = false;
+    const fetcher = async () => {
+      called = true;
+      return new Response("x");
+    };
+    const rebindResolver = async () => ["169.254.169.254"];
+    await expect(fetchAsset("https://cdn.example.com/a.mp4", {}, fetcher, rebindResolver)).rejects.toBeInstanceOf(
+      AssetUrlError,
+    );
+    expect(called).toBe(false);
   });
 
   it("mengembalikan respons untuk host publik", async () => {
     const fetcher = async () => new Response("ok", { status: 200 });
-    const res = await fetchAsset("https://cdn.example.com/a.mp4", {}, fetcher);
+    const res = await fetchAsset("https://cdn.example.com/a.mp4", {}, fetcher, publicResolver);
     expect(res.status).toBe(200);
+  });
+});
+
+describe("isPrivateAddress", () => {
+  it("menandai IP privat/loopback/link-local/reserved", () => {
+    for (const ip of [
+      "127.0.0.1",
+      "10.0.0.5",
+      "192.168.1.10",
+      "172.16.0.1",
+      "172.31.255.255",
+      "169.254.169.254",
+      "100.64.0.1",
+      "0.0.0.0",
+      "224.0.0.1",
+      "::1",
+      "fe80::1",
+      "fc00::1",
+      "::ffff:127.0.0.1",
+    ]) {
+      expect(isPrivateAddress(ip), ip).toBe(true);
+    }
+  });
+
+  it("membiarkan IP publik", () => {
+    for (const ip of ["93.184.216.34", "8.8.8.8", "1.1.1.1", "172.32.0.1", "2606:2800:220:1:248:1893:25c8:1946"]) {
+      expect(isPrivateAddress(ip), ip).toBe(false);
+    }
   });
 });

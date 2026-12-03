@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireMemberAuth } from "@/lib/member-auth";
 import { memberWhatsappSchema } from "@/lib/member-phone";
 import { getMemberProfile, updateMemberProfile } from "@/lib/member-service";
+import { memberRedeemEnabled } from "@/lib/garage-service";
 import { errorJson, readMemberJson, successJson } from "@/lib/member-types";
 
 export const runtime = "nodejs";
@@ -34,7 +35,9 @@ export async function GET(request: Request) {
     return session.response;
   }
 
-  const member = await getMemberProfile(session.data.customer.id);
+  const member = await getMemberProfile(session.data.customer.id, {
+    redeemEnabled: await memberRedeemEnabled(),
+  });
   const account = session.data.account;
   return successJson({
     member: member ?? session.data.member,

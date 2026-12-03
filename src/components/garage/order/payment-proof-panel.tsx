@@ -79,6 +79,7 @@ export function PaymentProofPanel({
           discount: order.discount,
           createdAt: order.createdAt,
           customerName: order.customerName,
+          customerPhone: order.customerPhone,
           items: order.items,
           customerNote: order.customerNote,
           invoiceUrl,

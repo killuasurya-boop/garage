@@ -1,5 +1,5 @@
 import { fail } from "@/lib/api-response";
-import { getCustomerDetailForCrm } from "@/lib/garage-service";
+import { getCustomerDetailForCrm, memberRedeemEnabled } from "@/lib/garage-service";
 import { generateMembershipCardPdf } from "@/lib/membership-card-pdf";
 import { requirePermission } from "@/lib/server-auth";
 
@@ -28,6 +28,7 @@ export async function GET(
     points: customer.points,
     address: customer.address ?? null,
     ultraCandidate: customer.ultraCandidate,
+    redeemEnabled: await memberRedeemEnabled(),
   });
   const filename = `garage-member-card-${customer.memberCode ?? customer.phone}.pdf`;
 

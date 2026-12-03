@@ -3,14 +3,17 @@ import { describe, it, expect } from "vitest";
 import {
   GOLD_MIN_POINTS,
   PLATINUM_MIN_POINTS,
+  REDEEM_PERK_LABEL,
   calculateEarnedPoints,
   maxRedeemablePoints,
   calculateRedeemDiscount,
+  isRedeemEnabled,
   memberLevelForPoints,
   memberLevelRank,
   memberProgress,
   memberLevelRules,
   normalizeMemberLevel,
+  tierDisplayPerks,
 } from "@/lib/member-types";
 
 // Logika ini dekat-uang (poin loyalitas → diskon). Test memastikan aturan
@@ -135,9 +138,9 @@ describe("memberLevelRules perks — hanya manfaat nyata", () => {
     "Lifetime card priority",
   ];
 
-  it("setiap tier menawarkan tukar poin jadi potongan", () => {
+  it("perk statis tak pernah menjanjikan tukar poin (digerbang setting)", () => {
     for (const rule of memberLevelRules) {
-      expect(rule.perks, rule.level).toContain("Tukar poin jadi potongan");
+      expect(rule.perks, rule.level).not.toContain(REDEEM_PERK_LABEL);
     }
   });
 
@@ -152,6 +155,28 @@ describe("memberLevelRules perks — hanya manfaat nyata", () => {
     for (const rule of memberLevelRules) {
       const pointPerk = rule.perks.find((perk) => /^(point|earn)/i.test(perk));
       expect(pointPerk, rule.level).toBeDefined();
+    }
+  });
+});
+
+describe("gerbang tukar poin — hanya tampil bila redemption aktif", () => {
+  it("isRedeemEnabled: butuh maxPct>0 DAN pointValue>0", () => {
+    expect(isRedeemEnabled({ redeemMaxPct: 50, pointValue: 100 })).toBe(true);
+    expect(isRedeemEnabled({ redeemMaxPct: 0, pointValue: 100 })).toBe(false);
+    expect(isRedeemEnabled({ redeemMaxPct: 50, pointValue: 0 })).toBe(false);
+    expect(isRedeemEnabled({ redeemMaxPct: 0, pointValue: 0 })).toBe(false);
+  });
+
+  it("tierDisplayPerks menambah label tukar poin hanya saat redeemEnabled", () => {
+    for (const rule of memberLevelRules) {
+      const withRedeem = tierDisplayPerks(rule.level, { redeemEnabled: true });
+      const withoutRedeem = tierDisplayPerks(rule.level, { redeemEnabled: false });
+      expect(withRedeem, rule.level).toContain(REDEEM_PERK_LABEL);
+      expect(withoutRedeem, rule.level).not.toContain(REDEEM_PERK_LABEL);
+      // Tanpa opsi = under-promise (default aman).
+      expect(tierDisplayPerks(rule.level), rule.level).not.toContain(REDEEM_PERK_LABEL);
+      // Perk statis tetap utuh di kedua mode.
+      expect(withoutRedeem, rule.level).toEqual(rule.perks);
     }
   });
 });

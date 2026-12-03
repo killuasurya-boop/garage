@@ -11,6 +11,7 @@ import type { AppSettings, Customer, GarageMe } from "@/lib/garage-api-types";
 import {
   DISCOUNT_PER_REDEEM_UNIT,
   GOLD_ANNUAL_SPEND,
+  isRedeemEnabled,
   MAX_PERCENT_VOUCHER,
   MIN_PERCENT_VOUCHER,
   PLATINUM_ANNUAL_SPEND,
@@ -46,6 +47,10 @@ type CrmTab = "dashboard" | "customers" | "segments" | "program" | "marketing";
 
 export function CrmView({ customers, settings, me }: { customers: Customer[]; settings: AppSettings; me: GarageMe }) {
   const [activeTab, setActiveTab] = useState<CrmTab>("dashboard");
+  const redeemEnabled = isRedeemEnabled({
+    redeemMaxPct: settings.memberRedeemMaxPct,
+    pointValue: settings.memberPointValue,
+  });
   const [dashMetrics, setDashMetrics] = useState<CrmDashboardMetrics | null>(null);
 
   useEffect(() => {
@@ -139,7 +144,7 @@ export function CrmView({ customers, settings, me }: { customers: Customer[]; se
       {activeTab === "dashboard" && <CrmDashboardView />}
       {activeTab === "customers" && <CrmCustomerList />}
       {activeTab === "segments" && <CrmSegments />}
-      {activeTab === "program" && <CrmProgramView />}
+      {activeTab === "program" && <CrmProgramView redeemEnabled={redeemEnabled} />}
       {activeTab === "marketing" && <GarageMarketingView customers={customers} settings={settings} me={me} />}
     </section>
   );
@@ -255,7 +260,8 @@ function CrmMetricBox({ label, value, sub }: { label: string; value: string; sub
   );
 }
 
-function CrmProgramView() {
+function CrmProgramView({ redeemEnabled }: { redeemEnabled: boolean }) {
+  const redeemBenefit = redeemEnabled ? ", tukar poin jadi potongan" : "";
   const rewardCostRows = [
     { label: "Point earn", value: "Rp2.000 menu = 1 poin", note: "Dari harga menu setelah diskon (tanpa pajak/ongkir), × pengali level. Diatur di Pengaturan → Loyalty." },
     {
@@ -304,9 +310,9 @@ function CrmProgramView() {
         <div className="rounded-lg border border-[#34343c] bg-[#111116] p-4">
           <h3 className="text-base font-bold text-white">Desain Tier</h3>
           <div className="mt-3 grid gap-2">
-            <TierProgramRow tier="Silver" target="Daftar member" earn="1x point" benefits="Poin 1x, tukar poin jadi potongan, stamp mission" />
-            <TierProgramRow tier="Gold" target={`Mulai ${currency.format(GOLD_ANNUAL_SPEND)}/tahun`} earn="1.2x point" benefits="Poin 1,2x, tukar poin jadi potongan" />
-            <TierProgramRow tier="Platinum" target={`Mulai ${currency.format(PLATINUM_ANNUAL_SPEND)}/tahun`} earn="1.6x point" benefits="Poin 1,6x, tukar poin jadi potongan" />
+            <TierProgramRow tier="Silver" target="Daftar member" earn="1x point" benefits={`Poin 1x${redeemBenefit}, stamp mission`} />
+            <TierProgramRow tier="Gold" target={`Mulai ${currency.format(GOLD_ANNUAL_SPEND)}/tahun`} earn="1.2x point" benefits={`Poin 1,2x${redeemBenefit}`} />
+            <TierProgramRow tier="Platinum" target={`Mulai ${currency.format(PLATINUM_ANNUAL_SPEND)}/tahun`} earn="1.6x point" benefits={`Poin 1,6x${redeemBenefit}`} />
           </div>
         </div>
 

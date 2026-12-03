@@ -118,7 +118,7 @@ export async function getCustomerAnnualSpend(customerId: string, db = getDb()) {
   return Number(row?.total ?? 0);
 }
 
-export async function getMemberProfile(customerId: string) {
+export async function getMemberProfile(customerId: string, opts?: { redeemEnabled?: boolean }) {
   const db = getDb();
   const [customer] = await db.select().from(customers).where(eq(customers.id, customerId)).limit(1);
   if (!customer) return null;
@@ -136,10 +136,10 @@ export async function getMemberProfile(customerId: string) {
       .set({ tier: level, updatedAt: new Date() })
       .where(eq(customers.id, customer.id))
       .returning();
-    return memberResponseData({ ...updated, annualSpend });
+    return memberResponseData({ ...updated, annualSpend }, opts);
   }
 
-  return memberResponseData({ ...customer, annualSpend });
+  return memberResponseData({ ...customer, annualSpend }, opts);
 }
 
 function upgradeMessage(beforeLevel: string, afterLevel: string) {

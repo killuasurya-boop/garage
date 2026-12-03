@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { memberLevelRules } from "@/lib/member-types";
+import { memberLevelRules, REDEEM_PERK_LABEL } from "@/lib/member-types";
 import {
   cardPerks,
   cardValidity,
@@ -37,6 +37,17 @@ describe("model kartu member", () => {
       expect(multiplier).toBe(rule.multiplier);
       expect(perks[0]).toBe(`Poin ${rule.multiplier}x`);
       expect(perks.filter((p) => /^point\b/i.test(p))).toHaveLength(0);
+    }
+  });
+
+  it("tukar poin jadi potongan hanya muncul saat redemption aktif", () => {
+    for (const rule of memberLevelRules) {
+      const off = cardPerks(rule.level);
+      const on = cardPerks(rule.level, { redeemEnabled: true });
+      expect(off.perks, rule.level).not.toContain(REDEEM_PERK_LABEL);
+      expect(on.perks, rule.level).toContain(REDEEM_PERK_LABEL);
+      // Baris poin tetap pertama di kedua mode.
+      expect(on.perks[0]).toBe(`Poin ${rule.multiplier}x`);
     }
   });
 

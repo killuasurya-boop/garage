@@ -51,6 +51,7 @@ import {
   PLATINUM_ANNUAL_SPEND,
   POINT_EARN_AMOUNT,
   memberLevelRules,
+  tierDisplayPerks,
 } from "@/lib/member-types";
 import { GARAGE_LOCATION, formatBusinessHours, formatIdPhone, isOpen24h, openStatus } from "@/lib/garage-location";
 const WHATSAPP_PHONE = GARAGE_LOCATION.phone;
@@ -5066,14 +5067,17 @@ const MEMBER_PERK_LABEL = {
   "Point 2x": "Poin 2x lebih cepat",
 };
 
-function MembershipMasterPro() {
+function MembershipMasterPro({ redeemEnabled = false }: { redeemEnabled?: boolean }) {
   const memberTiers = memberLevelRules.map((rule) => ({
     name: rule.level,
     meta: MEMBER_TIER_META[rule.level]?.meta ?? "",
     badge: MEMBER_TIER_META[rule.level]?.badge ?? "",
     color: MEMBER_TIER_COLOR[rule.level] ?? "#d4d4d8",
     invite: Boolean(rule.requiresApproval),
-    benefits: rule.perks.map((perk) => MEMBER_PERK_LABEL[perk] ?? perk).filter((perk) => !/^Eligible setelah/i.test(perk)),
+    // "Tukar poin jadi potongan" hanya tampil bila penukaran poin aktif (hanya yang nyata).
+    benefits: tierDisplayPerks(rule.level, { redeemEnabled })
+      .map((perk) => MEMBER_PERK_LABEL[perk] ?? perk)
+      .filter((perk) => !/^Eligible setelah/i.test(perk)),
   }));
 
   return (
@@ -6200,11 +6204,13 @@ function GarageWebsiteRoot({
   featuredEvent = null,
   gigsPromo = null,
   atmosphere = [],
+  redeemEnabled = false,
 }: {
   atmosphere?: { url: string; width?: number; height?: number; alt?: string }[];
   landingHero?: SiteAsset | null;
   featuredEvent?: PublicEvent | null;
   gigsPromo?: GigsPromo | null;
+  redeemEnabled?: boolean;
   businessInfo?: {
     tagline?: string;
     whatsapp?: string;
@@ -6306,7 +6312,7 @@ function GarageWebsiteRoot({
       {gigsPromo ? <GigsSpotlight promo={gigsPromo} /> : null}
       <Events />
       {/* 5. Member, testimoni asli, mitra */}
-      <MembershipMasterPro />
+      <MembershipMasterPro redeemEnabled={redeemEnabled} />
       <LiveTestimonials />
       <PartnerShowcase limit={4} />
       {/* 6. Sosmed, lalu pengembang di balik Garage (SURYA.dev) + showcase Garage OS di bawah (Lokasi kini layar ke-2) */}

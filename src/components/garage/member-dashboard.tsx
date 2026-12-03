@@ -43,6 +43,7 @@ type MemberProfile = {
   visits: number;
   multiplier: number;
   perks: string[];
+  redeemEnabled?: boolean;
   annualSpend?: number;
   birthday?: string | null;
   address?: string | null;
@@ -566,6 +567,7 @@ export function MemberDashboard() {
                   validThru: member.expiresAt ?? null,
                   photoUrl: editing ? form.photoUrl : member.photoUrl ?? null,
                   points: member.totalPoints,
+                  redeemEnabled: member.redeemEnabled,
                 }}
               />
               {member.expired ? (
@@ -865,10 +867,10 @@ export function MemberDashboard() {
           </section>
 
           <section className="grid min-w-0 gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-            <MemberLevelCard level="Silver" points={`< Rp${number.format(GOLD_ANNUAL_SPEND)}/tahun`} multiplier="1x" active={member.level === "Silver"} />
-            <MemberLevelCard level="Gold" points={`Rp${number.format(GOLD_ANNUAL_SPEND)}/tahun`} multiplier="1.2x" active={member.level === "Gold"} />
-            <MemberLevelCard level="Platinum" points={`Rp${number.format(PLATINUM_ANNUAL_SPEND)}/tahun`} multiplier="1.6x" active={member.level === "Platinum"} />
-            <MemberLevelCard level="Ultra" points="3 tahun langganan + owner approval" multiplier="2x" active={member.level === "Ultra"} />
+            <MemberLevelCard level="Silver" points={`< Rp${number.format(GOLD_ANNUAL_SPEND)}/tahun`} multiplier="1x" active={member.level === "Silver"} redeemEnabled={member.redeemEnabled} />
+            <MemberLevelCard level="Gold" points={`Rp${number.format(GOLD_ANNUAL_SPEND)}/tahun`} multiplier="1.2x" active={member.level === "Gold"} redeemEnabled={member.redeemEnabled} />
+            <MemberLevelCard level="Platinum" points={`Rp${number.format(PLATINUM_ANNUAL_SPEND)}/tahun`} multiplier="1.6x" active={member.level === "Platinum"} redeemEnabled={member.redeemEnabled} />
+            <MemberLevelCard level="Ultra" points="3 tahun langganan + owner approval" multiplier="2x" active={member.level === "Ultra"} redeemEnabled={member.redeemEnabled} />
             <ReferralPanel
               code={member.referralCode ?? member.memberCode ?? null}
               memberName={member.name}

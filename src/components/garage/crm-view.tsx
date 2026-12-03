@@ -305,8 +305,8 @@ function CrmProgramView() {
           <h3 className="text-base font-bold text-white">Desain Tier</h3>
           <div className="mt-3 grid gap-2">
             <TierProgramRow tier="Silver" target="Daftar member" earn="1x point" benefits="Poin 1x, tukar poin jadi potongan, stamp mission" />
-            <TierProgramRow tier="Gold" target={`Mulai ${currency.format(GOLD_ANNUAL_SPEND)}/tahun`} earn="1.2x point" benefits="Birthday reward, priority promo, early access seasonal drink" />
-            <TierProgramRow tier="Platinum" target={`Mulai ${currency.format(PLATINUM_ANNUAL_SPEND)}/tahun`} earn="1.6x point" benefits="Free monthly drink, VIP menu, exclusive event, faster redeem" />
+            <TierProgramRow tier="Gold" target={`Mulai ${currency.format(GOLD_ANNUAL_SPEND)}/tahun`} earn="1.2x point" benefits="Poin 1,2x, tukar poin jadi potongan" />
+            <TierProgramRow tier="Platinum" target={`Mulai ${currency.format(PLATINUM_ANNUAL_SPEND)}/tahun`} earn="1.6x point" benefits="Poin 1,6x, tukar poin jadi potongan" />
           </div>
         </div>
 

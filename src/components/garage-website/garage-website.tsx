@@ -5062,17 +5062,8 @@ const MEMBER_PERK_LABEL = {
   "Earn normal point": `1 poin tiap Rp ${(POINT_EARN_AMOUNT * 2).toLocaleString("id-ID")} · 1 poin = Rp100 saat bayar`,
   "Tukar poin jadi potongan": "Tukar poin jadi potongan tagihan",
   "Point 1.2x": "Poin 1,2x lebih cepat",
-  "Birthday reward": "Hadiah ulang tahun",
-  "Priority promo": "Promo prioritas",
-  "Early access seasonal drink": "Duluan coba minuman musiman",
   "Point 1.6x": "Poin 1,6x lebih cepat",
-  "Free monthly drink": "Gratis minuman tiap bulan",
-  "Exclusive event": "Event eksklusif member",
-  "Faster redeem": "Tukar poin lebih cepat",
   "Point 2x": "Poin 2x lebih cepat",
-  "Prototype access": "Duluan coba menu baru (prototype)",
-  "Owner-only privilege": "Privilege khusus dari owner",
-  "Lifetime card priority": "Kartu prioritas seumur hidup",
 };
 
 function MembershipMasterPro() {

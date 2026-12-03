@@ -38,14 +38,14 @@ export const memberLevelRules: MemberLevelRule[] = [
     minPoints: GOLD_MIN_POINTS,
     maxPoints: PLATINUM_MIN_POINTS - 1,
     multiplier: 1.2,
-    perks: ["Point 1.2x", "Birthday reward", "Priority promo", "Early access seasonal drink"],
+    perks: ["Point 1.2x", "Tukar poin jadi potongan"],
   },
   {
     level: "Platinum",
     minPoints: PLATINUM_MIN_POINTS,
     maxPoints: null,
     multiplier: 1.6,
-    perks: ["Point 1.6x", "Free monthly drink", "Exclusive event", "Faster redeem"],
+    perks: ["Point 1.6x", "Tukar poin jadi potongan"],
   },
   {
     level: "Ultra",
@@ -56,9 +56,7 @@ export const memberLevelRules: MemberLevelRule[] = [
     perks: [
       "Point 2x",
       `Eligible setelah ${ULTRA_MEMBERSHIP_YEARS} tahun langganan + owner approval`,
-      "Prototype access",
-      "Owner-only privilege",
-      "Lifetime card priority",
+      "Tukar poin jadi potongan",
     ],
   },
 ];

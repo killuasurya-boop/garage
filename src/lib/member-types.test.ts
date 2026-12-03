@@ -9,6 +9,7 @@ import {
   memberLevelForPoints,
   memberLevelRank,
   memberProgress,
+  memberLevelRules,
   normalizeMemberLevel,
 } from "@/lib/member-types";
 
@@ -116,5 +117,41 @@ describe("memberProgress", () => {
     const p = memberProgress(GOLD_MIN_POINTS / 2);
     expect(p.currentLevel).toBe("Silver");
     expect(p.percent).toBe(50);
+  });
+});
+
+describe("memberLevelRules perks — hanya manfaat nyata", () => {
+  // Owner "Hanya yang nyata": perk yang ditampilkan harus benar diberikan sistem.
+  // Manfaat nyata = poin per tier + tukar poin jadi potongan (semua tier).
+  const BROKEN_PROMISES = [
+    "Birthday reward",
+    "Priority promo",
+    "Early access seasonal drink",
+    "Free monthly drink",
+    "Exclusive event",
+    "Faster redeem",
+    "Prototype access",
+    "Owner-only privilege",
+    "Lifetime card priority",
+  ];
+
+  it("setiap tier menawarkan tukar poin jadi potongan", () => {
+    for (const rule of memberLevelRules) {
+      expect(rule.perks, rule.level).toContain("Tukar poin jadi potongan");
+    }
+  });
+
+  it("tak ada janji yang belum punya mesinnya", () => {
+    const all = memberLevelRules.flatMap((rule) => rule.perks).join(" | ");
+    for (const promise of BROKEN_PROMISES) {
+      expect(all, promise).not.toContain(promise);
+    }
+  });
+
+  it("tiap tier memulai perks dengan baris poin multiplier-nya", () => {
+    for (const rule of memberLevelRules) {
+      const pointPerk = rule.perks.find((perk) => /^(point|earn)/i.test(perk));
+      expect(pointPerk, rule.level).toBeDefined();
+    }
   });
 });

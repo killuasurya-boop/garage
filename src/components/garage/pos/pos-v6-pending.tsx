@@ -37,7 +37,7 @@ import { digitalMenuVerificationError } from "@/lib/digital-menu-v3";
 import {
   classifyPendingBill,
   formatAge,
-  hasPaymentProof,
+  proofStatusLabel,
   pendingBillsView,
   type PendingBill,
   type PendingFilter,
@@ -615,8 +615,8 @@ export function PosV6FinalizeDialog({
                 {/* Owner 3 Des 2026: kasir WAJIB cek bukti di WhatsApp lalu cocokkan di sumber dananya sebelum menerima. */}
                 <ol className="list-decimal space-y-1 pl-5 text-sm text-[var(--pos-text)]" data-testid="finalize-check-steps">
                   <li>
-                    Bukti bayar pelanggan di WhatsApp:{" "}
-                    <strong data-testid="finalize-proof-status">{hasPaymentProof(target) ? "sudah dikirim" : "BELUM ada — jangan diterima dulu"}</strong>
+                    Bukti bayar pelanggan:{" "}
+                    <strong data-testid="finalize-proof-status">{proofStatusLabel(target).label}</strong>
                   </li>
                   <li>
                     Cocokkan {currency.format(total)} di <strong>{digitalMenuCheckSource(method)}</strong> (cek juga BNI Merchant, DANA &amp; rekening

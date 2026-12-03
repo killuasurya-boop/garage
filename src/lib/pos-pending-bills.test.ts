@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { CustomerOrder } from "@/lib/garage-api-types";
-import { ageOf, classifyPendingBill, formatAge, methodLabelOf, needsBniCheck, newlyOverdueIds, pendingBillsView } from "@/lib/pos-pending-bills";
+import { ageOf, classifyPendingBill, formatAge, methodLabelOf, needsBniCheck, newlyOverdueIds, pendingBillsView, proofStatusLabel } from "@/lib/pos-pending-bills";
 
 const NOW = Date.parse("2026-11-05T12:00:00Z"); // 19:00 WIB
 
@@ -151,5 +151,13 @@ describe("menu digital V3: tidak ada Terima sebelum lunas", () => {
   it("order QR kasir lama (tanpa penanda) tetap Terima dulu", () => {
     const bill = classifyPendingBill(order({ status: "pending_cashier", paymentMethod: "QRIS" }), NOW);
     expect(bill.next.kind).toBe("accept_first");
+  });
+});
+
+describe("status bukti di daftar cek kasir", () => {
+  it("unggahan tidak diklaim sebagai bukti WhatsApp", () => {
+    expect(proofStatusLabel({ paymentProofUrl: "/x.jpg", paymentProofAt: "2026-12-03T01:00:00Z" }).label).toMatch(/diunggah/);
+    expect(proofStatusLabel({ paymentProofUrl: null, paymentProofAt: "2026-12-03T01:00:00Z" }).label).toMatch(/WhatsApp/);
+    expect(proofStatusLabel({ paymentProofUrl: null, paymentProofAt: null })).toEqual({ ok: false, label: "BELUM ada — jangan diterima dulu" });
   });
 });

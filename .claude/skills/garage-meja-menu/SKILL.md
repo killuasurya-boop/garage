@@ -93,7 +93,7 @@ description: Aturan WAJIB meja (nomor, status, warna, hold, join code, pindah me
 - Wajib bayar online + bukti WhatsApp (Owner 3 Des 2026): checkout pelanggan menampilkan kotak `online-payment-required`
   ("Pembayaran wajib online: QRIS, Transfer bank, atau DANA … Tanpa bukti di WhatsApp, pesanan tidak akan diproses"),
   `PaymentProofPanel` menampilkan `proof-required-note`. Kasir: dialog Final Bayar order menu digital = daftar cek
-  `finalize-check-steps` (1 bukti WA sudah/BELUM ada, 2 cocokkan di `digitalMenuCheckSource(method)`: QRIS → BNI Merchant,
+  `finalize-check-steps` (1 status bukti `proofStatusLabel`: unggahan ≠ tanda WA, BELUM ada = jangan terima, 2 cocokkan di `digitalMenuCheckSource(method)`: QRIS → BNI Merchant,
   Transfer → mutasi rekening, E-Wallet → aplikasi DANA, 3 ketik referensi). Order menu digital diterima lewat
   "Cek Bayar & Terima" (skill `garage-pos`).
 - QRIS bisa diperbesar (Owner 3 Des 2026): `order/qris-viewer.tsx` (`QrisViewer`) dipakai di checkout & `PayToCard`. Gambar asli

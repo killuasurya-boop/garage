@@ -18,11 +18,13 @@ import {
 } from "@/lib/idempotency-client";
 import { quickCashOptions } from "@/lib/pos-cash";
 import {
+  changeQuickRetailQty,
   isQuickRetailProduct,
   matchQuickRetail,
   QUICK_RETAIL_ALL_TAB,
   QUICK_RETAIL_FAVORITE_STORAGE_KEY,
   QUICK_RETAIL_FAVORITE_TAB,
+  QUICK_RETAIL_MAX_QTY,
   quickRetailItemsForTab,
   quickRetailTabs,
 } from "@/lib/quick-retail";
@@ -74,7 +76,7 @@ export function PosQuickRetail({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [lines, setLines] = useState<Line[]>([]);
-  const [tender, setTender] = useState<Tender>(cashAllowed ? "Cash" : "QRIS");
+  const [tenderChoice, setTender] = useState<Tender>(cashAllowed ? "Cash" : "QRIS");
   const [cash, setCash] = useState("");
   const [reference, setReference] = useState("");
   const [busy, setBusy] = useState(false);
@@ -84,6 +86,7 @@ export function PosQuickRetail({
   // Kunci idempoten dipakai ulang selama isi order sama (retry setelah koneksi putus).
   const [attempt, setAttempt] = useState<IdempotencyAttempt | null>(null);
   const [tab, setTab] = useState<string | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
   // Hitungan ketukan per perangkat (sama dengan strip Favorit POS).
   const [favoriteCounts, setFavoriteCounts] = useState<Record<string, number>>({});
   const searchRef = useRef<HTMLInputElement>(null);
@@ -109,6 +112,9 @@ export function PosQuickRetail({
       // Storage diblokir / rusak → tanpa tab Favorit.
     }
   }, [open]);
+
+  // Tunai tidak boleh (Owner tanpa shift / shift ditutup saat dialog terbuka) → pindah ke QRIS, jangan terkunci di Tunai.
+  const tender: Tender = tenderChoice === "Cash" && !cashAllowed ? "QRIS" : tenderChoice;
 
   const retailItems = useMemo(
     () => menuItems.filter((item) => item.status !== "archived" && isQuickRetailProduct(item)),
@@ -173,18 +179,33 @@ export function PosQuickRetail({
     setLines((current) => {
       const existing = current.find((line) => line.itemId === item.id && line.variantId === variantId);
       if (existing) {
-        return current.map((line) => (line === existing ? { ...line, qty: Math.min(99, line.qty + 1) } : line));
+        return current.map((line) => (line === existing ? { ...line, qty: Math.min(QUICK_RETAIL_MAX_QTY, line.qty + 1) } : line));
       }
       return [...current, { itemId: item.id, variantId, qty: 1 }];
     });
   }
 
-  function changeQty(target: Line, delta: number) {
-    setLines((current) =>
-      current
-        .map((line) => (line === target ? { ...line, qty: Math.min(99, line.qty + delta) } : line))
-        .filter((line) => line.qty > 0),
-    );
+  // Des 2026: dulu dicocokkan dengan `line === target`, padahal yang diklik adalah salinan dari `cartLines` → −/hapus
+  // dan + di keranjang tidak berfungsi. Sekarang dicocokkan lewat itemId + variantId.
+  function changeQty(target: Line & { item?: MenuItem }, delta: number) {
+    if (delta > 0 && target.item?.stock === "sold_out") {
+      setNotice(`${target.item.name} sedang habis.`);
+      return;
+    }
+    setError(null);
+    setLines((current) => changeQuickRetailQty(current, target, delta));
+  }
+
+  /** Kosongkan keranjang (kasir salah tambah barang) — hanya isi keranjang, tidak mencatat apa pun di server. */
+  function clearCart() {
+    setLines([]);
+    setCash("");
+    setReference("");
+    setError(null);
+    setNotice(null);
+    setAttempt(null);
+    setConfirmClear(false);
+    setFocusTick((tick) => tick + 1);
   }
 
   // Scanner barcode mengetik kode lalu Enter: kode persis langsung masuk keranjang.
@@ -413,9 +434,45 @@ export function PosQuickRetail({
 
               <section ref={paySectionRef} className="min-w-0 scroll-mt-4 space-y-3" aria-label="Keranjang & pembayaran">
                 <div className="pos-v6-qr-cart rounded-xl border p-3">
-                  <p className="pos-v6-qr-carthead mb-2 flex items-center gap-2 text-sm font-bold">
-                    <ShoppingBag className="size-4" aria-hidden /> Pesanan ({cartLines.reduce((sum, line) => sum + line.qty, 0)})
-                  </p>
+                  <div className="mb-2 flex flex-wrap items-center gap-2">
+                    <p className="pos-v6-qr-carthead flex min-w-0 flex-1 items-center gap-2 text-sm font-bold">
+                      <ShoppingBag className="size-4" aria-hidden /> Pesanan ({cartLines.reduce((sum, line) => sum + line.qty, 0)})
+                    </p>
+                    {cartLines.length > 0 && !confirmClear ? (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmClear(true)}
+                        disabled={busy}
+                        data-testid="quick-retail-clear"
+                        className="pos-v6-qr-step garage-press inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-3 text-sm font-bold disabled:opacity-40"
+                      >
+                        <Trash2 className="size-4" aria-hidden />
+                        Kosongkan
+                      </button>
+                    ) : null}
+                  </div>
+                  {confirmClear && cartLines.length > 0 ? (
+                    <div role="alertdialog" aria-label="Kosongkan keranjang?" className="pos-v6-warn mb-2 space-y-2 rounded-lg border p-2.5 text-sm font-semibold" data-testid="quick-retail-clear-confirm">
+                      <p>Hapus semua barang di keranjang? Belum ada yang tercatat atau dibayar.</p>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setConfirmClear(false)}
+                          className="pos-v6-qr-step garage-press min-h-11 rounded-lg border text-sm font-bold"
+                        >
+                          Batal
+                        </button>
+                        <button
+                          type="button"
+                          onClick={clearCart}
+                          data-testid="quick-retail-clear-yes"
+                          className="pos-v6-qr-pay garage-press min-h-11 rounded-lg text-sm font-bold"
+                        >
+                          Ya, kosongkan
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
                   {cartLines.length === 0 ? (
                     <p className="text-sm text-[var(--pos-l-soft)]">Keranjang kosong. Scan atau pilih produk.</p>
                   ) : (
@@ -451,6 +508,7 @@ export function PosQuickRetail({
                               type="button"
                               aria-label={`Tambah ${line.item.name}`}
                               onClick={() => changeQty(line, 1)}
+                              disabled={line.qty >= QUICK_RETAIL_MAX_QTY}
                               className="pos-v6-qr-step garage-press flex size-11 items-center justify-center rounded-lg border"
                             >
                               <Plus className="size-4" />

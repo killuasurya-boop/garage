@@ -178,7 +178,10 @@ export function CloseShiftForm({
     () => (checkData ? qrisReconcile(systemQrisTotal(checkData.nonCash), parseQrisInput(qrisCounted)) : null),
     [checkData, qrisCounted],
   );
-  const qrisMismatch = qrisCheck?.status === "bni_more" || qrisCheck?.status === "system_more";
+  // Ringkasan sistem belum/gagal dimuat padahal kasir mengisi QRIS BNI → tidak bisa dicocokkan: perlakukan seperti selisih
+  // (wajib centang + catatan), jangan diam-diam dilewati (review Codex #298).
+  const qrisUnavailable = !checkData && parseQrisInput(qrisCounted) !== null;
+  const qrisMismatch = qrisUnavailable || qrisCheck?.status === "bni_more" || qrisCheck?.status === "system_more";
 
   function validate() {
     if (!anyCounted) return "Isi jumlah lembar/keping uang di laci (isi 0 bila laci kosong).";
@@ -477,6 +480,29 @@ export function CloseShiftForm({
             data-testid="close-qris-input"
           />
         </label>
+        {qrisUnavailable ? (
+          <div
+            role="status"
+            data-testid="close-qris-unavailable"
+            className="flex items-start gap-2 rounded-lg border border-[#f5a742]/60 bg-[#f5a742]/12 p-3 text-xs leading-5"
+          >
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-[#ffd08a]" aria-hidden />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold text-white">QRIS tercatat belum termuat</span>
+              <span className="block text-[#d6d6dc]">
+                Belum bisa dicocokkan dengan aplikasi BNI. Tekan Muat ulang; bila tetap gagal, cocokkan manual lewat Koreksi metode bayar.
+              </span>
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-9 shrink-0 px-2.5 text-xs"
+              onClick={() => setCheckRefresh((value) => value + 1)}
+            >
+              Muat ulang
+            </Button>
+          </div>
+        ) : null}
         {qrisCheck ? (
           <div
             role="status"

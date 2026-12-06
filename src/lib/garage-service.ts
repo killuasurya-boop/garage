@@ -271,7 +271,7 @@ import {
   type ApprovalReviewState,
 } from "@/lib/smart-approval";
 import { hashPin, pinHashEquals } from "@/lib/attendance";
-import { OPENING_CASH_DEFAULT_MAX, openingCashError } from "@/lib/opening-cash";
+import { OPENING_CASH_DEFAULT_MAX, openingCashError, requiredFloatLeft } from "@/lib/opening-cash";
 import {
   APPROVAL_PIN_OUTLET_POLICY,
   APPROVAL_PIN_POLICY,
@@ -20311,9 +20311,13 @@ export async function closeCashSession(
   const actualCash = acceptedCount ?? input.actualCash;
   // Owner 29 Okt 2026: kasir catat setoran saat tutup shift. Tanpa "modal ditinggal" = semua
   // uang tetap di laci (tidak ada setoran). Ada setoran → rekening tujuan wajib.
-  const closeFloat = input.floatLeft ?? actualCash;
-  const closeDeposit = Math.max(0, actualCash - closeFloat);
-  if (closeDeposit > 0 && !(input.depositAccount && (DEPOSIT_ACCOUNTS as readonly string[]).includes(input.depositAccount))) {
+  // Modal tetap (owner 6 Des 2026): Kasir tidak memilih nominal yang ditinggal — server menetapkannya
+  // = modal awal shift ini (di dalam transaksi, karena modal awal disembunyikan dari Kasir/blind count).
+  const fixedFloat = garage.profile.role === "Kasir";
+  const depositAccountValid = Boolean(input.depositAccount && (DEPOSIT_ACCOUNTS as readonly string[]).includes(input.depositAccount));
+  let closeFloat = input.floatLeft ?? actualCash;
+  let closeDeposit = Math.max(0, actualCash - closeFloat);
+  if (!fixedFloat && closeDeposit > 0 && !depositAccountValid) {
     throw new CashSessionInputError(
       `Pilih rekening tujuan setoran (Rekening Jago / BNI) untuk ${idrFormatter.format(closeDeposit)} yang disetor.`,
     );
@@ -20388,7 +20392,23 @@ export async function closeCashSession(
         "Uang yang ditinggal di laci tidak boleh lebih besar dari uang yang dihitung.",
       );
     }
-    const floatLeft = input.floatLeft ?? null;
+    // Modal tetap (owner 6 Des 2026): Kasir meninggalkan modal yang sama dengan modal awal shift ini, sisanya disetor.
+    if (fixedFloat) {
+      const requiredFloat = requiredFloatLeft(current.openingCash, actualCash);
+      if (input.floatLeft !== undefined && input.floatLeft !== requiredFloat) {
+        throw new CashSessionInputError(
+          `Uang yang ditinggal di laci harus sama dengan modal awal shift ini (${idrFormatter.format(requiredFloat)}); sisanya disetor.`,
+        );
+      }
+      closeFloat = requiredFloat;
+      closeDeposit = Math.max(0, actualCash - closeFloat);
+      if (closeDeposit > 0 && !depositAccountValid) {
+        throw new CashSessionInputError(
+          `Pilih rekening tujuan setoran (Rekening Jago / BNI) untuk uang di atas modal awal yang disetor.`,
+        );
+      }
+    }
+    const floatLeft = fixedFloat ? closeFloat : input.floatLeft ?? null;
 
     const [closedSession] = await tx
       .update(cashSessions)

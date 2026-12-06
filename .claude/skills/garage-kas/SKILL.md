@@ -86,6 +86,18 @@ description: Aturan WAJIB uang/kas Garage OS: shift & laci, Kas Keluar/Masuk, bu
     - The drawer is activated at the shift boundary (opening count), never certified here.
     - T25: `cashLedgerFingerprint` = `scripts/cash-ledger-fingerprint.sql` (test keeps them identical); restore drill in
       `docs/DEPLOY_VPS.md`.
+  - Cocokkan QRIS dulu (owner 6 Des 2026, "kasir sering selisih"; data Nov: 15/19 shift aplikasi BNI > QRIS tercatat, laci
+    kurang di shift yang sama = salah tekan Tunai padahal QRIS): form tutup shift langkah 1 = total QRIS aplikasi BNI vs QRIS
+    tercatat (`src/lib/qris-reconcile.ts`, data dari `close-check` lewat `ShiftCloseCheckPanel onData`), BARU langkah 2 hitung laci.
+    Beda → tombol "Cari & koreksi" membuka Koreksi metode bayar dengan transaksi bernominal sama disorot (`qrisSuspectIds`;
+    BNI lebih → Tunai, sistem lebih → QRIS) dan diurutkan teratas. Selisih QRIS tetap ada → wajib centang "sudah dicek" + catatan
+    (≥5 huruf); input BNI kosong tetap boleh. Hanya QRIS (non-tunai) yang dibandingkan — kas seharusnya tetap tidak dikirim ke Kasir.
+  - Modal tetap (owner 6 Des 2026, "1 shift/hari; petty cash bebas asal sama waktu buka dan tutup"): modal awal saat buka
+    shift BEBAS berapa saja (tidak dicek ke float shift kemarin; aturan serah-terima lama dihapus). Saat tutup, Kasir TIDAK memilih
+    nominal ditinggal: `closeCashSession` menetapkan `floatLeft = requiredFloatLeft(openingCash, actualCash)` (min(modal, hitungan))
+    di dalam transaksi, sisanya = setoran (rekening wajib bila > 0). `floatLeft` dari klien Kasir yang berbeda ditolak. Form Kasir
+    tidak mengirim `floatLeft` (modal awal ter-redaksi blind count → klien tidak tahu angkanya) dan selalu minta rekening; nominal
+    ditinggal/disetor tampil setelah shift ditutup. Manajer/Owner tetap bebas memilih float. Tes: `shift-close-deposit`.
   - Probe `closing-audit-probe.integration.test.ts`: no `it.fails` left. Tests close shifts with
     `cashCount(amount)` (`test-helpers/cash-count.ts`) for both `denominations` and `recountDenominations`.
   - B4 (owner, Okt 2026, migration 0167, PRD §10.8/§13):

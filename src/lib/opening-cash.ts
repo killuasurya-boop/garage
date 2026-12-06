@@ -19,3 +19,10 @@ export function openingCashError(amount: number, max: number = OPENING_CASH_DEFA
   }
   return null;
 }
+
+// Modal tetap per shift (owner 6 Des 2026, "modal bebas asal sama waktu buka dan tutup"): buka shift = modal bebas;
+// tutup shift (Kasir) = uang yang ditinggal di laci WAJIB sama dengan modal awal shift itu, sisanya disetor.
+// Uang dihitung kurang dari modal → semua uang ditinggal (tidak ada setoran). Owner/Manajer tetap bebas memilih.
+export function requiredFloatLeft(openingCash: number, countedCash: number): number {
+  return Math.max(0, Math.min(openingCash, countedCash));
+}

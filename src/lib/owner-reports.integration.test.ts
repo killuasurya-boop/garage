@@ -46,7 +46,9 @@ const owner = () => as(OWNER, "Owner");
 /** Buka (modal 100rb) → tutup dengan hitungan #1 = #2 = `counted` → verifikasi Manajer. */
 async function verifiedShift(counted: number) {
   const opened: any = await svc.createCashSession({ openingCash: 100_000, managerPin: PIN } as any, kasir());
-  await svc.closeCashSession(opened.id, { actualCash: counted, denominations: cashCount(counted), recountDenominations: cashCount(counted) }, kasir());
+  const closed: any = await svc.closeCashSession(opened.id, { actualCash: counted, denominations: cashCount(counted), recountDenominations: cashCount(counted), depositAccount: "bank_jago" }, kasir());
+  // Modal tetap: uang di atas modal awal disetor → konfirmasi bukti setor sebelum verifikasi.
+  if (closed.deposit) await svc.confirmCashDeposit(closed.deposit.id, { bankRef: `JAGO-${opened.id.slice(0, 8)}` }, manajer());
   await acc.reviewCashSession(
     opened.id,
     counted === 100_000 ? { status: "verified" } : { status: "verified", acknowledgeDiscrepancy: true, note: "Selisih diakui pemeriksa." },

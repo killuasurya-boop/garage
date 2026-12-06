@@ -24,6 +24,8 @@ import { denominationLabel, denominationMismatches, denominationValue } from "@/
 import { DEPOSIT_ACCOUNT_LABEL, DEPOSIT_ACCOUNTS, type DepositAccount } from "@/lib/cash-drawer";
 import { freshClosingChecklist } from "@/lib/cash-closing";
 import { ShiftCloseCheckPanel } from "@/components/garage/shift-close-check-panel";
+import { parseQrisInput, qrisReconcile, systemQrisTotal } from "@/lib/qris-reconcile";
+import type { ShiftCloseCheckData } from "@/lib/shift-close-check";
 
 export type CloseShiftPayload = {
   actualCash: number;
@@ -136,6 +138,9 @@ export function CloseShiftForm({
   const [note, setNote] = useState("");
   const [resetMode, setResetMode] = useState<CloseShiftPayload["resetTableMode"]>("completed");
   const [qrisCounted, setQrisCounted] = useState("");
+  const [qrisAck, setQrisAck] = useState(false);
+  const [checkData, setCheckData] = useState<ShiftCloseCheckData | null>(null);
+  const [checkRefresh, setCheckRefresh] = useState(0);
   const [floatChoice, setFloatChoice] = useState<number | "custom" | null>(null);
   const [floatCustom, setFloatCustom] = useState("");
   const [depositAccount, setDepositAccount] = useState<DepositAccount | null>(null);
@@ -168,11 +173,21 @@ export function CloseShiftForm({
       : floatChoice ?? (accepted.total >= openingCash ? openingCash : 0);
   const deposit = Math.max(0, accepted.total - effectiveFloat);
   const checklistDone = checklist.every((item) => item.done);
+  // Cocokkan QRIS (non-tunai, sudah terlihat kasir) — kas seharusnya tetap tidak ditampilkan.
+  const qrisCheck = useMemo(
+    () => (checkData ? qrisReconcile(systemQrisTotal(checkData.nonCash), parseQrisInput(qrisCounted)) : null),
+    [checkData, qrisCounted],
+  );
+  const qrisMismatch = qrisCheck?.status === "bni_more" || qrisCheck?.status === "system_more";
 
   function validate() {
     if (!anyCounted) return "Isi jumlah lembar/keping uang di laci (isi 0 bila laci kosong).";
     if (effectiveFloat > accepted.total) return "Uang yang ditinggal di laci lebih besar dari uang yang dihitung.";
     if (deposit > 0 && !depositAccount) return "Pilih rekening tujuan setoran (Rekening Jago / BNI).";
+    if (qrisMismatch && !qrisAck) {
+      return "QRIS belum cocok dengan aplikasi BNI. Koreksi transaksi yang salah metode, atau centang bahwa sudah dicek & tulis penjelasan di catatan.";
+    }
+    if (qrisMismatch && note.trim().length < 5) return "Tulis penjelasan selisih QRIS di catatan tutup shift.";
     if (!checklistDone) return "Centang semua checklist tutup shift.";
     if (pinNeeded && !/^\d{4,8}$/.test(managerPin)) return "PIN Manajer/Owner wajib 4–8 digit angka.";
     return null;
@@ -430,11 +445,90 @@ export function CloseShiftForm({
       </div>
 
       {/* V2 Tahap 1.7: semua pengecualian di satu panel (tanpa kas tunai untuk Kasir). */}
-      <ShiftCloseCheckPanel cashSessionId={cashSessionId} activeTableCount={activeTableCount} pendingQrCount={pendingQrCount} />
+      <ShiftCloseCheckPanel
+        cashSessionId={cashSessionId}
+        activeTableCount={activeTableCount}
+        pendingQrCount={pendingQrCount}
+        refreshKey={checkRefresh}
+        onData={setCheckData}
+      />
 
-      {/* 1. Hitung laci */}
+      {/* 1. Non-tunai dulu (Owner 6 Des 2026): QRIS dicocokkan dengan aplikasi BNI SEBELUM laci dihitung —
+          salah tekan Tunai/QRIS adalah sumber selisih laci paling sering. */}
+      <section className="space-y-3" data-testid="close-qris-step">
+        <SectionTitle
+          step={1}
+          title="Cocokkan QRIS dulu"
+          hint="Buka aplikasi BNI Merchant, lihat total QRIS shift ini. Beda dengan sistem? Biasanya ada transaksi yang salah tekan Tunai/QRIS — koreksi sebelum hitung laci."
+        />
+        <label className="block space-y-1">
+          <span className="text-xs font-semibold text-[#d6d6dc]">Total QRIS di aplikasi / notifikasi BNI</span>
+          <Input
+            type="number"
+            inputMode="numeric"
+            min={0}
+            value={qrisCounted}
+            onChange={(event) => {
+              setQrisCounted(event.target.value);
+              setQrisAck(false);
+            }}
+            placeholder="Kosongkan bila tidak pegang aplikasi BNI"
+            className="h-11 border-[#34343c] bg-white/[0.06]"
+            data-testid="close-qris-input"
+          />
+        </label>
+        {qrisCheck ? (
+          <div
+            role="status"
+            data-testid="close-qris-status"
+            data-status={qrisCheck.status}
+            className={`flex items-start gap-2 rounded-lg border p-3 text-xs leading-5 ${
+              qrisMismatch ? "border-[#f5a742]/60 bg-[#f5a742]/12" : "border-[#34343c] bg-white/[0.04]"
+            }`}
+          >
+            {qrisMismatch ? (
+              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-[#ffd08a]" aria-hidden />
+            ) : qrisCheck.status === "match" ? (
+              <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[#e7e9ee]" aria-hidden />
+            ) : (
+              <QrCode className="mt-0.5 size-4 shrink-0 text-[#b8b8bf]" aria-hidden />
+            )}
+            <span className="min-w-0">
+              <span className="block text-sm font-bold text-white">{qrisCheck.title}</span>
+              <span className="block text-[#d6d6dc]">{qrisCheck.detail}</span>
+            </span>
+          </div>
+        ) : null}
+        <Button
+          type="button"
+          variant="outline"
+          className="garage-press h-11 w-full gap-2 border-[#f5a742]/55 bg-[#f5a742]/10 text-[#ffd08a] hover:bg-[#f5a742]/18"
+          onClick={() => setCorrectionOpen(true)}
+          data-testid="close-open-correction"
+        >
+          <ArrowRightLeft className="size-4" />
+          {qrisMismatch ? "Cari & koreksi transaksi yang salah metode" : "Koreksi metode bayar"}
+        </Button>
+        {qrisMismatch ? (
+          <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-[#4a4a54] bg-white/[0.05] px-3 py-2 text-sm text-white">
+            <input
+              type="checkbox"
+              checked={qrisAck}
+              onChange={(event) => setQrisAck(event.target.checked)}
+              className="mt-0.5 size-5 shrink-0 accent-[#d11a2a]"
+              data-testid="close-qris-ack"
+            />
+            <span>
+              Sudah saya cek satu per satu dengan mutasi BNI, selisih QRIS tetap ada. Saya tulis penjelasannya di catatan
+              tutup shift.
+            </span>
+          </label>
+        ) : null}
+      </section>
+
+      {/* 2. Hitung laci — setelah QRIS cocok */}
       <section className="space-y-3">
-        <SectionTitle step={1} title="Hitung uang di laci" hint="Isi jumlah lembar/keping per pecahan. Kosong = 0." />
+        <SectionTitle step={2} title="Hitung uang di laci" hint="Isi jumlah lembar/keping per pecahan. Kosong = 0." />
         <CashDenominationGrid counts={counts} onChange={(next) => { setCounts(next); setLocalError(null); }} testIdPrefix="close-denom" />
         <div className="flex items-center justify-between rounded-lg border border-[#f5a742]/55 bg-[#f5a742]/10 px-4 py-3">
           <div>
@@ -455,36 +549,6 @@ export function CloseShiftForm({
             ) : null}
           </div>
         </div>
-      </section>
-
-      {/* 2. Non-tunai */}
-      <section className="space-y-3">
-        <SectionTitle
-          step={2}
-          title="Non-tunai (QRIS & transfer)"
-          hint="Tidak dihitung di laci. Salah pilih Tunai/QRIS saat bayar? Koreksi dulu."
-        />
-        <Button
-          type="button"
-          variant="outline"
-          className="garage-press h-11 w-full gap-2 border-[#f5a742]/55 bg-[#f5a742]/10 text-[#ffd08a] hover:bg-[#f5a742]/18"
-          onClick={() => setCorrectionOpen(true)}
-        >
-          <ArrowRightLeft className="size-4" /> Koreksi metode bayar
-        </Button>
-        <label className="block space-y-1">
-          <span className="text-xs font-semibold text-[#d6d6dc]">Total QRIS di aplikasi / notifikasi BNI (opsional)</span>
-          <Input
-            type="number"
-            inputMode="numeric"
-            min={0}
-            value={qrisCounted}
-            onChange={(event) => setQrisCounted(event.target.value)}
-            placeholder="Kosongkan bila tidak pegang aplikasi BNI"
-            className="h-11 border-[#34343c] bg-white/[0.06]"
-          />
-          <span className="block text-[11px] text-[#9b9ba6]">Selisih QRIS dicatat terpisah dari laci.</span>
-        </label>
       </section>
 
       {/* 3. Serah terima */}
@@ -639,7 +703,12 @@ export function CloseShiftForm({
         onOpenChange={setCorrectionOpen}
         cashSessionId={cashSessionId}
         requiresPin={isKasir}
-        onCorrected={onCorrected}
+        qrisHint={qrisMismatch && qrisCheck ? qrisCheck : null}
+        onCorrected={() => {
+          setCheckRefresh((value) => value + 1);
+          setQrisAck(false);
+          onCorrected?.();
+        }}
       />
     </form>
   );

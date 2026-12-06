@@ -192,8 +192,11 @@ export const kasirGuide: RoleGuide = {
         "Penutupan memakai blind count: kasir menghitung uang tanpa melihat angka sistem. Selisih baru terlihat setelah shift ditutup.",
       steps: [
         { text: "Pastikan semua pesanan sudah dibayar atau diserahkan ke shift berikutnya." },
-        { text: "Tekan Tutup Shift, lalu hitung uang laci per pecahan (Rp100.000, Rp50.000, … koin). Total terhitung otomatis." },
-        { text: "Isi total QRIS dari aplikasi BNI (mutasi hari ini) untuk dicocokkan." },
+        {
+          text: "Tekan Tutup Shift. Langkah 1: buka aplikasi BNI Merchant, isi total QRIS shift ini. Sistem langsung membandingkan dengan QRIS tercatat.",
+          tip: "BNI lebih besar = biasanya ada pelanggan bayar QRIS tapi tercatat Tunai (laci nanti kurang). Tekan \"Cari & koreksi transaksi yang salah metode\" — transaksi bernominal sama ditandai — cocokkan dengan mutasi BNI lalu koreksi (PIN Manajer/Owner).",
+        },
+        { text: "Langkah 2: hitung uang laci per pecahan (Rp100.000, Rp50.000, … koin). Total terhitung otomatis." },
         { text: "Pilih uang yang ditinggal di laci untuk shift berikutnya. Sisanya disetor ke Rekening Jago/BNI lewat Kas Keluar → Setoran, lalu Owner/Manajer mengonfirmasi bukti setor." },
         { text: "Centang checklist penutupan, tulis catatan bila ada kejadian." },
         {

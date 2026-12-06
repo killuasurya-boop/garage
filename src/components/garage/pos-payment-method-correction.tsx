@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { garageApi } from "@/lib/api-client";
+import { qrisSuspectIds, suspectMethodFor, type QrisReconcile } from "@/lib/qris-reconcile";
 
 const METHODS = ["Cash", "QRIS", "Bank Transfer", "E-Wallet"] as const;
 type Method = (typeof METHODS)[number];
@@ -73,12 +74,15 @@ export function PaymentMethodCorrectionDialog({
   cashSessionId,
   requiresPin,
   onCorrected,
+  qrisHint,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   cashSessionId: string | null;
   requiresPin: boolean;
   onCorrected?: (result: CorrectionResult) => void;
+  /** Selisih QRIS vs aplikasi BNI dari form tutup shift → transaksi bernominal sama disorot & ditaruh paling atas. */
+  qrisHint?: Pick<QrisReconcile, "status" | "diff"> | null;
 }) {
   const [data, setData] = useState<ShiftTransactions | null>(null);
   const [loading, setLoading] = useState(false);
@@ -132,6 +136,22 @@ export function PaymentMethodCorrectionDialog({
       )
       .sort((a, b) => b.order.createdAt.localeCompare(a.order.createdAt));
   }, [data, query, cashSessionId]);
+
+  const suspects = useMemo(
+    () =>
+      qrisHint
+        ? qrisSuspectIds(
+            rows.map(({ payment }) => payment),
+            qrisHint,
+          )
+        : new Set<string>(),
+    [rows, qrisHint],
+  );
+  const orderedRows = useMemo(
+    () => (suspects.size ? [...rows].sort((a, b) => Number(suspects.has(b.payment.id)) - Number(suspects.has(a.payment.id))) : rows),
+    [rows, suspects],
+  );
+  const suspectMethod = qrisHint ? suspectMethodFor(qrisHint.status) : null;
 
   function pick(order: ShiftTransactions["orders"][number], payment: ShiftTransactions["orders"][number]["payments"][number]) {
     setTarget({ orderId: order.id, orderNo: order.orderNo, paymentId: payment.id, method: payment.method, amount: payment.amount });
@@ -277,6 +297,18 @@ export function PaymentMethodCorrectionDialog({
           </div>
         )}
 
+        {!target && suspectMethod && qrisHint ? (
+          <p
+            data-testid="qris-suspect-hint"
+            className="rounded-md border border-[#f5a742]/55 bg-[#f5a742]/10 p-2.5 text-xs leading-5 text-[#d6d6dc]"
+          >
+            Selisih QRIS {rupiah(Math.abs(qrisHint.diff))}.{" "}
+            {suspects.size
+              ? `${suspects.size} transaksi ${suspectMethod === "cash" ? "Tunai" : "QRIS"} bernominal sama ditandai di atas — cocokkan dengan mutasi BNI sebelum mengubah.`
+              : `Tidak ada satu transaksi ${suspectMethod === "cash" ? "Tunai" : "QRIS"} bernominal persis sama — bisa gabungan beberapa transaksi; cocokkan satu per satu dengan mutasi BNI.`}
+          </p>
+        ) : null}
+
         {!target ? (
           <div className="garage-scroll min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
             {loadError ? (
@@ -292,10 +324,13 @@ export function PaymentMethodCorrectionDialog({
             {data && rows.length === 0 ? (
               <p className="py-6 text-center text-sm text-[#8f8f99]">Belum ada pembayaran lunas di shift ini.</p>
             ) : null}
-            {rows.map(({ order, payment }) => (
+            {orderedRows.map(({ order, payment }) => (
               <div
                 key={payment.id}
-                className="flex items-center justify-between gap-3 rounded-md border border-[#34343c] bg-white/[0.04] p-3"
+                data-suspect={suspects.has(payment.id) ? "true" : undefined}
+                className={`flex items-center justify-between gap-3 rounded-md border p-3 ${
+                  suspects.has(payment.id) ? "border-[#f5a742] bg-[#f5a742]/12" : "border-[#34343c] bg-white/[0.04]"
+                }`}
               >
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-white">
@@ -306,6 +341,9 @@ export function PaymentMethodCorrectionDialog({
                     {order.customerName ? ` · ${order.customerName}` : ""} ·{" "}
                     <span className="font-semibold text-[#f4f4f5]">{payment.method}</span>
                   </p>
+                  {suspects.has(payment.id) ? (
+                    <p className="text-xs font-bold text-[#ffd08a]">Nominal sama dengan selisih QRIS — cek di mutasi BNI</p>
+                  ) : null}
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   <span className="garage-mono text-sm font-bold text-[#ffd08a]">{rupiah(payment.amount)}</span>

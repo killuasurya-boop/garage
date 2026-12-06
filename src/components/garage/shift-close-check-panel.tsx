@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Info, Loader2 } from "lucide-react";
 
 import { garageApi } from "@/lib/api-client";
@@ -25,13 +25,23 @@ export function ShiftCloseCheckPanel({
   cashSessionId,
   activeTableCount,
   pendingQrCount,
+  refreshKey = 0,
+  onData,
 }: {
   cashSessionId: string | null;
   activeTableCount: number;
   pendingQrCount: number;
+  /** Naikkan setelah koreksi metode bayar → ringkasan dimuat ulang. */
+  refreshKey?: number;
+  /** Ringkasan untuk form tutup shift (cocokkan QRIS) — tanpa kas tunai untuk Kasir. */
+  onData?: (data: ShiftCloseCheckData) => void;
 }) {
   const [data, setData] = useState<ShiftCloseCheckData | null>(null);
   const [failed, setFailed] = useState(false);
+  const onDataRef = useRef(onData);
+  useEffect(() => {
+    onDataRef.current = onData;
+  }, [onData]);
 
   useEffect(() => {
     if (!cashSessionId) return;
@@ -39,7 +49,9 @@ export function ShiftCloseCheckPanel({
     garageApi
       .get<ShiftCloseCheckData>(`/api/finance/cash-sessions/${encodeURIComponent(cashSessionId)}/close-check`, { cache: "no-store" })
       .then((next) => {
-        if (alive) setData(next);
+        if (!alive) return;
+        setData(next);
+        onDataRef.current?.(next);
       })
       .catch(() => {
         if (alive) setFailed(true);
@@ -47,7 +59,7 @@ export function ShiftCloseCheckPanel({
     return () => {
       alive = false;
     };
-  }, [cashSessionId]);
+  }, [cashSessionId, refreshKey]);
 
   const result = useMemo(
     () => shiftCloseCheckItems(data ?? EMPTY, { activeTables: activeTableCount, pendingQr: pendingQrCount }),

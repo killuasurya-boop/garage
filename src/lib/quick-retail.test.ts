@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import { channelGroupOf } from "@/lib/payment-status";
 import {
+  changeQuickRetailQty,
   isQuickRetailChannel,
   isQuickRetailProduct,
   matchQuickRetail,
   QUICK_RETAIL_CHANNEL,
+  QUICK_RETAIL_MAX_QTY,
   quickRetailItemsForTab,
   quickRetailTabs,
 } from "@/lib/quick-retail";
@@ -84,5 +86,25 @@ describe("tab kategori & Favorit Penjualan Langsung", () => {
     expect(quickRetailItemsForTab(products, "Favorit", counts).map((item) => item.id)).toEqual(["sampoerna", "teh"]);
     expect(quickRetailItemsForTab(products, "Rokok", counts).map((item) => item.id)).toEqual(["sampoerna"]);
     expect(quickRetailItemsForTab(products, "Semua", counts)).toHaveLength(3);
+  });
+});
+
+describe("keranjang Penjualan Langsung: ubah qty / hapus baris", () => {
+  const lines = [
+    { itemId: "air", variantId: "reg", qty: 1 },
+    { itemId: "rokok", variantId: "reg", qty: 2 },
+  ];
+  it("cocok lewat itemId + variantId walau objeknya salinan (tampilan keranjang)", () => {
+    const shown = { ...lines[1], item: { name: "Rokok" }, total: 50_000 };
+    expect(changeQuickRetailQty(lines, shown, -1)).toEqual([lines[0], { itemId: "rokok", variantId: "reg", qty: 1 }]);
+    expect(changeQuickRetailQty(lines, shown, 1)[1].qty).toBe(3);
+  });
+  it("qty 1 lalu − = baris terhapus (salah tambah barang)", () => {
+    expect(changeQuickRetailQty(lines, { itemId: "air", variantId: "reg" }, -1)).toEqual([lines[1]]);
+  });
+  it("tidak melebihi batas & baris lain tidak berubah", () => {
+    const full = [{ itemId: "air", variantId: "reg", qty: QUICK_RETAIL_MAX_QTY }];
+    expect(changeQuickRetailQty(full, full[0], 1)[0].qty).toBe(QUICK_RETAIL_MAX_QTY);
+    expect(changeQuickRetailQty(lines, { itemId: "x", variantId: "reg" }, -1)).toEqual(lines);
   });
 });

@@ -133,6 +133,10 @@ description: Aturan WAJIB modul POS Garage OS: kasir, keranjang, order/invoice a
   Portaled POS dialogs (`data-cashier-theme-scope`): legacy hex → role tokens `--pos-l-*` (end of `pos-v6.css`); keep hex where a
   context `!important` rule would otherwise win (tranche 1 = quick-retail, see doc).
 
+- Penjualan Langsung (`pos/pos-quick-retail.tsx`, Des 2026): qty keranjang diubah lewat `changeQuickRetailQty`
+  (`src/lib/quick-retail.ts`, cocok itemId + variantId — JANGAN `line === target`, baris tampil adalah salinan; bug lama:
+  −/hapus/+ mati). Tombol "Kosongkan" + konfirmasi (`quick-retail-clear`), + menolak produk habis, Tunai otomatis pindah ke
+  QRIS bila `cashAllowed` false.
 - Browser-dialog printing uses `browserColumns` (huruf Besar → 24 col on 58 mm) with tall
   TOTAL/Kembali lines; cashier can print Bar/Dapur chits manually (`printKitchenChits`).
 

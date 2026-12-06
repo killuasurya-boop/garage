@@ -89,3 +89,24 @@ export function quickRetailItemsForTab<T extends { id: string; name: string; cat
   if (tab === QUICK_RETAIL_ALL_TAB) return items;
   return items.filter((item) => (item.category ?? "").trim() === tab);
 }
+
+export const QUICK_RETAIL_MAX_QTY = 99;
+
+/**
+ * Ubah qty satu baris keranjang Penjualan Langsung, dicocokkan lewat itemId + variantId (BUKAN identitas objek: baris
+ * yang ditampilkan adalah salinan `{ ...line, item, … }`, jadi perbandingan `===` tidak pernah cocok — bug Des 2026:
+ * tombol −/hapus dan + di keranjang tidak berfungsi). Qty ≤ 0 = baris dihapus; maksimum `QUICK_RETAIL_MAX_QTY`.
+ */
+export function changeQuickRetailQty<L extends { itemId: string; variantId: string; qty: number }>(
+  lines: L[],
+  target: { itemId: string; variantId: string },
+  delta: number,
+): L[] {
+  return lines
+    .map((line) =>
+      line.itemId === target.itemId && line.variantId === target.variantId
+        ? { ...line, qty: Math.min(QUICK_RETAIL_MAX_QTY, line.qty + delta) }
+        : line,
+    )
+    .filter((line) => line.qty > 0);
+}

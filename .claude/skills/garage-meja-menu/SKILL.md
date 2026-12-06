@@ -43,7 +43,9 @@ description: Aturan WAJIB meja (nomor, status, warna, hold, join code, pindah me
   no table hold is needed in that mode. Staff orders are unaffected. Daftar Pilihan is kept in sessionStorage per outlet & table.
 - Waiter (audit 6 Des 2026): Pesankan (`/api/waiter/orders`) wajib kunci anti-dobel durable — klien mengirim
   `X-Idempotency-Key` beku per isi keranjang (`staffSubmission` di `member-order-page.tsx`), route meneruskan
-  `clientRequestKey: waiter:<userId>:<key>` → disimpan di order (`open-bill:` + sidik isi; isi beda = 409). Error route waiter
+  `clientRequestKey: waiter:<userId>:<key>` → disimpan di order (`open-bill:` + sidik isi; isi beda = 409; cache memori route
+  diikat kunci + sidik isi). Jawaban hilang (sinyal/5xx/IN_PROGRESS) = percobaan "belum pasti": kirim berikutnya memakai ISI +
+  kunci lama sampai terkonfirmasi; perubahan keranjang setelahnya tidak dibuang, waiter diberi tahu. Error route waiter
   lewat `serviceErrorResponse`. Laci detail meja: fokus hanya saat dibuka (onClose lewat ref; polling 6 dtk tidak boleh mencuri
   fokus). Panggilan meja: gagal memuat = daftar lama tetap (tanpa toast ganda), "Selesai" 404 = sudah ditangani staf lain,
   badge umur `serviceRequestWait` (≥3 mnt kuning, ≥5 mnt merah). Kembali dari Pesankan (bfcache `pageshow`) me-reset tombol.

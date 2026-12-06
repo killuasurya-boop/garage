@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { z } from "zod";
 
 import { fail, ok, readJson, serviceErrorResponse } from "@/lib/api-response";
@@ -41,7 +43,12 @@ export async function POST(request: Request) {
   if (body.error) return body.error;
 
   const key = readIdempotencyKey(request);
-  const cache = key ? checkIdempotency<WaiterOrderResult>(`waiter-order:${session.data.user.id}`, key) : null;
+  // Cache memori diikat ke kunci + sidik isi: kunci sama dengan isi BERBEDA tidak boleh mengembalikan order lama
+  // secara diam-diam — biarkan cek durable di createCustomerOrder menjawab 409 (review Codex #299).
+  const bodyFingerprint = createHash("sha256").update(JSON.stringify(body.data)).digest("hex").slice(0, 16);
+  const cache = key
+    ? checkIdempotency<WaiterOrderResult>(`waiter-order:${session.data.user.id}`, `${key}:${bodyFingerprint}`)
+    : null;
   if (cache?.kind === "hit") return ok(cache.result, { status: 200 });
   if (cache?.kind === "pending") {
     return fail(409, "WAITER_ORDER_IN_PROGRESS", "Pesanan masih diproses.");

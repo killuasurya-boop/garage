@@ -42,6 +42,22 @@ describe("POST /api/waiter/orders", () => {
     );
   });
 
+  it("kunci sama isi beda dalam jendela cache → tidak memakai hasil cache, cek durable yang menjawab", async () => {
+    mocks.create.mockResolvedValueOnce({ order: { id: "o3", orderNo: "ORD-3" } });
+    expect((await POST(post("waiter-cache-0001"))).status).toBe(201);
+    const changed = new Request("http://localhost/api/waiter/orders", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-idempotency-key": "waiter-cache-0001" },
+      body: JSON.stringify({ ...body, items: [{ itemId: "itm-1", variantId: "reg", qty: 5 }] }),
+    });
+    mocks.create.mockRejectedValueOnce(Object.assign(new Error("Kunci checkout sudah digunakan untuk pesanan berbeda."), { code: "IDEMPOTENCY_MISMATCH" }));
+    expect((await POST(changed)).status).toBe(409);
+    expect(mocks.create).toHaveBeenCalledTimes(2);
+    // Isi sama → hasil cache (tanpa panggilan layanan baru).
+    expect((await POST(post("waiter-cache-0001"))).status).toBe(200);
+    expect(mocks.create).toHaveBeenCalledTimes(2);
+  });
+
   it("tanpa kunci tetap bisa (klien lama), tanpa kunci durable", async () => {
     mocks.create.mockResolvedValue({ order: { id: "o2", orderNo: "ORD-2" } });
     expect((await POST(post())).status).toBe(201);

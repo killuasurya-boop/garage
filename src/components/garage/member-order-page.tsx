@@ -906,6 +906,9 @@ export function MemberOrderPage({
   const [guestNameTouched, setGuestNameTouched] = useState(false);
   // Mode waiter: nomor order terakhir yang terkirim ke kasir (panel sukses).
   const [staffSentOrderNo, setStaffSentOrderNo] = useState<string | null>(null);
+  // Pesankan waiter: kunci anti-dobel beku per isi keranjang. Kirim ulang (sinyal putus / tap lagi) memakai kunci
+  // yang sama → server mengembalikan order yang sama, bukan tiket Bar/Dapur kedua (audit waiter 6 Des 2026).
+  const staffSubmission = useRef<{ fingerprint: string; key: string } | null>(null);
   const [customerNote, setCustomerNote] = useState("");
   // Pakai poin member saat checkout (maks sesuai Pengaturan).
   const [usePoints, setUsePoints] = useState(false);
@@ -1800,7 +1803,7 @@ export function MemberOrderPage({
       }
 
       if (staffOrder) {
-        const sent = await postJson<CustomerOrderCreateResponse>("/api/waiter/orders", {
+        const staffPayload = {
           tableLabel: qrContext.tableLabel,
           outletId: qrContext.outletId,
           customerNote: customerNote.trim() || undefined,
@@ -1811,7 +1814,20 @@ export function MemberOrderPage({
             qty: line.qty,
             note: line.note.trim() || undefined,
           })),
-        });
+        };
+        const fingerprint = JSON.stringify(staffPayload);
+        if (staffSubmission.current?.fingerprint !== fingerprint) {
+          staffSubmission.current = { fingerprint, key: randomId("waiter") };
+        }
+        let sent: CustomerOrderCreateResponse;
+        try {
+          sent = await postJson<CustomerOrderCreateResponse>("/api/waiter/orders", staffPayload, staffSubmission.current.key);
+        } catch (error) {
+          // Kunci dipakai untuk isi lain (pesanan sebelumnya sudah masuk) → kunci baru untuk percobaan berikutnya.
+          if (error instanceof ApiError && error.code === "IDEMPOTENCY_MISMATCH") staffSubmission.current = null;
+          throw error;
+        }
+        staffSubmission.current = null;
         setCart({});
         setGuestName("");
         setCartNotes({});

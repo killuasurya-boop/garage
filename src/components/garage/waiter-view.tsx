@@ -67,6 +67,7 @@ import {
   stopSyncWorker,
 } from "@/lib/waiter-offline-sync";
 import { formatTableDuration } from "@/lib/garage-tables";
+import { serviceRequestWait } from "@/lib/waiter-service-request";
 
 // Grid peta meja: HP 4 kolom, tablet 6, desktop 8 (6 saat ada panel prioritas).
 const TABLE_GRID =
@@ -116,6 +117,25 @@ function serviceRequestLabel(type: string) {
   return "Panggil Pelayan";
 }
 
+function ServiceRequestAge({ createdAt, now }: { createdAt: string; now: Date | null }) {
+  const { minutes, level } = serviceRequestWait(createdAt, now);
+  const time = new Date(createdAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+  const cls =
+    level === "late"
+      ? "bg-[#d11a2a] text-white"
+      : level === "watch"
+        ? "bg-[#f5a742] text-[#1a1000]"
+        : "bg-black/35 text-white/85";
+  return (
+    <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-garage-dim">
+      <span className={`rounded-sm px-1 py-0.5 font-mono font-bold leading-none ${cls}`} data-testid="service-request-age" data-level={level}>
+        {minutes < 1 ? "baru" : `${minutes} mnt`}
+      </span>
+      {time}
+    </p>
+  );
+}
+
 export function WaiterView({ me }: Props) {
   const toast = useGarageToast();
   const [tables, setTables] = useState<TableLiveRow[]>([]);
@@ -161,12 +181,15 @@ export function WaiterView({ me }: Props) {
       // lagi memuat tiket siap antar — cukup meja & panggilan pelanggan.
       const [tb, sr] = await Promise.all([
         fetchJson<TableLiveRow[]>("/api/waiter/tables"),
-        fetchJson<ServiceRequest[]>("/api/waiter/service-requests").catch(() => [] as ServiceRequest[]),
+        // Gagal memuat panggilan → null: daftar lama tetap tampil (dulu dikosongkan lalu semua
+        // panggilan lama muncul lagi sebagai "baru" + bunyi/toast ganda saat sinkron berikutnya).
+        fetchJson<ServiceRequest[]>("/api/waiter/service-requests").catch(() => null),
       ]);
       setError(null);
       setTables(tb);
-      setServiceReqs(sr);
       setLastSyncedAt(new Date());
+      if (sr === null) return;
+      setServiceReqs(sr);
 
       // Toast saat ada panggilan meja baru (skip load pertama).
       const nextReqIds = new Set(sr.map((req) => req.id));
@@ -204,14 +227,35 @@ export function WaiterView({ me }: Props) {
         });
         setServiceReqs((current) => current.filter((req) => req.id !== id));
         prevServiceReqIdsRef.current.delete(id);
-      } catch {
-        toast.push({ tone: "error", title: "Gagal", body: "Tidak bisa menyelesaikan panggilan." });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "";
+        if (/tidak ditemukan|sudah selesai/i.test(message)) {
+          // Waiter lain sudah menekan Selesai lebih dulu → bukan error, cukup hilangkan dari daftar.
+          setServiceReqs((current) => current.filter((req) => req.id !== id));
+          prevServiceReqIdsRef.current.delete(id);
+          toast.push({ tone: "info", title: "Panggilan sudah ditangani", body: "Sudah diselesaikan staf lain.", ttl: 2400 });
+        } else {
+          toast.push({ tone: "error", title: "Gagal", body: message || "Tidak bisa menyelesaikan panggilan." });
+        }
       } finally {
         setResolvingReq(null);
       }
     },
     [toast],
   );
+
+  // Kembali dari menu Pesankan dengan tombol Back: browser memulihkan halaman dari cache (bfcache)
+  // lengkap dengan openingTable terisi → semua tap Pesankan diabaikan. Reset & sinkron ulang.
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      setOpeningTable(null);
+      setPickerOpen(false);
+      void loadAll(true);
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, [loadAll]);
 
   // Mount offline sync worker — drain queue saat online, retry tiap 20s.
   useEffect(() => {
@@ -636,9 +680,7 @@ export function WaiterView({ me }: Props) {
                     {serviceRequestLabel(req.type)}
                     {req.note ? ` · ${req.note}` : ""}
                   </p>
-                  <p className="text-[11px] text-garage-dim">
-                    {new Date(req.createdAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}
-                  </p>
+                  <ServiceRequestAge createdAt={req.createdAt} now={lastSyncedAt} />
                 </div>
                 <button
                   type="button"

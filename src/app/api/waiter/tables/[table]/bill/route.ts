@@ -1,4 +1,4 @@
-import { fail, ok } from "@/lib/api-response";
+import { fail, ok, serviceErrorResponse } from "@/lib/api-response";
 import { getTableLiveRow, updateCustomerOrderStatus } from "@/lib/garage-service";
 import { TABLE_NUMBER_RANGE_MESSAGE, parseTableNumber } from "@/lib/garage-tables";
 import { requirePermission } from "@/lib/server-auth";
@@ -37,10 +37,6 @@ export async function POST(
 
     return ok(result);
   } catch (error) {
-    return fail(
-      400,
-      "WAITER_BILL_REQUEST_FAILED",
-      error instanceof Error ? error.message : "Request bill gagal diproses.",
-    );
+    return serviceErrorResponse(error, "WAITER_BILL_REQUEST_FAILED", "Request bill gagal diproses. Coba lagi.");
   }
 }

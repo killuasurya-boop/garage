@@ -307,6 +307,30 @@ describe("Menu digital V3 F3 — verifikasi pembayaran BNI", () => {
     ).resolves.toBeTruthy();
   });
 
+  it("Pesankan waiter: kirim ulang dengan kunci sama → order yang sama (tanpa tiket kedua); isi beda → 409", async () => {
+    const base = {
+      orderType: "dine-in" as const,
+      tableLabel: "Meja 09",
+      outletId,
+      customerMode: "guest" as const,
+      guestName: "Meja 09 · Andi",
+      source: "qr_table" as const,
+      staffOrder: true,
+      paymentMethod: "Cash" as const,
+      clientRequestKey: "waiter:user-w:waiter-retry-0001",
+      items: [{ itemId: "itm-coffee", variantId: "reg", qty: 2 }],
+    };
+    const first = await svc.createCustomerOrder(base);
+    const retry = await svc.createCustomerOrder(base);
+    expect(retry.order.id).toBe(first.order.id);
+    await expect(svc.createCustomerOrder({ ...base, items: [{ itemId: "itm-coffee", variantId: "reg", qty: 3 }] })).rejects.toMatchObject({
+      code: "IDEMPOTENCY_MISMATCH",
+    });
+    const { eq } = await import("drizzle-orm");
+    const rows = await t.getDb().select().from(t.schema.orders).where(eq(t.schema.orders.clientRequestKey, "open-bill:waiter:user-w:waiter-retry-0001"));
+    expect(rows).toHaveLength(1);
+  });
+
   it("kedaluwarsa: menu digital dine-in tanpa bukti lewat batas → ditolak; yang sudah kirim bukti tetap", async () => {
     const { eq } = await import("drizzle-orm");
     const { sweepUnpaidOrders } = await import("@/lib/garage-courier");

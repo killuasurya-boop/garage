@@ -345,17 +345,25 @@ export function TableDetailDrawer({
     confirmRef.current = confirm;
   }, [confirm]);
 
+  // onClose dari induk adalah fungsi baru tiap render (polling 6 dtk). Simpan di ref supaya efek fokus
+  // hanya jalan SEKALI saat laci dibuka — dulu fokus melompat ke tombol tutup tiap polling dan
+  // mengganggu waiter yang sedang mengetik nomor WA (keyboard HP ikut tertutup).
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
   useEffect(() => {
     closeRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       // Escape menutup konfirmasi dulu, baru laci.
       if (confirmRef.current) setConfirm(null);
-      else onClose();
+      else onCloseRef.current();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, []);
 
   const sessionBillIds = useMemo(() => new Set(bills.map((b) => b.id)), [bills]);
   const previousBills = useMemo(

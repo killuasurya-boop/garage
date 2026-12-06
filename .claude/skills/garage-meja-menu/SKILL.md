@@ -41,6 +41,12 @@ description: Aturan WAJIB meja (nomor, status, warna, hold, join code, pindah me
   `/order?table=NN&mode=waiter&daftar=<base64url ids/qty/notes, no prices>`; waiter's Pesankan opens prefilled, validated
   against the current menu). `/api/customer/orders` returns 403 `DIGITAL_MENU_VIEW_ONLY` in `waiter_list`; delivery is off and
   no table hold is needed in that mode. Staff orders are unaffected. Daftar Pilihan is kept in sessionStorage per outlet & table.
+- Waiter (audit 6 Des 2026): Pesankan (`/api/waiter/orders`) wajib kunci anti-dobel durable — klien mengirim
+  `X-Idempotency-Key` beku per isi keranjang (`staffSubmission` di `member-order-page.tsx`), route meneruskan
+  `clientRequestKey: waiter:<userId>:<key>` → disimpan di order (`open-bill:` + sidik isi; isi beda = 409). Error route waiter
+  lewat `serviceErrorResponse`. Laci detail meja: fokus hanya saat dibuka (onClose lewat ref; polling 6 dtk tidak boleh mencuri
+  fokus). Panggilan meja: gagal memuat = daftar lama tetap (tanpa toast ganda), "Selesai" 404 = sudah ditangani staf lain,
+  badge umur `serviceRequestWait` (≥3 mnt kuning, ≥5 mnt merah). Kembali dari Pesankan (bfcache `pageshow`) me-reset tombol.
 - Menu V5 customer extras (5 Nov 2026): table pick in `waiter_list` = info only (`table-info-v5.tsx`, GET only, never holds/occupies);
   Signature = product tag "Signature", Unggulan = `featured` (never the same badge); AYA 3D = lazy `three` (`aya-stage-3d.tsx`, official
   V5 layers, 2D fallback); AYA chat stays rule-based (no AI key in frontend). Details: skill `garage-menu-v5`.

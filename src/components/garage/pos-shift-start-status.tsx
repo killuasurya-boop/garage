@@ -63,7 +63,6 @@ export function ShiftStartStatus({
   onManagerPinChange,
   onResume,
   refreshKey = 0,
-  onHandoverInfo,
 }: {
   onShiftNumber: (value: number) => void;
   /** Modal yang ditinggal shift sebelumnya (nominal bebas, kelipatan Rp100) → isi otomatis modal awal. */
@@ -72,17 +71,15 @@ export function ShiftStartStatus({
   onManagerPinChange: (value: string) => void;
   onResume: () => Promise<void> | void;
   refreshKey?: number;
-  /** Uang yang ditinggal shift sebelumnya + apakah kolom PIN shift tambahan tampil (cek serah terima modal). */
-  onHandoverInfo?: (info: { previousFloat: { amount: number; code: string } | null; pinFieldShown: boolean }) => void;
 }) {
   const [status, setStatus] = useState<TodayShiftStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [resuming, setResuming] = useState(false);
   // Callback dari induk biasanya inline → simpan di ref agar fetch tidak berulang.
-  const callbacksRef = useRef({ onShiftNumber, onSuggestOpeningCash, onHandoverInfo });
+  const callbacksRef = useRef({ onShiftNumber, onSuggestOpeningCash });
   useEffect(() => {
-    callbacksRef.current = { onShiftNumber, onSuggestOpeningCash, onHandoverInfo };
+    callbacksRef.current = { onShiftNumber, onSuggestOpeningCash };
   });
 
   const load = useCallback(async () => {
@@ -93,12 +90,8 @@ export function ShiftStartStatus({
         cache: "no-store",
       });
       setStatus(data);
-      const { onShiftNumber: setShift, onSuggestOpeningCash: suggest, onHandoverInfo: handoverInfo } = callbacksRef.current;
+      const { onShiftNumber: setShift, onSuggestOpeningCash: suggest } = callbacksRef.current;
       setShift(data.nextShiftNumber);
-      handoverInfo?.({
-        previousFloat: data.previousFloat ? { amount: data.previousFloat.amount, code: data.previousFloat.code } : null,
-        pinFieldShown: Boolean(data.limitReached && !data.myOpenSession && !data.openByOther),
-      });
       const float = data.previousFloat?.amount ?? 0;
       // Sisa laci shift sebelumnya jadi saran modal awal (nominal bebas, mis. Rp55.200).
       if (suggest && float > 0 && float % 100 === 0) {

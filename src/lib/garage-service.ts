@@ -198,7 +198,6 @@ import {
   voucherRedemptions,
   vouchers,
   type SegmentRule,
-  shiftIncidents,
 } from "@/db/schema";
 import { buildPointLedger } from "@/lib/member-point-ledger";
 import { buildInvoiceWhatsappMessage } from "@/lib/whatsapp-link";
@@ -272,12 +271,7 @@ import {
   type ApprovalReviewState,
 } from "@/lib/smart-approval";
 import { hashPin, pinHashEquals } from "@/lib/attendance";
-import {
-  OPENING_CASH_DEFAULT_MAX,
-  OPENING_HANDOVER_REASON_MIN,
-  openingCashError,
-  openingHandoverDiff,
-} from "@/lib/opening-cash";
+import { OPENING_CASH_DEFAULT_MAX, openingCashError } from "@/lib/opening-cash";
 import {
   APPROVAL_PIN_OUTLET_POLICY,
   APPROVAL_PIN_POLICY,
@@ -561,8 +555,6 @@ type CashSessionInput = {
   managerPin?: string;
   /** Hitungan lembar/keping modal awal; bila diisi, totalnya wajib = openingCash. */
   openingDenominations?: Record<string, number>;
-  /** Alasan modal awal beda dengan uang yang ditinggal shift sebelumnya (wajib bila beda). */
-  openingHandoverReason?: string;
 };
 
 /** Modal awal di luar aturan (bukan kelipatan Rp100 / melewati batas Pengaturan). */
@@ -575,24 +567,6 @@ export class OpeningDenominationMismatchError extends Error {
   constructor(counted: number, openingCash: number) {
     super(
       `Hitungan pecahan ${idrFormatter.format(counted)} tidak sama dengan modal awal ${idrFormatter.format(openingCash)}. Hitung ulang uang di laci.`,
-    );
-  }
-}
-
-/** Modal awal ≠ uang yang ditinggal shift sebelumnya tanpa alasan (+ PIN untuk Kasir). */
-export class OpeningHandoverMismatchError extends Error {
-  code = "OPENING_HANDOVER_MISMATCH";
-  constructor(
-    public readonly previousFloat: number,
-    public readonly previousCode: string,
-    public readonly openingCash: number,
-    needs: "reason" | "pin",
-  ) {
-    super(
-      `Shift sebelumnya (${previousCode}) meninggalkan ${idrFormatter.format(previousFloat)} di laci, modal awal diisi ${idrFormatter.format(openingCash)}. ` +
-        (needs === "pin"
-          ? "Bila memang beda, tulis alasannya dan minta PIN Manajer/Owner."
-          : `Hitung ulang laci. Bila memang beda, tulis alasannya (min. ${OPENING_HANDOVER_REASON_MIN} huruf).`),
     );
   }
 }
@@ -19939,15 +19913,6 @@ export async function createCashSession(input: CashSessionInput, garage: GarageS
   let shiftNumber = input.shiftNumber;
   // Objek (bukan let) supaya TS tidak menyempitkan ke null setelah closure transaksi.
   const extra: { approver: { userId: string; name: string } | null } = { approver: null };
-  const handover: {
-    mismatch: {
-      previousCode: string;
-      previousFloat: number;
-      diff: number;
-      reason: string;
-      approver: { userId: string; name: string } | null;
-    } | null;
-  } = { mismatch: null };
   // PIN dicek sebelum transaksi (lookup memakai koneksi DB terpisah).
   const managerPin = garage.profile.role === "Kasir" ? input.managerPin?.trim() : undefined;
   const pinApprover = managerPin
@@ -20037,32 +20002,6 @@ export async function createCashSession(input: CashSessionInput, garage: GarageS
       shiftNumber = nextShiftNumber;
     }
 
-    // Serah terima modal: dibandingkan dengan uang yang ditinggal shift terakhir yang ditutup di outlet ini
-    // (di dalam kunci buka shift → tidak berubah di tengah jalan).
-    const [previousShift] = await tx
-      .select({ floatLeft: cashSessions.floatLeft, code: cashSessions.code })
-      .from(cashSessions)
-      .where(and(eq(cashSessions.outletId, outletId), eq(cashSessions.status, "closed"), isNotNull(cashSessions.floatLeft)))
-      .orderBy(desc(cashSessions.closedAt))
-      .limit(1);
-    const handoverDiff = openingHandoverDiff(input.openingCash, previousShift?.floatLeft);
-    if (previousShift && handoverDiff !== 0) {
-      const reason = input.openingHandoverReason?.trim() ?? "";
-      if (reason.length < OPENING_HANDOVER_REASON_MIN) {
-        throw new OpeningHandoverMismatchError(previousShift.floatLeft ?? 0, previousShift.code, input.openingCash, "reason");
-      }
-      if (garage.profile.role === "Kasir" && !pinApprover) {
-        throw new OpeningHandoverMismatchError(previousShift.floatLeft ?? 0, previousShift.code, input.openingCash, "pin");
-      }
-      handover.mismatch = {
-        previousCode: previousShift.code,
-        previousFloat: previousShift.floatLeft ?? 0,
-        diff: handoverDiff,
-        reason,
-        approver: garage.profile.role === "Kasir" && pinApprover ? { userId: pinApprover.userId, name: pinApprover.name } : null,
-      };
-    }
-
     const [outlet] = await tx
       .select()
       .from(outlets)
@@ -20097,21 +20036,6 @@ export async function createCashSession(input: CashSessionInput, garage: GarageS
       idempotencyKey: `opening:${created.id}`,
     });
 
-    if (handover.mismatch) {
-      // Insiden terbuka di shift baru: diselesaikan Owner/Manajer lain (bukan pelapor), muncul di Kontrol Kas.
-      const m = handover.mismatch;
-      await tx.insert(shiftIncidents).values({
-        outletId,
-        cashSessionId: created.id,
-        category: "Selisih serah terima modal",
-        description: `Modal awal ${idrFormatter.format(input.openingCash)} ≠ ditinggal ${m.previousCode} ${idrFormatter.format(m.previousFloat)} (${m.diff > 0 ? "+" : "−"}${idrFormatter.format(Math.abs(m.diff))}). Alasan: ${m.reason}`,
-        financialImpact: m.diff,
-        actionTaken: m.approver ? `Disetujui PIN ${m.approver.name}` : null,
-        status: "open",
-        reportedBy: garage.user.id,
-      });
-    }
-
     return { ...created, expectedCash: opening?.balanceAfter ?? created.expectedCash };
   });
 
@@ -20127,33 +20051,8 @@ export async function createCashSession(input: CashSessionInput, garage: GarageS
       ...(extra.approver
         ? { extraShiftApprovedBy: extra.approver.name, extraShiftApproverId: extra.approver.userId }
         : {}),
-      ...(handover.mismatch
-        ? {
-            handoverPreviousShift: handover.mismatch.previousCode,
-            handoverPreviousFloat: handover.mismatch.previousFloat,
-            handoverDiff: handover.mismatch.diff,
-            handoverReason: handover.mismatch.reason,
-            handoverApprovedBy: handover.mismatch.approver?.name ?? null,
-          }
-        : {}),
     },
   });
-  if (handover.mismatch) {
-    await createAuditLog({
-      actor: `${garage.user.name} / ${roleDisplayName[garage.profile.role]}`,
-      action: "Modal awal beda dengan serah terima",
-      object: session.code,
-      device: garage.profile.deviceLabel,
-      status: "warning",
-      metadata: {
-        previousShift: handover.mismatch.previousCode,
-        previousFloat: handover.mismatch.previousFloat,
-        openingCash: input.openingCash,
-        diff: handover.mismatch.diff,
-        approvedBy: handover.mismatch.approver?.name ?? null,
-      },
-    });
-  }
   if (extra.approver) {
     await createAuditLog({
       actor: `${extra.approver.name} / PIN persetujuan`,

@@ -58,7 +58,6 @@ export const INCIDENT_CATEGORIES = [
   "Perubahan metode bayar",
   "Pengeluaran mendadak",
   "Pergantian kasir",
-  "Selisih serah terima modal",
   "Gangguan POS / printer",
   "Masalah stok",
   "Lainnya",

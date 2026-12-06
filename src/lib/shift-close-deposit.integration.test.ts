@@ -37,7 +37,7 @@ const kasir = () => as(KASIR, "Kasir");
 const manajer = () => as(MANAJER, "Manajer");
 
 async function openShift() {
-  const opened: any = await svc.createCashSession({ openingCash: 100_000, managerPin: PIN, openingHandoverReason: "uji: modal baru dari Owner" } as any, kasir());
+  const opened: any = await svc.createCashSession({ openingCash: 100_000, managerPin: PIN } as any, kasir());
   return opened.id as string;
 }
 
@@ -174,38 +174,5 @@ describe("tutup shift + setoran tercatat", () => {
     for (const s of testSessions) {
       if ((await rowsFor(s.id)).some((r: any) => r.sourceType.startsWith("close_"))) expect(await drawerNet(s.id)).toBe(0);
     }
-  });
-  it("serah terima modal: modal awal beda dengan sisa laci shift sebelumnya wajib alasan + PIN, tercatat insiden", async () => {
-    // Shift terakhir di tes sebelumnya meninggalkan Rp100.000.
-    // (PIN di sini juga membuka shift tambahan — Shift 1 & 2 hari ini sudah terpakai tes lain.)
-    await expect(svc.createCashSession({ openingCash: 70_000, managerPin: PIN } as any, kasir())).rejects.toMatchObject({
-      code: "OPENING_HANDOVER_MISMATCH",
-    });
-    await expect(
-      svc.createCashSession({ openingCash: 70_000, managerPin: PIN, openingHandoverReason: "ok" } as any, kasir()),
-    ).rejects.toMatchObject({ code: "OPENING_HANDOVER_MISMATCH" });
-
-    const opened: any = await svc.createCashSession(
-      { openingCash: 70_000, openingHandoverReason: "Rp30.000 diambil Owner untuk belanja", managerPin: PIN } as any,
-      kasir(),
-    );
-    const { eq } = await import("drizzle-orm");
-    const incidents = await t.getDb().select().from(t.schema.shiftIncidents).where(eq(t.schema.shiftIncidents.cashSessionId, opened.id));
-    expect(incidents).toHaveLength(1);
-    expect(incidents[0]).toMatchObject({ category: "Selisih serah terima modal", financialImpact: -30_000, status: "open" });
-    await svc.closeCashSession(
-      opened.id,
-      { actualCash: 70_000, denominations: cashCount(70_000), recountDenominations: cashCount(70_000), floatLeft: 70_000 },
-      kasir(),
-    );
-
-    // Sama dengan sisa laci → tanpa alasan.
-    const same: any = await svc.createCashSession({ openingCash: 70_000, managerPin: PIN } as any, kasir());
-    expect(same.openingCash).toBe(70_000);
-    await svc.closeCashSession(
-      same.id,
-      { actualCash: 70_000, denominations: cashCount(70_000), recountDenominations: cashCount(70_000), floatLeft: 70_000 },
-      kasir(),
-    );
   });
 });

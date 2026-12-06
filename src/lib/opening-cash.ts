@@ -19,15 +19,3 @@ export function openingCashError(amount: number, max: number = OPENING_CASH_DEFA
   }
   return null;
 }
-
-// Serah terima modal (owner 6 Des 2026): modal awal shift baru wajib = uang yang ditinggal shift sebelumnya
-// (`floatLeft`). Data Nov: 21 Nov ditinggal Rp342.000, modal 22 Nov dicatat Rp172.000 → −Rp239rb lalu +Rp288rb,
-// selisih jatuh diam-diam ke shift berikutnya. Beda = wajib alasan (+ PIN Manajer/Owner untuk Kasir) dan tercatat
-// sebagai insiden. Sisa laci Rp0 (semua disetor) tidak dicek: modal baru memang datang dari luar laci.
-export const OPENING_HANDOVER_REASON_MIN = 5;
-
-/** Modal awal − uang yang ditinggal shift sebelumnya; 0 bila tidak perlu dicek. */
-export function openingHandoverDiff(openingCash: number, previousFloat: number | null | undefined): number {
-  if (previousFloat == null || previousFloat <= 0) return 0;
-  return openingCash - previousFloat;
-}

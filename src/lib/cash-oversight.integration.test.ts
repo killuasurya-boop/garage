@@ -85,7 +85,7 @@ describe("Pengawasan kas Owner (P5)", () => {
       { type: "out", categoryKey: "kasbon", description: "Kasbon 1 minggu", amount: 150_000, employeeUserId: KASIR, submitForApproval: true } as any,
       kasir(),
     );
-    await svc.closeCashSession(s1.id, { actualCash: 105_000, denominations: cashCount(105_000), recountDenominations: cashCount(105_000) } as any, kasir());
+    const s1Closed: any = await svc.closeCashSession(s1.id, { actualCash: 105_000, denominations: cashCount(105_000), recountDenominations: cashCount(105_000), depositAccount: "bank_jago" } as any, kasir());
     await acc.createShiftIncident({ cashSessionId: s1.id, category: "Gangguan QRIS", description: "QRIS BNI timeout" }, kasir());
 
     // Shift 2: QRIS, tutup darurat tanpa pecahan (alasan + PIN).
@@ -94,7 +94,7 @@ describe("Pengawasan kas Owner (P5)", () => {
       { orderType: "takeaway", paymentMethod: "QRIS", items: [{ itemId: "itm-ov", variantId: "reg", qty: 25 }] } as any,
       kasir2(),
     );
-    await svc.closeCashSession(s2.id, { actualCash: 100_000, countSkippedReason: "Kasir sakit mendadak", managerPin: PIN } as any, kasir2());
+    await svc.closeCashSession(s2.id, { actualCash: 100_000, countSkippedReason: "Kasir sakit mendadak", managerPin: PIN, depositAccount: "bank_jago" } as any, kasir2());
 
     // Petty: isi dana Owner (tanpa pemeriksa kedua), pengajuan kasir disetujui tapi belum dibayar, satu masih diajukan.
     await acc.createPettyCashEntry({ type: "topup", category: "Pengisian dana", description: "Dana awal", amount: 200_000, fundSource: "bank_jago" } as any, owner());
@@ -110,7 +110,8 @@ describe("Pengawasan kas Owner (P5)", () => {
 
     expect(refs("discrepancy_unverified")).toEqual([s1.code]);
     expect(data.queues.discrepancy_unverified[0].amount).toBe(-5_000);
-    expect(data.queues.deposit_unconfirmed.map((item) => item.id)).toEqual([deposit.id]);
+    // Modal tetap: uang di atas modal awal saat tutup shift ikut menjadi setoran yang menunggu konfirmasi.
+    expect(data.queues.deposit_unconfirmed.map((item) => item.id).sort()).toEqual([deposit.id, s1Closed.deposit.id].sort());
     expect(data.queues.cash_out_pending).toHaveLength(1);
     expect(data.queues.petty_unpaid.map((item) => item.id)).toEqual([unpaid.id]);
     expect(data.queues.petty_submitted).toHaveLength(1);
@@ -119,13 +120,13 @@ describe("Pengawasan kas Owner (P5)", () => {
     expect(data.exceptions.emergency_close.map((item) => item.ref)).toEqual([s2.code]);
     expect(data.exceptions.petty_self_approved).toHaveLength(1);
     expect(data.exceptions.cache_mismatch).toHaveLength(0);
-    expect(data.summary).toMatchObject({ closedShifts: 3, short: -5_000, depositsInTransit: 50_000, depositsConfirmed: 0 });
+    expect(data.summary).toMatchObject({ closedShifts: 3, short: -5_000, depositsInTransit: 55_000, depositsConfirmed: 0 });
     expect(data.summary.byStatus.minor).toBe(1);
-    expect(data.summary.openItems).toBe(7);
+    expect(data.summary.openItems).toBe(8);
 
     const { accountBalance } = await import("@/lib/cash-ledger");
     const balance = (account: string) => data.balances.find((row) => row.account === account)?.balance;
-    expect(balance("deposit_transit")).toBe(50_000);
+    expect(balance("deposit_transit")).toBe(55_000);
     expect(balance("petty")).toBe(await accountBalance("petty", null));
 
     // Excel dari objek yang sama.
@@ -139,16 +140,17 @@ describe("Pengawasan kas Owner (P5)", () => {
     const summarySheet = book.getWorksheet("Ringkasan")!;
     const summaryRows = new Map<string, unknown>();
     summarySheet.eachRow((row) => summaryRows.set(String(row.getCell(1).value), row.getCell(2).value));
-    expect(summaryRows.get("Setoran dalam perjalanan (Rp)")).toBe(50_000);
-    expect(summaryRows.get("Setoran dalam perjalanan")).toBe(50_000);
+    expect(summaryRows.get("Setoran dalam perjalanan (Rp)")).toBe(55_000);
+    expect(summaryRows.get("Setoran dalam perjalanan")).toBe(55_000);
 
     // Setelah setoran dikonfirmasi & shift diverifikasi + diakui, antreannya hilang.
     await svc.confirmCashDeposit(deposit.id, { bankRef: "JAGO-1" }, owner());
+    await svc.confirmCashDeposit(s1Closed.deposit.id, { bankRef: "JAGO-2" }, owner());
     await acc.reviewCashSession(s1.id, { status: "verified", note: "Kembalian kurang", acknowledgeDiscrepancy: true }, manajer());
     const after = await oversight.getCashOversight({ fromDate: today(), toDate: today() });
     expect(after.queues.deposit_unconfirmed).toHaveLength(0);
     expect(after.queues.discrepancy_unverified).toHaveLength(0);
-    expect(after.summary.depositsConfirmed).toBe(50_000);
+    expect(after.summary.depositsConfirmed).toBe(55_000);
     expect(after.exceptions.deposit_self_confirmed).toHaveLength(0);
     expect(after.balances.find((row) => row.account === "bank_jago")?.balance).toBe(
       (await accountBalance("bank_jago", null)),

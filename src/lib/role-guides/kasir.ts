@@ -40,7 +40,7 @@ export const kasirGuide: RoleGuide = {
         { text: "Di layar POS tekan Buka Shift." },
         {
           text: "Hitung uang di laci, lalu isi Modal Awal sesuai uang yang ada (boleh pecahan, mis. Rp55.200).",
-          tip: "Sistem menampilkan sisa uang laci yang ditinggal shift sebelumnya. Pastikan jumlah fisiknya sama.",
+          tip: "Modal awal bebas berapa saja. Saat tutup shift, jumlah modal yang sama tetap ditinggal di laci dan sisanya disetor.",
         },
         {
           text: "Buka \"Hitung pecahan modal awal\" lalu isi jumlah lembar/keping per pecahan (Rp100.000 … Rp100 koin, koin Rp1.000 terpisah). Totalnya harus sama dengan modal awal — tercatat di laporan pertanggungjawaban.",
@@ -197,7 +197,7 @@ export const kasirGuide: RoleGuide = {
           tip: "BNI lebih besar = biasanya ada pelanggan bayar QRIS tapi tercatat Tunai (laci nanti kurang). Tekan \"Cari & koreksi transaksi yang salah metode\" — transaksi bernominal sama ditandai — cocokkan dengan mutasi BNI lalu koreksi (PIN Manajer/Owner).",
         },
         { text: "Langkah 2: hitung uang laci per pecahan (Rp100.000, Rp50.000, … koin). Total terhitung otomatis." },
-        { text: "Pilih uang yang ditinggal di laci untuk shift berikutnya. Sisanya disetor ke Rekening Jago/BNI lewat Kas Keluar → Setoran, lalu Owner/Manajer mengonfirmasi bukti setor." },
+        { text: "Modal awal (yang Anda isi saat buka shift) tetap ditinggal di laci — sama dengan saat buka. Pilih rekening setoran (Jago/BNI): sisanya otomatis tercatat sebagai setoran, nominalnya tampil setelah shift ditutup, lalu Owner/Manajer mengonfirmasi bukti setor." },
         { text: "Centang checklist penutupan, tulis catatan bila ada kejadian." },
         {
           text: "Konfirmasi. Bila selisih besar, sistem meminta PIN Manajer/Owner sebagai saksi.",

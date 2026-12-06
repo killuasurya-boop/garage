@@ -41,6 +41,11 @@ async function openShift() {
   return opened.id as string;
 }
 
+/** Penjualan tunai di laci (buku kas) supaya ada uang lebih dari modal untuk disetor. */
+async function cashSale(sessionId: string, amount: number) {
+  await ledger.postDrawerCash(t.getDb(), { sessionId, delta: amount, sourceType: "sale", sourceId: sessionId, actorUserId: KASIR });
+}
+
 async function rowsFor(sessionId: string) {
   const { eq } = await import("drizzle-orm");
   return t.getDb().select().from(t.schema.cashLedgerEntries).where(eq(t.schema.cashLedgerEntries.cashSessionId, sessionId));
@@ -85,31 +90,31 @@ afterAll(async () => {
 describe("tutup shift + setoran tercatat", () => {
   it("ada uang disetor tanpa rekening → ditolak, shift tetap buka", async () => {
     const id = await openShift();
-    await expect(
-      svc.closeCashSession(id, { actualCash: 100_000, denominations: cashCount(100_000), recountDenominations: cashCount(100_000), floatLeft: 50_000 }, kasir()),
-    ).rejects.toThrow(/rekening tujuan setoran/);
+    await cashSale(id, 50_000);
+    const counted = { actualCash: 150_000, denominations: cashCount(150_000), recountDenominations: cashCount(150_000) };
+    await expect(svc.closeCashSession(id, { ...counted, floatLeft: 100_000 }, kasir())).rejects.toThrow(/rekening tujuan setoran/);
     expect((await session(id)).status).toBe("open");
-    // Tutup tanpa setoran (semua ditinggal) tetap boleh.
-    await svc.closeCashSession(id, { actualCash: 100_000, denominations: cashCount(100_000), recountDenominations: cashCount(100_000), floatLeft: 100_000 }, kasir());
+    await svc.closeCashSession(id, { ...counted, floatLeft: 100_000, depositAccount: "bank_jago" }, kasir());
     const rows = await rowsFor(id);
-    expect(rows.filter((r: any) => r.sourceType === "close_deposit")).toHaveLength(0);
+    expect(rows.filter((r: any) => r.sourceType === "close_deposit").map((r: any) => r.amount)).toEqual([50_000]);
     expect(rows.filter((r: any) => r.sourceType === "close_float").map((r: any) => r.amount)).toEqual([100_000]);
     expect(await drawerNet(id)).toBe(0);
   });
 
   it("pas: setoran → dalam perjalanan + baris Setoran; modal ditinggal; laci shift = 0; kas seharusnya tidak berubah", async () => {
     const id = await openShift();
+    await cashSale(id, 60_000);
     const closed: any = await svc.closeCashSession(
       id,
-      { actualCash: 100_000, denominations: cashCount(100_000), recountDenominations: cashCount(100_000), floatLeft: 40_000, depositAccount: "bank_bni" },
+      { actualCash: 160_000, denominations: cashCount(160_000), recountDenominations: cashCount(160_000), floatLeft: 100_000, depositAccount: "bank_bni" },
       kasir(),
     );
     expect(closed.deposit).toMatchObject({ amount: 60_000, account: "bank_bni" });
     expect(closed.deposit.refNo).toMatch(/^KAS-\d{6}-\d{4}$/);
 
     const s = await session(id);
-    expect(s).toMatchObject({ expectedCash: 100_000, actualCash: 100_000, discrepancy: 0, floatLeft: 40_000, depositAmount: 60_000 });
-    expect(await ledger.drawerBalance(id)).toBe(100_000); // kas seharusnya beku
+    expect(s).toMatchObject({ expectedCash: 160_000, actualCash: 160_000, discrepancy: 0, floatLeft: 100_000, depositAmount: 60_000 });
+    expect(await ledger.drawerBalance(id)).toBe(160_000); // kas seharusnya beku
     expect((await ledger.checkDrawerCache(id))?.difference).toBe(0); // tidak memicu alert cache≠buku kas
     expect(await drawerNet(id)).toBe(0);
 
@@ -134,19 +139,20 @@ describe("tutup shift + setoran tercatat", () => {
 
   it("kurang: selisih tercatat jujur, setoran dari kas fisik, laci shift = 0", async () => {
     const id = await openShift();
+    await cashSale(id, 45_000);
     await svc.closeCashSession(
       id,
-      { actualCash: 95_000, denominations: cashCount(95_000), recountDenominations: cashCount(95_000), floatLeft: 50_000, depositAccount: "bank_jago" },
+      { actualCash: 140_000, denominations: cashCount(140_000), recountDenominations: cashCount(140_000), floatLeft: 100_000, depositAccount: "bank_jago" },
       kasir(),
     );
     const s = await session(id);
-    expect(s).toMatchObject({ expectedCash: 100_000, actualCash: 95_000, discrepancy: -5_000, depositAmount: 45_000 });
+    expect(s).toMatchObject({ expectedCash: 145_000, actualCash: 140_000, discrepancy: -5_000, depositAmount: 40_000 });
     const rows = await rowsFor(id);
     expect(rows.find((r: any) => r.sourceType === "close_variance")).toMatchObject({ fromAccount: "drawer", toAccount: "external", amount: 5_000 });
-    expect(rows.find((r: any) => r.sourceType === "close_deposit")).toMatchObject({ amount: 45_000 });
-    expect(rows.find((r: any) => r.sourceType === "close_float")).toMatchObject({ amount: 50_000 });
+    expect(rows.find((r: any) => r.sourceType === "close_deposit")).toMatchObject({ amount: 40_000 });
+    expect(rows.find((r: any) => r.sourceType === "close_float")).toMatchObject({ amount: 100_000 });
     expect(await drawerNet(id)).toBe(0);
-    expect(await ledger.drawerBalance(id)).toBe(100_000);
+    expect(await ledger.drawerBalance(id)).toBe(145_000);
   });
 
   it("laporan shift: kas seharusnya & buku kas laci tidak berubah, penutupan tampil terpisah; akun laci outlet hanya shift buka", async () => {
@@ -174,5 +180,41 @@ describe("tutup shift + setoran tercatat", () => {
     for (const s of testSessions) {
       if ((await rowsFor(s.id)).some((r: any) => r.sourceType.startsWith("close_"))) expect(await drawerNet(s.id)).toBe(0);
     }
+  });
+  it("modal tetap: Kasir wajib meninggalkan modal = modal awal shift, sisanya disetor", async () => {
+    const id = await openShift();
+    await cashSale(id, 50_000);
+    await expect(
+      svc.closeCashSession(
+        id,
+        { actualCash: 150_000, denominations: cashCount(150_000), recountDenominations: cashCount(150_000), floatLeft: 50_000, depositAccount: "bank_jago" },
+        kasir(),
+      ),
+    ).rejects.toThrow(/sama dengan modal awal/);
+    expect((await session(id)).status).toBe("open");
+    await svc.closeCashSession(
+      id,
+      { actualCash: 150_000, denominations: cashCount(150_000), recountDenominations: cashCount(150_000), floatLeft: 100_000, depositAccount: "bank_jago" },
+      kasir(),
+    );
+    expect(await session(id)).toMatchObject({ status: "closed", floatLeft: 100_000, depositAmount: 50_000 });
+  });
+
+  it("modal tetap tanpa nominal dari klien: server menetapkan ditinggal = modal awal (Kasir tidak melihat modal)", async () => {
+    const id = await openShift();
+    await cashSale(id, 70_000);
+    const counted = { actualCash: 170_000, denominations: cashCount(170_000), recountDenominations: cashCount(170_000) };
+    await expect(svc.closeCashSession(id, counted, kasir())).rejects.toThrow(/rekening tujuan setoran/);
+    expect((await session(id)).status).toBe("open");
+    const closed: any = await svc.closeCashSession(id, { ...counted, depositAccount: "bank_bni" }, kasir());
+    expect(closed.deposit).toMatchObject({ amount: 70_000, account: "bank_bni" });
+    expect(await session(id)).toMatchObject({ status: "closed", floatLeft: 100_000, depositAmount: 70_000 });
+    expect(await drawerNet(id)).toBe(0);
+  });
+
+  it("modal tetap: uang kurang dari modal → semua tetap di laci, tanpa setoran & tanpa wajib rekening", async () => {
+    const id = await openShift();
+    await svc.closeCashSession(id, { actualCash: 90_000, denominations: cashCount(90_000), recountDenominations: cashCount(90_000), closingNote: "kurang 10rb" } as any, kasir());
+    expect(await session(id)).toMatchObject({ status: "closed", floatLeft: 90_000, depositAmount: 0 });
   });
 });

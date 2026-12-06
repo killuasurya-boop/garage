@@ -153,7 +153,7 @@ describe("Shift 1 & 2 kasir", () => {
   });
 
   it("POS Manajer memakai shift miliknya sendiri, bukan shift terbaru kasir", async () => {
-    const own: any = await svc.createCashSession({ openingCash: 50_000 }, manajer());
+    const own: any = await svc.createCashSession({ openingCash: 50_000, openingHandoverReason: "uji: modal baru dari Owner" }, manajer());
     // Shift kasir lain dibuka setelahnya → jadi shift "terbaru" outlet.
     await t.getDb().insert(t.schema.cashSessions).values({
       code: `CS-LATER-${Date.now()}`,

@@ -40,7 +40,7 @@ export const kasirGuide: RoleGuide = {
         { text: "Di layar POS tekan Buka Shift." },
         {
           text: "Hitung uang di laci, lalu isi Modal Awal sesuai uang yang ada (boleh pecahan, mis. Rp55.200).",
-          tip: "Sistem menampilkan sisa uang laci yang ditinggal shift sebelumnya. Pastikan jumlah fisiknya sama.",
+          tip: "Sistem menampilkan sisa uang laci yang ditinggal shift sebelumnya dan mengisinya otomatis. Bila uang fisik beda, hitung ulang dulu; bila memang beda, tulis alasannya + PIN Manajer/Owner — tercatat sebagai insiden serah terima.",
         },
         {
           text: "Buka \"Hitung pecahan modal awal\" lalu isi jumlah lembar/keping per pecahan (Rp100.000 … Rp100 koin, koin Rp1.000 terpisah). Totalnya harus sama dengan modal awal — tercatat di laporan pertanggungjawaban.",

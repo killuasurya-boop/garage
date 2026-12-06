@@ -92,6 +92,12 @@ description: Aturan WAJIB uang/kas Garage OS: shift & laci, Kas Keluar/Masuk, bu
     Beda → tombol "Cari & koreksi" membuka Koreksi metode bayar dengan transaksi bernominal sama disorot (`qrisSuspectIds`;
     BNI lebih → Tunai, sistem lebih → QRIS) dan diurutkan teratas. Selisih QRIS tetap ada → wajib centang "sudah dicek" + catatan
     (≥5 huruf); input BNI kosong tetap boleh. Hanya QRIS (non-tunai) yang dibandingkan — kas seharusnya tetap tidak dikirim ke Kasir.
+  - Serah terima modal (owner 6 Des 2026; 21→22 Nov ditinggal Rp342.000, modal dicatat Rp172.000 → −Rp239rb lalu +Rp288rb):
+    `createCashSession` membandingkan `openingCash` dengan `floatLeft` shift terakhir yang ditutup di outlet (di dalam kunci buka
+    shift; `openingHandoverDiff`, `src/lib/opening-cash.ts`; sisa Rp0 tidak dicek). Beda → wajib `openingHandoverReason`
+    (≥5 huruf) + PIN Manajer/Owner untuk Kasir, selain itu `OpeningHandoverMismatchError` (409 `OPENING_HANDOVER_MISMATCH`).
+    Lolos → insiden terbuka "Selisih serah terima modal" (`financialImpact` = beda) di shift baru + audit warning. UI:
+    `OpeningHandoverCheck` di dialog Mulai Shift (PIN memakai state yang sama dengan PIN shift tambahan).
   - Probe `closing-audit-probe.integration.test.ts`: no `it.fails` left. Tests close shifts with
     `cashCount(amount)` (`test-helpers/cash-count.ts`) for both `denominations` and `recountDenominations`.
   - B4 (owner, Okt 2026, migration 0167, PRD §10.8/§13):

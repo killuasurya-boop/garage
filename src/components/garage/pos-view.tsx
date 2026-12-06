@@ -155,6 +155,11 @@ SettingsChoiceGroup,
 type CashierThemeMode
 } from "@/components/garage/garage-app-pickers";
 import { ShiftStartStatus } from "@/components/garage/pos-shift-start-status";
+import {
+  OpeningHandoverCheck,
+  openingHandoverProblem,
+  type PreviousFloat,
+} from "@/components/garage/pos-opening-handover-check";
 import type { CloseShiftPayload } from "@/components/garage/pos-close-shift-form";
 import { printShiftSlip } from "@/lib/management-slip-print";
 import { TablePlate } from "@/components/garage/table-plate";
@@ -302,7 +307,7 @@ import {
 } from "@/components/garage/pos/pos-dialogs";
 import { CashPaymentPanel, QrisPaymentPanel, BankTransferPaymentPanel, EWalletPaymentPanel, PaymentWizardProgress, CheckoutSummaryCard, CheckoutOrderStep, CheckoutCustomerStep, CartLineNoteEditor, CartLineNoteTrigger, OpenBillSavedPanel } from "@/components/garage/pos/pos-checkout-panels";
 import { PaymentCompletePanel, PrintableReceipt } from "@/components/garage/pos/pos-receipt-panels";
-import { OPENING_CASH_DEFAULT_MAX, OPENING_CASH_STEP, openingCashError } from "@/lib/opening-cash";
+import { OPENING_CASH_DEFAULT_MAX, OPENING_CASH_STEP, openingCashError, openingHandoverDiff } from "@/lib/opening-cash";
 
 import {
   CashDrawerDialog,
@@ -565,6 +570,12 @@ export function PosView({
   const [openingCounts, setOpeningCounts] = useState<Record<string, string>>({});
   const [openingShiftNumber, setOpeningShiftNumber] = useState<number>(1);
   const [openShiftManagerPin, setOpenShiftManagerPin] = useState("");
+  // Serah terima modal (owner 6 Des 2026): modal awal ≠ uang yang ditinggal shift sebelumnya → alasan + PIN.
+  const [handoverInfo, setHandoverInfo] = useState<{ previousFloat: PreviousFloat; pinFieldShown: boolean }>({
+    previousFloat: null,
+    pinFieldShown: false,
+  });
+  const [handoverReason, setHandoverReason] = useState("");
   const [shiftStatusRefresh, setShiftStatusRefresh] = useState(0);
   // Blind count: kasir menghitung laci per pecahan tanpa diberi angka sistem
   // (form ada di CloseShiftForm; di sini hanya status sign-off & hasil tutup).
@@ -3541,6 +3552,19 @@ export function PosView({
       return;
     }
 
+    const handoverProblem = openingHandoverProblem({
+      openingCash: openingCashValue,
+      previousFloat: handoverInfo.previousFloat,
+      reason: handoverReason,
+      isKasir: me.role === "Kasir",
+      managerPin: openShiftManagerPin,
+    });
+    if (handoverProblem) {
+      setShiftError(handoverProblem);
+      return;
+    }
+    const handoverMismatch = openingHandoverDiff(openingCashValue, handoverInfo.previousFloat?.amount) !== 0;
+
     setShiftPending(true);
     setShiftError(null);
     try {
@@ -3549,8 +3573,10 @@ export function PosView({
         shiftNumber: openingShiftNumber,
         ...(openShiftManagerPin ? { managerPin: openShiftManagerPin } : {}),
         ...(opening.anyCounted ? { openingDenominations: opening.parsed } : {}),
+        ...(handoverMismatch ? { openingHandoverReason: handoverReason.trim() } : {}),
       });
       setOpeningCounts({});
+      setHandoverReason("");
       await onCashSessionOpened();
       setShiftDialogOpen(false);
       setLastShiftCloseResult(null);
@@ -4431,8 +4457,19 @@ export function PosView({
                 onManagerPinChange={setOpenShiftManagerPin}
                 onResume={resumeOwnShift}
                 refreshKey={shiftStatusRefresh}
+                onHandoverInfo={setHandoverInfo}
               />
               <OpeningCashPresetPicker value={openingCash} onChange={setOpeningCash} max={settings?.shiftOpeningCashMax ?? OPENING_CASH_DEFAULT_MAX} />
+              <OpeningHandoverCheck
+                openingCash={Number(openingCash) || null}
+                previousFloat={handoverInfo.previousFloat}
+                reason={handoverReason}
+                onReasonChange={setHandoverReason}
+                isKasir={me.role === "Kasir"}
+                managerPin={openShiftManagerPin}
+                onManagerPinChange={setOpenShiftManagerPin}
+                showPinField={!handoverInfo.pinFieldShown}
+              />
               <OpeningDenominationCount
                 counts={openingCounts}
                 onChange={setOpeningCounts}
@@ -6039,8 +6076,19 @@ export function PosView({
                 onManagerPinChange={setOpenShiftManagerPin}
                 onResume={resumeOwnShift}
                 refreshKey={shiftStatusRefresh}
+                onHandoverInfo={setHandoverInfo}
               />
               <OpeningCashPresetPicker value={openingCash} onChange={setOpeningCash} max={settings?.shiftOpeningCashMax ?? OPENING_CASH_DEFAULT_MAX} />
+              <OpeningHandoverCheck
+                openingCash={Number(openingCash) || null}
+                previousFloat={handoverInfo.previousFloat}
+                reason={handoverReason}
+                onReasonChange={setHandoverReason}
+                isKasir={me.role === "Kasir"}
+                managerPin={openShiftManagerPin}
+                onManagerPinChange={setOpenShiftManagerPin}
+                showPinField={!handoverInfo.pinFieldShown}
+              />
               <OpeningDenominationCount
                 counts={openingCounts}
                 onChange={setOpeningCounts}

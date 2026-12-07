@@ -47,6 +47,7 @@ export function ticketChitContent(ticket: ProductionTicketView): string {
     orderNo: ticket.orderNo ?? ticket.ticketNo,
     queueNo: ticket.queueNo,
     tableLabel: ticket.table,
+    floor: ticket.floor ?? null,
     orderType: ticket.channel,
     createdAt: ticket.createdAt,
     cashierName: null,

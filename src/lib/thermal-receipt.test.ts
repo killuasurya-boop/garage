@@ -28,7 +28,7 @@ describe("Nomor meja di struk thermal", () => {
       createdAt: new Date().toISOString(),
       items: [{ name: "Kopi", qty: 1, station: "Bar" }],
     } as never);
-    expect(chit).toContain(">>> MEJA 12 <<<");
+    expect(chit).toContain(">>> LT 1 · MEJA 12 <<<");
   });
 });
 

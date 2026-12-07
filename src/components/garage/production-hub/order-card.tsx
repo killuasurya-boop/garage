@@ -28,6 +28,7 @@ import {
   type HubAction,
 } from "@/lib/production-hub-v4";
 import { jumboTable, queueLabel } from "@/lib/production-v7";
+import { FloorBadge } from "@/components/garage/floor-badge";
 
 import { SLA_TEXT, STATUS_TONE, StationBadge, StatusChip } from "./hub-ui";
 
@@ -270,7 +271,12 @@ export const OrderCard = memo(function OrderCard({
         {/* Baris 2: NOMOR MEJA JUMBO + status. */}
         <div className="flex min-w-0 items-end gap-2">
           <p className="min-w-0 text-white">
-            {jumbo.kind === "table" ? <span className="block text-[12px] font-bold uppercase tracking-[0.18em] text-[var(--phv4-muted)]">Meja</span> : null}
+            {jumbo.kind === "table" ? (
+              <span className="flex items-center gap-1.5">
+                <FloorBadge floor={ticket.floor} />
+                <span className="text-[12px] font-bold uppercase tracking-[0.18em] text-[var(--phv4-muted)]">Meja</span>
+              </span>
+            ) : null}
             <span className="phv7-jumbo phv4-mono block truncate" data-kind={jumbo.kind}>
               {jumbo.kind === "pickup" ? (
                 <span className="inline-flex items-center gap-2">

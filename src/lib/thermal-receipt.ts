@@ -6,6 +6,7 @@
 // format struk supaya tampilan tidak pernah beda antar jalur cetak.
 
 import { parseTableNumber } from "@/lib/garage-tables";
+import { floorForTable, floorLabel } from "@/lib/table-floor";
 import { PAYMENT_STATUS_LABEL, paymentBalance, type PaymentStatus } from "@/lib/payment-status";
 import { paperColumns, receiptQrMarker, wrapText, type ReceiptLayoutOptions } from "@/lib/receipt-layout";
 
@@ -100,6 +101,8 @@ export interface KitchenChitInput {
   orderNo?: string | null;
   queueNo?: number | null;
   tableLabel?: string | null;
+  // Lantai meja (konfigurasi outlet). Kosong → bawaan dari nomor meja (01–25 = 1, 26–50 = 2).
+  floor?: number | null;
   orderType?: string | null;
   createdAt?: string | null;
   cashierName?: string | null;
@@ -210,7 +213,8 @@ export function buildKitchenChitContent(
     // Nomor meja dibuat banner besar agar dapur/bar langsung tahu tujuan antar.
     const chitTable = parseTableNumber(input.tableLabel ?? null);
     if (chitTable) {
-      rows.push(center(`>>> MEJA ${chitTable} <<<`));
+      const chitFloor = input.floor && input.floor > 0 ? input.floor : floorForTable(chitTable);
+      rows.push(center(`>>> ${chitFloor ? `${floorLabel(chitFloor)} · ` : ""}MEJA ${chitTable} <<<`));
       rows.push("-".repeat(W));
     } else {
       rows.push(`Meja  : ${clean(input.tableLabel) || "-"}`.slice(0, W));

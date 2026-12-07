@@ -15,6 +15,7 @@ import type { ProductionHistoryOrder } from "@/lib/production-hub-history";
 
 import { DEFAULT_SLA_CONFIG, slaStateOf, type SlaConfig } from "@/lib/production-sla";
 
+import { FloorBadge } from "@/components/garage/floor-badge";
 import { StationBadge } from "./hub-ui";
 import { customerOf, tableText } from "./order-card";
 
@@ -142,6 +143,7 @@ export function ReadyQueue({
                   <div className="flex min-w-0 items-center gap-1.5">
                     {pickup ? <ShoppingBag className="size-3.5 shrink-0" aria-hidden /> : <Utensils className="size-3.5 shrink-0" aria-hidden />}
                     <span className="phv4-mono min-w-0 truncate text-[13px] font-bold">#{ticket.orderNo ?? ticket.ticketNo}</span>
+                    {pickup ? null : <FloorBadge floor={ticket.floor} />}
                     <span className="shrink-0 text-[12px] text-[#e5e7eb]">{tableText(ticket.table)}</span>
                     <span className={`phv4-mono ml-auto shrink-0 text-[12px] font-bold ${overdue ? "text-[var(--phv4-critical)]" : "text-[#86efac]"}`}>
                       {formatElapsed(since)}

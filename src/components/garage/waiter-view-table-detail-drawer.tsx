@@ -39,6 +39,7 @@ import {
   type ToastInput,
 } from "./waiter-view-helpers";
 import { TablePlate } from "@/components/garage/table-plate";
+import { FloorBadge } from "@/components/garage/floor-badge";
 
 // Status tiket produksi per station. Item mewarisi status station-nya (status
 // per item tidak ada di data). null = order belum masuk dapur/bar.
@@ -345,17 +346,25 @@ export function TableDetailDrawer({
     confirmRef.current = confirm;
   }, [confirm]);
 
+  // onClose dari induk adalah fungsi baru tiap render (polling 6 dtk). Simpan di ref supaya efek fokus
+  // hanya jalan SEKALI saat laci dibuka — dulu fokus melompat ke tombol tutup tiap polling dan
+  // mengganggu waiter yang sedang mengetik nomor WA (keyboard HP ikut tertutup).
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
   useEffect(() => {
     closeRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       // Escape menutup konfirmasi dulu, baru laci.
       if (confirmRef.current) setConfirm(null);
-      else onClose();
+      else onCloseRef.current();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, []);
 
   const sessionBillIds = useMemo(() => new Set(bills.map((b) => b.id)), [bills]);
   const previousBills = useMemo(
@@ -425,7 +434,8 @@ export function TableDetailDrawer({
           <div className="flex min-w-0 items-center gap-3">
             <TablePlate number={row.tableNumber} size="lg" />
             <div className="min-w-0">
-            <h2 className="sr-only">{row.tableLabel}</h2>
+            <h2 className="sr-only">{row.floor ? `Lantai ${row.floor} · ` : ""}{row.tableLabel}</h2>
+            <FloorBadge floor={row.floor} size="lg" />
             <span className={`inline-flex items-center gap-1.5 rounded-full bg-black/30 px-2.5 py-1 text-[12px] font-bold ring-1 ring-white/10 ${tone.labelColor}`}>
               <span className={`size-2 rounded-full ${tone.dot}`} aria-hidden />
               {tone.label}

@@ -55,7 +55,7 @@ describe("cetak stasiun", () => {
 
   it("setiap chit memuat NAMA pemesan + nomor MEJA besar", () => {
     const text = ticketChitContent(ticket({ table: "Meja 05", identity: "Budi" }));
-    expect(text).toMatch(/>>> MEJA 0?5 <<</);
+    expect(text).toMatch(/>>> LT 1 · MEJA 0?5 <<</);
     expect(text).toContain("NAMA: BUDI");
     // Tanpa nama (identity = meja) → baris NAMA tidak dicetak.
     expect(ticketChitContent(ticket({ table: "Meja 05", identity: "Meja 05" }))).not.toContain("NAMA:");
@@ -102,6 +102,13 @@ describe("cetak stasiun", () => {
     const url = rawbtUrl(toEscPosBytes(many), "base64");
     expect(url.startsWith("rawbt:base64,")).toBe(true);
     expect(url.length).toBeGreaterThan(1000);
+  });
+
+  it("banner meja memuat LANTAI: bawaan dari nomor, konfigurasi menang, takeaway tanpa LT", () => {
+    expect(ticketChitContent(ticket({ table: "Meja 27" }))).toContain(">>> LT 2 · MEJA 27 <<<");
+    expect(ticketChitContent(ticket({ table: "Meja 27", floor: 1 }))).toContain(">>> LT 1 · MEJA 27 <<<");
+    expect(ticketChitContent(ticket({ table: "Meja 05" }))).toContain(">>> LT 1 · MEJA 05 <<<");
+    expect(ticketChitContent(ticket({ table: "Take Away", channel: "takeaway" }))).not.toContain("LT ");
   });
 
   it("chit uji terbaca dan menyebut stasiun", () => {

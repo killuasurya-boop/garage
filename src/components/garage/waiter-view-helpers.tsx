@@ -18,7 +18,7 @@ export type ToastInput = {
 };
 
 // Waiter tidak lagi mengurus antaran (Bar/Dapur yang memanggil & mencatat "Diambil").
-export type WaiterBoardTab = "tables" | "bills" | "more";
+export type WaiterBoardTab = "tables" | "deliver" | "bills" | "more";
 
 export function stationTone(station: string): string {
   if (station?.toLowerCase().includes("bar")) return "text-[#fbbf24]";

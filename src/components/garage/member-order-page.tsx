@@ -906,6 +906,11 @@ export function MemberOrderPage({
   const [guestNameTouched, setGuestNameTouched] = useState(false);
   // Mode waiter: nomor order terakhir yang terkirim ke kasir (panel sukses).
   const [staffSentOrderNo, setStaffSentOrderNo] = useState<string | null>(null);
+  // Pesankan waiter: kunci anti-dobel beku per isi keranjang. Kirim ulang (sinyal putus / tap lagi) memakai kunci
+  // yang sama → server mengembalikan order yang sama, bukan tiket Bar/Dapur kedua (audit waiter 6 Des 2026).
+  // Bila jawaban server hilang (sinyal putus / 5xx), percobaan itu "belum pasti": kirim berikutnya WAJIB isi + kunci
+  // yang sama (bukan isi keranjang yang sudah diubah) sampai hasilnya terkonfirmasi — review Codex #299.
+  const staffSubmission = useRef<{ fingerprint: string; key: string; payload: unknown; uncertain: boolean } | null>(null);
   const [customerNote, setCustomerNote] = useState("");
   // Pakai poin member saat checkout (maks sesuai Pengaturan).
   const [usePoints, setUsePoints] = useState(false);
@@ -1800,7 +1805,7 @@ export function MemberOrderPage({
       }
 
       if (staffOrder) {
-        const sent = await postJson<CustomerOrderCreateResponse>("/api/waiter/orders", {
+        const staffPayload = {
           tableLabel: qrContext.tableLabel,
           outletId: qrContext.outletId,
           customerNote: customerNote.trim() || undefined,
@@ -1811,7 +1816,36 @@ export function MemberOrderPage({
             qty: line.qty,
             note: line.note.trim() || undefined,
           })),
-        });
+        };
+        const fingerprint = JSON.stringify(staffPayload);
+        if (!staffSubmission.current?.uncertain && staffSubmission.current?.fingerprint !== fingerprint) {
+          staffSubmission.current = { fingerprint, key: randomId("waiter"), payload: staffPayload, uncertain: false };
+        }
+        const attempt = staffSubmission.current!;
+        // Percobaan belum pasti + keranjang sudah diubah → kirim ulang ISI LAMA dulu (bukan order kedua).
+        const replayingOldCart = attempt.uncertain && attempt.fingerprint !== fingerprint;
+        let sent: CustomerOrderCreateResponse;
+        try {
+          sent = await postJson<CustomerOrderCreateResponse>("/api/waiter/orders", attempt.payload, attempt.key);
+        } catch (error) {
+          const status = error instanceof ApiError ? error.status : undefined;
+          if (checkoutNeedsRecovery(status) || (error instanceof ApiError && error.code === "WAITER_ORDER_IN_PROGRESS")) {
+            attempt.uncertain = true;
+            throw new Error(
+              "Konfirmasi pesanan belum diterima (sinyal/server). Tekan kirim lagi — pesanan yang sama dikirim ulang, tidak akan dobel.",
+            );
+          }
+          // Ditolak pasti (4xx): order tidak dibuat. Kunci sama isi beda → kunci baru untuk percobaan berikutnya.
+          staffSubmission.current = null;
+          throw error;
+        }
+        staffSubmission.current = null;
+        if (replayingOldCart) {
+          // Pesanan lama sudah masuk; perubahan keranjang setelahnya BELUM dikirim → keranjang dibiarkan.
+          setStaffSentOrderNo(sent.order.orderNo);
+          setMessage(`Pesanan sebelumnya (${sent.order.orderNo}) sudah masuk ke kasir. Perubahan keranjang setelahnya belum dikirim — cek lalu kirim lagi bila perlu.`);
+          return;
+        }
         setCart({});
         setGuestName("");
         setCartNotes({});

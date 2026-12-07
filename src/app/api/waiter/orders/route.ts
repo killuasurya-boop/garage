@@ -1,6 +1,8 @@
+import { createHash } from "node:crypto";
+
 import { z } from "zod";
 
-import { fail, ok, readJson } from "@/lib/api-response";
+import { fail, ok, readJson, serviceErrorResponse } from "@/lib/api-response";
 import { createCustomerOrder } from "@/lib/garage-service";
 import { checkIdempotency, readIdempotencyKey } from "@/lib/idempotency";
 import { requireGarageSession } from "@/lib/server-auth";
@@ -41,7 +43,12 @@ export async function POST(request: Request) {
   if (body.error) return body.error;
 
   const key = readIdempotencyKey(request);
-  const cache = key ? checkIdempotency<WaiterOrderResult>(`waiter-order:${session.data.user.id}`, key) : null;
+  // Cache memori diikat ke kunci + sidik isi: kunci sama dengan isi BERBEDA tidak boleh mengembalikan order lama
+  // secara diam-diam — biarkan cek durable di createCustomerOrder menjawab 409 (review Codex #299).
+  const bodyFingerprint = createHash("sha256").update(JSON.stringify(body.data)).digest("hex").slice(0, 16);
+  const cache = key
+    ? checkIdempotency<WaiterOrderResult>(`waiter-order:${session.data.user.id}`, `${key}:${bodyFingerprint}`)
+    : null;
   if (cache?.kind === "hit") return ok(cache.result, { status: 200 });
   if (cache?.kind === "pending") {
     return fail(409, "WAITER_ORDER_IN_PROGRESS", "Pesanan masih diproses.");
@@ -67,15 +74,16 @@ export async function POST(request: Request) {
       staffOrder: true,
       paymentMethod: "Cash",
       items: body.data.items,
+      // Anti-dobel durable (audit waiter 6 Des 2026): kunci disimpan di order (unik DB) + sidik isi,
+      // jadi kirim ulang setelah sinyal putus / server restart mengembalikan order yang sama, bukan
+      // membuat tiket Bar/Dapur kedua. Di-scope per akun waiter.
+      clientRequestKey: key ? `waiter:${session.data.user.id}:${key}` : undefined,
     });
     if (cache?.kind === "miss") cache.commit(created);
     return ok(created, { status: 201 });
   } catch (error) {
     if (cache?.kind === "miss") cache.abandon();
-    return fail(
-      400,
-      "WAITER_ORDER_FAILED",
-      error instanceof Error ? error.message : "Pesanan waiter gagal dibuat.",
-    );
+    // Tanpa teks SQL/internal ke klien; IDEMPOTENCY_MISMATCH → 409.
+    return serviceErrorResponse(error, "WAITER_ORDER_FAILED", "Pesanan waiter gagal dibuat. Coba lagi.");
   }
 }

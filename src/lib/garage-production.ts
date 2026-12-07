@@ -44,12 +44,14 @@ import {
   serveTicketDirect,
   KitchenTransitionError,
   listCallableWaiters,
+  outletFloorMap,
   ProductionPermissionError,
   roleDisplayName,
   updateKitchenStatus,
 } from "@/lib/garage-service";
 import { listCompletionPrints } from "@/lib/production-completion-print";
 import { normalizeSlaConfig } from "@/lib/production-sla";
+import { floorForTable } from "@/lib/table-floor";
 import { notifyingProduction, publishProductionChange } from "@/lib/production-events";
 import type { GarageSession } from "@/lib/server-auth";
 
@@ -101,6 +103,7 @@ function legacyItemParts(raw: string) {
 export async function getProductionBoard(garage: GarageSession): Promise<ProductionBoard> {
   // getAppSettings sebelum query lain (PGlite satu koneksi — jangan di dalam tx).
   const settings = await getAppSettings(garage.profile.outlet.id);
+  const floorMap = await outletFloorMap(garage.profile.outlet.id);
   const db = getDb();
   const now = new Date();
 
@@ -276,6 +279,7 @@ export async function getProductionBoard(garage: GarageSession): Promise<Product
       customerName: ticket.customerName,
       identity: identityFor(ticket),
       table: ticket.tableLabel,
+      floor: floorForTable(ticket.tableLabel, floorMap),
       channel: ticket.channel,
       station: normalizeProductionStation(ticket.station),
       status: ticket.status,

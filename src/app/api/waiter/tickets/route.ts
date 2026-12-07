@@ -1,4 +1,5 @@
-import { getKitchenData } from "@/lib/garage-service";
+import { getKitchenData, outletFloorMap } from "@/lib/garage-service";
+import { floorForTable } from "@/lib/table-floor";
 import { okWithEtag } from "@/lib/http-etag";
 import { requirePermission } from "@/lib/server-auth";
 
@@ -15,10 +16,14 @@ export async function GET(request: Request) {
 
   // Tidak pakai viewerRole supaya tidak ke-clamp ke 1 station saja
   // (Koki→Food, Barista→Bar). Waiter selalu lihat semua station.
-  const tickets = await getKitchenData({});
+  // ?status=ready (tab Siap Antar, dipoll tiap 6 dtk): hanya tiket SIAP — query lebih ringan.
+  const onlyReady = new URL(request.url).searchParams.get("status") === "ready";
+  const tickets = await getKitchenData(onlyReady ? { status: "ready" } : {});
   // Hanya yang relevan untuk antar: queue/cooking utk awareness, ready utk action.
-  const relevant = tickets.filter(
-    (t) => t.status === "queue" || t.status === "cooking" || t.status === "ready",
-  );
+  const floorMap = await outletFloorMap(session.data.profile.outlet.id);
+  const relevant = tickets
+    .filter((t) => t.status === "queue" || t.status === "cooking" || t.status === "ready")
+    // Lantai untuk tab Siap Antar (konfigurasi outlet akun menang atas bawaan).
+    .map((t) => ({ ...t, floor: floorForTable(t.table, floorMap) }));
   return okWithEtag(request, relevant);
 }

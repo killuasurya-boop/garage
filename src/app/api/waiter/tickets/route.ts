@@ -16,7 +16,9 @@ export async function GET(request: Request) {
 
   // Tidak pakai viewerRole supaya tidak ke-clamp ke 1 station saja
   // (Koki→Food, Barista→Bar). Waiter selalu lihat semua station.
-  const tickets = await getKitchenData({});
+  // ?status=ready (tab Siap Antar, dipoll tiap 6 dtk): hanya tiket SIAP — query lebih ringan.
+  const onlyReady = new URL(request.url).searchParams.get("status") === "ready";
+  const tickets = await getKitchenData(onlyReady ? { status: "ready" } : {});
   // Hanya yang relevan untuk antar: queue/cooking utk awareness, ready utk action.
   const floorMap = await outletFloorMap(session.data.profile.outlet.id);
   const relevant = tickets

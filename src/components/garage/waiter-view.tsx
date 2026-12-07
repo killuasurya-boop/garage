@@ -192,7 +192,7 @@ export function WaiterView({ me }: Props) {
         // Gagal memuat panggilan → null: daftar lama tetap tampil (dulu dikosongkan lalu semua
         // panggilan lama muncul lagi sebagai "baru" + bunyi/toast ganda saat sinkron berikutnya).
         fetchJson<ServiceRequest[]>("/api/waiter/service-requests").catch(() => null),
-        fetchJson<KitchenOrder[]>("/api/waiter/tickets").catch(() => null),
+        fetchJson<KitchenOrder[]>("/api/waiter/tickets?status=ready").catch(() => null),
       ]);
       setError(null);
       setTables(tb);

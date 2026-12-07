@@ -14,6 +14,7 @@ import {
   BellRing,
   CheckCircle2,
   CircleDot,
+  PackageCheck,
   Loader2,
   NotebookPen,
   RefreshCw,
@@ -29,6 +30,7 @@ import {
 import type {
   ApiEnvelope,
   GarageMe,
+  KitchenOrder,
   TableLiveRow,
 } from "@/lib/garage-api-types";
 import {
@@ -59,6 +61,9 @@ import {
   type WaiterBoardTab,
 } from "./waiter-view-helpers";
 import { TablePicker } from "./waiter-table-picker";
+import { WaiterSiapAntar, siapAntarCount } from "./waiter-siap-antar";
+import { siapAntarGuest } from "@/lib/waiter-siap-antar";
+import { FloorBadge } from "@/components/garage/floor-badge";
 import { SettingsDrawer } from "./waiter-view-settings-drawer";
 import { TableDetailDrawer } from "./waiter-view-table-detail-drawer";
 import { WaiterOfflineBanner } from "./waiter-offline-banner";
@@ -154,6 +159,10 @@ export function WaiterView({ me }: Props) {
     "all" | "unpaid" | "paid" | "mixed" | "needs_clean" | "ready"
   >("all");
   const [activeBoard, setActiveBoard] = useState<WaiterBoardTab>("tables");
+  // Siap Antar: tiket Bar/Dapur (null = belum pernah termuat) + filter lantai peta meja.
+  const [readyTickets, setReadyTickets] = useState<KitchenOrder[]>([]);
+  const [deliveringTicket, setDeliveringTicket] = useState<string | null>(null);
+  const [floorFilter, setFloorFilter] = useState<number | "all">("all");
   const [settingsOpen, setSettingsOpen] = useState(false);
   // Sheet "Pesankan": pilih nomor meja lalu buka menu digital mode waiter.
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -177,16 +186,17 @@ export function WaiterView({ me }: Props) {
     if (!silent) setLoading(true);
     inFlightRef.current = true;
     try {
-      // Antaran diurus Bar/Dapur (helper tap "Diambil oleh"), jadi waiter tidak
-      // lagi memuat tiket siap antar — cukup meja & panggilan pelanggan.
-      const [tb, sr] = await Promise.all([
+      // Tiket siap antar (tab Siap Antar, per lantai). Gagal memuat → null: daftar lama tetap.
+      const [tb, sr, tk] = await Promise.all([
         fetchJson<TableLiveRow[]>("/api/waiter/tables"),
         // Gagal memuat panggilan → null: daftar lama tetap tampil (dulu dikosongkan lalu semua
         // panggilan lama muncul lagi sebagai "baru" + bunyi/toast ganda saat sinkron berikutnya).
         fetchJson<ServiceRequest[]>("/api/waiter/service-requests").catch(() => null),
+        fetchJson<KitchenOrder[]>("/api/waiter/tickets").catch(() => null),
       ]);
       setError(null);
       setTables(tb);
+      if (tk) setReadyTickets(tk);
       setLastSyncedAt(new Date());
       if (sr === null) return;
       setServiceReqs(sr);
@@ -242,6 +252,23 @@ export function WaiterView({ me }: Props) {
       }
     },
     [toast],
+  );
+
+  const deliverTicket = useCallback(
+    async (ticket: KitchenOrder) => {
+      setDeliveringTicket(ticket.id);
+      try {
+        await fetchJson(`/api/waiter/tickets/${encodeURIComponent(ticket.id)}/deliver`, { method: "POST" });
+        setReadyTickets((current) => current.filter((row) => row.id !== ticket.id));
+        toast.push({ tone: "success", title: `${ticket.table} diantar`, body: siapAntarGuest(ticket) ?? "Pesanan ditandai sudah diantar.", ttl: 2400 });
+      } catch (err) {
+        toast.push({ tone: "error", title: "Belum bisa ditandai", body: err instanceof Error ? err.message : "Coba lagi." });
+      } finally {
+        setDeliveringTicket(null);
+        void loadAll(true);
+      }
+    },
+    [loadAll, toast],
   );
 
   // Kembali dari menu Pesankan dengan tombol Back: browser memulihkan halaman dari cache (bfcache)
@@ -462,6 +489,7 @@ export function WaiterView({ me }: Props) {
       ),
     [tables],
   );
+  const deliverCount = useMemo(() => siapAntarCount(readyTickets, me.user.id), [readyTickets, me.user.id]);
   const billRequests = useMemo(
     () => tables.filter((t) => hasAwaitingPaymentBill(t)).length,
     [tables],
@@ -492,9 +520,14 @@ export function WaiterView({ me }: Props) {
     return buckets;
   }, [tables]);
 
+  const floorsPresent = useMemo(
+    () => [...new Set(tables.map((t) => t.floor).filter((f): f is number => typeof f === "number" && f > 0))].sort((a, b) => a - b),
+    [tables],
+  );
   const filteredTables = useMemo(() => {
-    if (tableFilter === "all") return tables;
-    return tables.filter((t) => {
+    const onFloor = floorFilter === "all" ? tables : tables.filter((t) => t.floor === floorFilter);
+    if (tableFilter === "all") return onFloor;
+    return onFloor.filter((t) => {
       const open = hasOpenBill(t) ? Math.max(1, t.openBillCount ?? 0) : 0;
       const paid = t.paidBillCount ?? 0;
       const needsClean = t.needsCleaning || t.status === "needs_cleaning";
@@ -513,7 +546,7 @@ export function WaiterView({ me }: Props) {
           return true;
       }
     });
-  }, [tables, tableFilter]);
+  }, [tables, tableFilter, floorFilter]);
 
   const urgentTables = useMemo(
     () =>
@@ -707,9 +740,10 @@ export function WaiterView({ me }: Props) {
       </button>
 
       {/* Tab ringkas: peta meja / tagihan. Pengaturan lewat ikon di header. */}
-      <div className="grid grid-cols-2 gap-1 rounded-lg border border-garage-line bg-garage-bg-1 p-1" role="tablist" aria-label="Tampilan waiter">
+      <div className="grid grid-cols-3 gap-1 rounded-lg border border-garage-line bg-garage-bg-1 p-1" role="tablist" aria-label="Tampilan waiter">
         {[
           { key: "tables" as const, label: "Peta meja", icon: <CircleDot size={16} />, count: null },
+          { key: "deliver" as const, label: "Siap Antar", icon: <PackageCheck size={16} />, count: deliverCount },
           { key: "bills" as const, label: "Tagihan", icon: <ReceiptText size={16} />, count: billRequests },
         ].map((item) => (
           <button
@@ -718,7 +752,7 @@ export function WaiterView({ me }: Props) {
             role="tab"
             aria-selected={activeBoard === item.key}
             onClick={() => setActiveBoard(item.key)}
-            className={`flex min-h-11 items-center justify-center gap-2 rounded-md text-[13px] font-bold transition ${
+            className={`flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-md px-1 text-[13px] font-bold leading-tight transition ${
               activeBoard === item.key ? "bg-white/12 text-white ring-1 ring-white/25" : "text-garage-dim hover:bg-white/[0.05] hover:text-white"
             }`}
           >
@@ -734,7 +768,15 @@ export function WaiterView({ me }: Props) {
       </div>
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
-        {activeBoard === "tables" ? (
+        {activeBoard === "deliver" ? (
+          <WaiterSiapAntar
+            tickets={readyTickets}
+            meId={me.user.id}
+            now={lastSyncedAt}
+            deliveringTicket={deliveringTicket}
+            onDeliver={(ticket) => void deliverTicket(ticket)}
+          />
+        ) : activeBoard === "tables" ? (
           <section className="min-w-0 space-y-3" aria-label="Peta meja">
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
               <h2 className="text-[13px] font-bold uppercase tracking-[0.14em] text-white">Peta meja</h2>
@@ -748,6 +790,27 @@ export function WaiterView({ me }: Props) {
                 ))}
               </ul>
             </div>
+
+            {floorsPresent.length > 1 ? (
+              <div className="flex gap-2" role="group" aria-label="Filter lantai">
+                {(["all", ...floorsPresent] as const).map((floor) => {
+                  const active = floorFilter === floor;
+                  return (
+                    <button
+                      key={floor}
+                      type="button"
+                      onClick={() => setFloorFilter(floor)}
+                      aria-pressed={active}
+                      className={`inline-flex min-h-11 flex-1 items-center justify-center rounded-md px-3 text-[13px] font-bold ring-1 transition sm:flex-none ${
+                        active ? "bg-white/12 text-white ring-white/35" : "bg-white/[0.03] text-garage-dim ring-white/12 hover:bg-white/[0.07] hover:text-white"
+                      }`}
+                    >
+                      {floor === "all" ? "Semua lantai" : `Lantai ${floor}`}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
 
             {/* Filter: HP digeser ke samping (bayangan kanan = masih ada), desktop 1 baris. */}
             <div className="relative">
@@ -817,6 +880,8 @@ export function WaiterView({ me }: Props) {
                   const acting = actingTable === row.tableNumber;
                   const glow = recentlyCleaned.has(row.tableNumber);
                   const showDuration = Boolean(row.currentOrderId) && row.timerMinutes > 0 && !row.staleFromPreviousDay;
+                  // Nama tamu bill aktif (bukan "Meja 07 · Nama · Waiter").
+                  const guestName = hasOpenBill(row) ? siapAntarGuest({ customerName: row.customerName, table: row.tableLabel }) : null;
                   return (
                     <div
                       key={row.tableNumber}
@@ -844,6 +909,11 @@ export function WaiterView({ me }: Props) {
                           <span className={`size-1.5 shrink-0 rounded-full ${tone.dot}`} aria-hidden />
                           <span className="line-clamp-2">{tone.label}</span>
                         </span>
+                        {guestName ? (
+                          <span className="truncate text-[12px] font-bold leading-tight text-white" title={guestName}>
+                            {guestName}
+                          </span>
+                        ) : null}
                         {(row.billTotal ?? row.total) > 0 ? (
                           <span className="truncate font-mono text-[11px] font-semibold leading-tight text-white">
                             {formatRupiah(row.billTotal ?? row.total)}
@@ -921,6 +991,7 @@ export function WaiterView({ me }: Props) {
                         className={`flex min-h-14 w-full items-center gap-3 rounded-lg border p-2.5 text-left transition hover:bg-white/[0.04] ${tone.card}`}
                       >
                         <TablePlate number={row.tableNumber} size="sm" />
+                        <FloorBadge floor={row.floor} />
                         <span className="min-w-0 flex-1">
                           <span className={`block text-[13px] font-bold ${tone.labelColor}`}>{tone.label}</span>
                           <span className="block truncate text-[12px] text-garage-dim">
@@ -949,6 +1020,7 @@ export function WaiterView({ me }: Props) {
                   className="flex min-h-14 w-full items-center gap-2.5 rounded-md bg-garage-bg-2 p-2 text-left ring-1 ring-garage-line transition hover:ring-white/35"
                 >
                   <TablePlate number={row.tableNumber} size="sm" />
+                  <FloorBadge floor={row.floor} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13px] font-semibold text-white">{urgentReason(row)}</span>
                     <span className="block truncate text-[12px] text-garage-dim">

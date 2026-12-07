@@ -39,6 +39,7 @@ import {
   type ToastInput,
 } from "./waiter-view-helpers";
 import { TablePlate } from "@/components/garage/table-plate";
+import { FloorBadge } from "@/components/garage/floor-badge";
 
 // Status tiket produksi per station. Item mewarisi status station-nya (status
 // per item tidak ada di data). null = order belum masuk dapur/bar.
@@ -433,7 +434,8 @@ export function TableDetailDrawer({
           <div className="flex min-w-0 items-center gap-3">
             <TablePlate number={row.tableNumber} size="lg" />
             <div className="min-w-0">
-            <h2 className="sr-only">{row.tableLabel}</h2>
+            <h2 className="sr-only">{row.floor ? `Lantai ${row.floor} · ` : ""}{row.tableLabel}</h2>
+            <FloorBadge floor={row.floor} size="lg" />
             <span className={`inline-flex items-center gap-1.5 rounded-full bg-black/30 px-2.5 py-1 text-[12px] font-bold ring-1 ring-white/10 ${tone.labelColor}`}>
               <span className={`size-2 rounded-full ${tone.dot}`} aria-hidden />
               {tone.label}

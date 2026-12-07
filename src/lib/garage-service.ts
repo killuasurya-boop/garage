@@ -82,6 +82,7 @@ import {
   normalizeProductionStation,
   productionStationLabel,
   type ProductionStation,
+  splitOrderIdentity,
 } from "@/lib/garage-production-rules";
 import {
   cancelProductionForOrder,
@@ -13472,7 +13473,7 @@ async function notifyReadyToDeliver(
   const stationName = (station: string | null) => (normalizeProductionStation(station) === "Bar" ? "Bar" : "Dapur");
   const pending = siblings.filter((row) => row.status === "queue" || row.status === "cooking").map((row) => stationName(row.station));
   const floor = floorForTable(ticket.tableLabel, await outletFloorMap(order.outletId ?? garage.profile.outlet.id));
-  const guest = ticket.customerName?.trim() || null;
+  const guest = ticket.customerName?.trim() ? splitOrderIdentity(ticket.customerName, ticket.tableLabel).customer : null;
   await notifyStaff({
     outletId: order.outletId ?? garage.profile.outlet.id,
     audience: waiter ? "user" : "waiter",

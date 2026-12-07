@@ -1,13 +1,13 @@
 // Badge lantai di titik antar (papan Bar/Dapur, Waiter). Selalu teks "LT n"; warna hanya pembeda tambahan:
-// Lt 1 amber, lantai lain chrome. Tanpa lantai (takeaway) → tidak dirender.
+// Lt 1 amber pekat, lantai lain chrome pekat (teks gelap, kontras AA). Tanpa lantai (takeaway) → tidak dirender.
 import { floorLabel } from "@/lib/table-floor";
 
 export function FloorBadge({ floor, size = "md" }: { floor: number | null | undefined; size?: "md" | "lg" }) {
   if (!floor) return null;
   const tone =
     floor === 1
-      ? "border-[#f5a742]/80 bg-[#f5a742]/15 text-[#ffc677]"
-      : "border-[#d4d4d8]/70 bg-[#d4d4d8]/12 text-[#f4f4f5]";
+      ? "border-[#f5a742] bg-[#f5a742] text-[#1a1000]"
+      : "border-[#d4d4d8] bg-[#d4d4d8] text-[#111113]";
   const box = size === "lg" ? "h-7 px-2 text-[14px]" : "h-6 px-1.5 text-[12px]";
   return (
     <span

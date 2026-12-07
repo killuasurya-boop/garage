@@ -400,6 +400,7 @@ export type MemberProfile = {
   flag: string;
   multiplier: number;
   perks: string[];
+  redeemEnabled?: boolean;
   annualSpend?: number;
   birthday?: string | null;
   referralCode?: string | null;

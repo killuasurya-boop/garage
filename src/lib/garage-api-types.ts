@@ -99,6 +99,8 @@ export type DashboardData = {
 export type KitchenOrder = {
   id: string;
   table: string;
+  // Diisi /api/waiter/tickets: lantai meja (null = tanpa meja).
+  floor?: number | null;
   channel: string;
   station: string;
   status: string;
@@ -154,6 +156,8 @@ export type ProductionTicketView = {
   customerName: string | null;
   identity: string;
   table: string;
+  // Lantai meja (konfigurasi outlet / bawaan 01–25 = 1); null = tanpa meja (takeaway).
+  floor?: number | null;
   channel: string;
   station: "Bar" | "Food";
   status: "queue" | "cooking" | "ready" | string;

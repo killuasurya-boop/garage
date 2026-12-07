@@ -58,6 +58,7 @@ import {
   tableLabelFor,
   tableNumberFromLabel,
 } from "@/lib/garage-tables";
+import { floorForTable, floorLabel } from "@/lib/table-floor";
 import { GARAGE_LOCATION } from "@/lib/garage-location";
 import {
   type KitchenTargetGroup,
@@ -7040,6 +7041,12 @@ export async function getOutletTables(outletId?: string | null): Promise<{
   return { outletId: resolved, configured: rows.length > 0, maxTableNumber: MAX_TABLE_NUMBER, tables };
 }
 
+/** Peta lantai per nomor meja ("07" → 1) untuk titik antar; konfigurasi outlet menang, sisanya bawaan. */
+export async function outletFloorMap(outletId?: string | null): Promise<Map<string, number>> {
+  const { tables } = await getOutletTables(outletId);
+  return new Map(tables.map((table) => [table.tableNumber, table.floor]));
+}
+
 export async function getActiveTableNumbers(outletId?: string | null) {
   const { tables } = await getOutletTables(outletId);
   return tables.filter((table) => table.active).map((table) => table.tableNumber);
@@ -13464,14 +13471,16 @@ async function notifyReadyToDeliver(
     .where(and(eq(kitchenTickets.orderId, ticket.orderId), ne(kitchenTickets.id, ticket.id)));
   const stationName = (station: string | null) => (normalizeProductionStation(station) === "Bar" ? "Bar" : "Dapur");
   const pending = siblings.filter((row) => row.status === "queue" || row.status === "cooking").map((row) => stationName(row.station));
+  const floor = floorForTable(ticket.tableLabel, await outletFloorMap(order.outletId ?? garage.profile.outlet.id));
+  const guest = ticket.customerName?.trim() || null;
   await notifyStaff({
     outletId: order.outletId ?? garage.profile.outlet.id,
     audience: waiter ? "user" : "waiter",
     userId: waiter?.id ?? null,
     kind: "ready_to_deliver",
     severity: "urgent",
-    title: `${ticket.tableLabel} · ${stationName(ticket.station)} siap diantar`,
-    body: `${ticket.orderNo}${pending.length ? ` · ${[...new Set(pending)].join(" & ")} masih diproses` : " · pesanan lengkap"}`,
+    title: `${floor ? `${floorLabel(floor)} · ` : ""}${ticket.tableLabel} · ${stationName(ticket.station)} siap diantar`,
+    body: `${guest ? `${guest} · ` : ""}${ticket.orderNo}${pending.length ? ` · ${[...new Set(pending)].join(" & ")} masih diproses` : " · pesanan lengkap"}`,
     url: "/os?module=waiter",
     orderId: ticket.orderId,
     dedupKey: `ready_to_deliver:${ticket.id}:${ticket.handoverAt.getTime()}`,

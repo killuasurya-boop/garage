@@ -114,17 +114,18 @@ import {
 import { assertFinanceDayOpen } from "@/lib/finance-closing";
 import {
   CASH_DRAWER_FIELD_LABELS,
-  CASH_DRAWER_GROUP_LABELS,
-  CASH_DRAWER_GROUP_ORDER,
   cashDrawerDelta,
   cashDrawerGroupOf,
   cashDrawerNeedsApproval,
   DEPOSIT_ACCOUNT_LABEL,
   DEPOSIT_ACCOUNTS,
+  misfiledKasbonMessage,
   resolveCashDrawerCategory,
   type CashDrawerCategory,
   type DepositAccount,
 } from "@/lib/cash-drawer";
+import { isShiftCloseDepositMovement, summarizeShiftMovements } from "@/lib/shift-movement-totals";
+import { waiterDepositOutcome } from "@/lib/waiter-cash";
 
 export { DEFAULT_APP_SETTINGS, type AppSettings };
 
@@ -286,6 +287,7 @@ import { notifyingProduction, publishProductionChange } from "@/lib/production-e
 import { menuTargetMinutes } from "@/lib/production-sla";
 import {
   channelGroupOf,
+  isStaffOrderPayment,
   ORDER_STATUSES_FOR_PAYMENT_STATUS,
   paymentBalance,
   paymentStatusOf,
@@ -1224,6 +1226,8 @@ function customerOrderResponse(
     cashReceivedAt,
     cashDepositedAt,
     cashierConfirmedAt,
+    // Fase 1.6: setoran waiter lebih dari tagihan (kembalian belum diberikan).
+    waiterCashOver: typeof metadata.cashOver === "number" && metadata.cashOver > 0 ? metadata.cashOver : null,
     // Tagihan dibuat staf (Bayar nanti/waiter): metode bayar belum dipilih pelanggan.
     staffOrder: metadata.staffOrder === true,
     // Menu digital V3: Final Bayar wajib referensi BNI + centang cek BNI (F3).
@@ -11532,10 +11536,12 @@ async function updateCustomerOrderStatusImpl(
 
         const cashDeposited = input.cashDeposited ?? 0;
         const previousCashReceived = numberFromMetadata(payment.metadata, "cashReceived");
+        // Fase 1.6: setoran lebih dari tagihan ditandai (cashOver), tidak lagi diam-diam dianggap pas.
+        const deposit = waiterDepositOutcome(cashDeposited, order.total);
         const metadata = {
           ...payment.metadata,
-          cashFlowStatus:
-            cashDeposited >= order.total ? "handed_to_cashier" : "cash_discrepancy",
+          cashFlowStatus: deposit.cashFlowStatus,
+          cashOver: deposit.cashOver || null,
           waiterDepositedBy: garage.user.id,
           waiterDepositedByName: garage.user.name,
           waiterDepositedAt: now.toISOString(),
@@ -11573,6 +11579,22 @@ async function updateCustomerOrderStatusImpl(
       // Delivery = QRIS saja: tanpa metode dikirim jangan jatuh ke metode lama/Tunai (S11).
       const confirmingMethod =
         input.paymentMethod?.trim() || (order.fulfillment === "delivery" ? "QRIS" : latestPayment?.method || "Cash");
+      // Fase 1.2 (owner 10 Des 2026): Bayar nanti kasir/waiter menyimpan "Cash" hanya sebagai isian sementara.
+      // Melunasinya wajib menyebut metode yang benar-benar diterima — tidak pernah jatuh ke Tunai diam-diam
+      // (bayar QRIS tercatat Tunai = laci kurang, BNI lebih). Uang tunai yang sudah dicatat waiter = memang tunai.
+      if (
+        order.status !== "paid" &&
+        order.status !== "completed" &&
+        !input.paymentMethod?.trim() &&
+        order.fulfillment !== "delivery" &&
+        latestMetadata.staffOrder === true &&
+        !latestCashFlowStatus &&
+        (!latestPayment?.method || latestPayment.method === "Cash")
+      ) {
+        throw Object.assign(new Error("Pilih metode bayar sesuai uang yang diterima (Tunai / QRIS / Transfer)."), {
+          code: "PAYMENT_METHOD_REQUIRED",
+        });
+      }
       const confirmingIsCash = isCashMethod(confirmingMethod);
       // Tender guard (PRD §09.2): referensi QRIS/transfer dicek ganda; QRIS
       // wajib referensi bila diaktifkan Owner. Hanya saat benar-benar melunasi.
@@ -11587,6 +11609,13 @@ async function updateCustomerOrderStatusImpl(
       // (referensi pelanggan tidak dihitung) + centang cek BNI; selain itu ditolak sebelum apa pun disimpan.
       const digitalMenuOrder = existingPayments.some((payment) => isDigitalMenuOrderPayment(payment.metadata));
       if (digitalMenuOrder && order.status !== "paid" && order.status !== "completed") {
+        // Fase 1.3 (owner 10 Des 2026): menu digital V3 hanya QRIS/Transfer/DANA — tunai ditolak server,
+        // bukan hanya disembunyikan UI (klien lama / agen tidak bisa menaruh uang menu digital di laci).
+        if (confirmingIsCash) {
+          throw Object.assign(new Error("Pesanan menu digital dibayar QRIS/Transfer/DANA, bukan tunai."), {
+            code: "DIGITAL_MENU_PAYMENT_METHOD",
+          });
+        }
         const verificationError = digitalMenuVerificationError({
           cashierReference: input.paymentReference,
           bniChecked: input.bniChecked,
@@ -17626,6 +17655,8 @@ async function prepareCashMovement(input: CashMovementInput, garage: GarageSessi
   if (!description || description.length < 3) {
     throw new CashMovementError("DESCRIPTION_REQUIRED", "Deskripsi wajib diisi (min. 3 huruf).");
   }
+  const kasbonMisfiled = misfiledKasbonMessage(def, description, input.note, input.counterparty);
+  if (kasbonMisfiled) throw new CashMovementError("KASBON_CATEGORY_REQUIRED", kasbonMisfiled);
   const prepared: PreparedCashMovement = {
     def,
     type: def.direction,
@@ -18571,6 +18602,7 @@ function cashMovementSelect() {
     depositConfirmedAt: cashMovements.depositConfirmedAt,
     depositBankRef: cashMovements.depositBankRef,
     depositConfirmedByName: movementDepositConfirmer.name,
+    ledgerEntryId: cashMovements.ledgerEntryId,
   };
 }
 
@@ -18637,6 +18669,8 @@ function shapeCashMovement(row: CashMovementSelectRow, hideBalance: boolean) {
     depositConfirmedAt: iso(row.depositConfirmedAt),
     depositBankRef: row.depositBankRef ?? null,
     depositConfirmedByName: row.depositConfirmedByName ?? null,
+    /** Baris buku kas yang dibuat gerakan ini (untuk memisahkan setoran tutup shift). */
+    ledgerEntryId: row.ledgerEntryId ?? null,
   };
 }
 
@@ -20913,6 +20947,9 @@ export type CashSessionTransactionsResult = {
     finalDecidedAt: string | null;
     /** Yang melihat = pemilik shift (buka/tutup) → Manajer tidak boleh memverifikasi sendiri. */
     viewerOwnsShift: boolean;
+    /** Modal ditinggal di laci & nominal disetor saat tutup (null selama shift buka). */
+    floatLeft: number | null;
+    depositAmount: number | null;
   };
   orders: Array<{
     id: string;
@@ -20928,6 +20965,8 @@ export type CashSessionTransactionsResult = {
     customerName: string | null;
     createdAt: string;
     payments: Array<{ method: string; amount: number; status: string; cashSessionId?: string | null }>;
+    /** Tagihan buatan staf (Bayar nanti/waiter), Fase 1.7. */
+    staffOrder: boolean;
   }>;
 };
 
@@ -21014,6 +21053,8 @@ export async function getCashSessionTransactions(
     string,
     Array<{ id: string; method: string; amount: number; status: string; cashSessionId: string | null }>
   >();
+  /** Tagihan buatan staf (Bayar nanti/waiter) — label laporan "Dine-in kasir/waiter", bukan "QR Table" (Fase 1.7). */
+  const staffOrderIds = new Set<string>();
   if (orderIds.length) {
     const paymentRows = await db
       .select({
@@ -21023,6 +21064,7 @@ export async function getCashSessionTransactions(
         amount: payments.amount,
         status: payments.status,
         cashSessionId: payments.cashSessionId,
+        metadata: payments.metadata,
       })
       .from(payments)
       .where(inArray(payments.orderId, orderIds));
@@ -21031,6 +21073,7 @@ export async function getCashSessionTransactions(
       const list = paymentMap.get(p.orderId) ?? [];
       list.push({ id: p.id, method: p.method, amount: p.amount, status: p.status, cashSessionId: p.cashSessionId });
       paymentMap.set(p.orderId, list);
+      if (isStaffOrderPayment(p)) staffOrderIds.add(p.orderId);
     }
   }
 
@@ -21065,12 +21108,16 @@ export async function getCashSessionTransactions(
       finalStatus: session.session.finalStatus,
       finalNote: session.session.finalNote,
       finalDecidedAt: session.session.finalDecidedAt?.toISOString() ?? null,
+      /** Modal ditinggal di laci & nominal disetor saat tutup (null selama shift buka). */
+      floatLeft: session.session.floatLeft ?? null,
+      depositAmount: session.session.depositAmount ?? null,
       viewerOwnsShift: session.session.openedBy === cashierUserId || session.session.closedBy === cashierUserId,
     },
     orders: orderRows.map((o) => ({
       ...o,
       createdAt: o.createdAt.toISOString(),
       payments: paymentMap.get(o.id) ?? [],
+      staffOrder: staffOrderIds.has(o.id),
     })),
   };
 }
@@ -21121,28 +21168,6 @@ export async function getCashSessionSummary(
     .where(and(eq(payments.cashSessionId, sessionId), eq(payments.status, "captured")));
   const cashSales = Number(cashSalesRow?.total ?? 0);
 
-  // Hanya `recorded` yang menggerakkan uang; pengajuan/ditolak/dibatalkan tidak.
-  const movementRows = await listCashMovementsForSession(sessionId);
-  const recordedMovements = movementRows.filter((row) => row.status === "recorded");
-  const cashMovementTotals = {
-    cashIn: recordedMovements.filter((row) => row.type === "in").reduce((sum, row) => sum + row.amount, 0),
-    cashOut: recordedMovements.filter((row) => row.type === "out").reduce((sum, row) => sum + row.amount, 0),
-    pendingCount: movementRows.filter((row) => row.status === "pending_approval").length,
-    pendingAmount: movementRows
-      .filter((row) => row.status === "pending_approval")
-      .reduce((sum, row) => sum + row.amount, 0),
-    byGroup: CASH_DRAWER_GROUP_ORDER.map((group) => {
-      const rows = recordedMovements.filter((row) => row.group === group);
-      return {
-        group,
-        label: CASH_DRAWER_GROUP_LABELS[group],
-        cashIn: rows.filter((row) => row.type === "in").reduce((sum, row) => sum + row.amount, 0),
-        cashOut: rows.filter((row) => row.type === "out").reduce((sum, row) => sum + row.amount, 0),
-        count: rows.length,
-      };
-    }).filter((row) => row.count > 0),
-  };
-
   // Kas akhir = modal + tunai penjualan + kas masuk − kas keluar + penyesuaian
   // (refund/void tunai, pengeluaran Finance tunai, koreksi metode bayar).
   // Shift buku kas: semua dari buku kas laci, penyesuaian dirinci per jenis.
@@ -21153,6 +21178,18 @@ export async function getCashSessionSummary(
     .limit(1);
   const ledgerMode = Boolean(modeRow?.ledgerMode);
   const ledger = await getDrawerLedger(sessionId);
+
+  // Hanya `recorded` yang menggerakkan uang; pengajuan/ditolak/dibatalkan tidak.
+  // Setoran tutup shift (close_deposit) dipisah: dicatat setelah kas seharusnya beku (Fase 1.1).
+  const closingDepositLedgerIds = new Set(
+    ledger.closingLines.filter((line) => line.sourceType === "close_deposit").map((line) => line.id),
+  );
+  const movementRows = (await listCashMovementsForSession(sessionId)).map((row) => ({
+    ...row,
+    closingDeposit: isShiftCloseDepositMovement(row, closingDepositLedgerIds),
+  }));
+  const cashMovementTotals = summarizeShiftMovements(movementRows, closingDepositLedgerIds);
+
   const ledgerNet = (types: CashSourceType[]) =>
     ledger.summary.filter((row) => types.includes(row.sourceType)).reduce((sum, row) => sum + row.net, 0);
   const adjustmentTypes: CashSourceType[] = ["refund", "void", "payment_revert", "expense", "expense_cancel", "method_fix", "legacy_opening"];
@@ -21181,6 +21218,8 @@ export async function getCashSessionSummary(
       cashSales: reconciledCashSales,
       cashIn: cashMovementTotals.cashIn,
       cashOut: cashMovementTotals.cashOut,
+      /** Setoran tutup shift (dihitung setelah kas seharusnya beku; bukan kas keluar selama shift). */
+      closingDeposit: cashMovementTotals.closingDeposit,
       otherAdjustments,
       /** Rincian penyesuaian dari buku kas (refund/void, biaya Finance, koreksi metode). */
       adjustmentsBreakdown,

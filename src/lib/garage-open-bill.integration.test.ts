@@ -97,6 +97,12 @@ describe("Bayar nanti (open bill)", () => {
     const tickets = await rowsWhere(t.schema.kitchenTickets, t.schema.kitchenTickets.orderId, orderId);
     expect(tickets.map((ticket: any) => ticket.station)).toEqual(["Food"]);
 
+    // Fase 1.2: placeholder "Cash" Bayar nanti tidak pernah jadi Tunai diam-diam — metode wajib dipilih.
+    await expect(svc.updateCustomerOrderStatus(orderId, { action: "paid" }, kasir())).rejects.toMatchObject({
+      code: "PAYMENT_METHOD_REQUIRED",
+    });
+    expect((await rowsWhere(t.schema.orders, t.schema.orders.id, orderId))[0].status).not.toBe("paid");
+
     await svc.updateCustomerOrderStatus(
       orderId,
       { action: "paid", paymentMethod: "Cash", cashReceived: open.total + 7_000 },
@@ -209,5 +215,32 @@ describe("Bayar nanti (open bill)", () => {
     );
     const after = await svc.getCustomerOrderData({ scope: "unpaid", outletId });
     expect(after.some((order: any) => order.id === created.order.id)).toBe(false);
+  });
+
+  it("Fase 1.6: setoran waiter lebih dari tagihan ditandai (cashOver), tetap bisa dilunasi tunai", async () => {
+    const created = await svc.createCustomerOrder({
+      orderType: "takeaway",
+      outletId,
+      customerMode: "guest",
+      guestName: "Dodi",
+      source: "qr_takeaway",
+      staffOrder: true,
+      allowHiddenItems: true,
+      paymentMethod: "Cash",
+      items: [{ itemId: "itm-food", variantId: "reg", qty: 1 }],
+    });
+    const id = created.order.id;
+    const total = created.order.total;
+    await svc.updateCustomerOrderStatus(id, { action: "accept" }, kasir(), { openBill: true });
+    const waiter = asRole("Waiter");
+    await svc.updateCustomerOrderStatus(id, { action: "waiter_cash_received", cashReceived: total + 10_000 }, waiter);
+    await svc.updateCustomerOrderStatus(id, { action: "waiter_cash_deposited", cashDeposited: total + 5_000 }, waiter);
+    const unpaid = await svc.getCustomerOrderData({ scope: "unpaid", outletId });
+    const row = unpaid.find((order: any) => order.id === id);
+    expect(row).toMatchObject({ cashFlowStatus: "handed_to_cashier", waiterCashOver: 5_000 });
+    // Uang waiter = memang tunai: tanpa paymentMethod tidak dianggap placeholder.
+    await svc.updateCustomerOrderStatus(id, { action: "paid", cashReceived: total }, kasir());
+    const [paid] = await rowsWhere(t.schema.orders, t.schema.orders.id, id);
+    expect(paid.status).toBe("paid");
   });
 });

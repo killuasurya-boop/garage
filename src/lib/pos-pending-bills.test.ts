@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { CustomerOrder } from "@/lib/garage-api-types";
-import { ageOf, classifyPendingBill, formatAge, methodLabelOf, needsBniCheck, newlyOverdueIds, pendingBillsView, proofStatusLabel } from "@/lib/pos-pending-bills";
+import { ageOf, classifyPendingBill, formatAge, initialFinalizeMethod, methodLabelOf, needsBniCheck, newlyOverdueIds, pendingBillsView, proofStatusLabel } from "@/lib/pos-pending-bills";
 
 const NOW = Date.parse("2026-11-05T12:00:00Z"); // 19:00 WIB
 
@@ -159,5 +159,22 @@ describe("status bukti di daftar cek kasir", () => {
     expect(proofStatusLabel({ paymentProofUrl: "/x.jpg", paymentProofAt: "2026-12-03T01:00:00Z" }).label).toMatch(/diunggah/);
     expect(proofStatusLabel({ paymentProofUrl: null, paymentProofAt: "2026-12-03T01:00:00Z" }).label).toMatch(/WhatsApp/);
     expect(proofStatusLabel({ paymentProofUrl: null, paymentProofAt: null })).toEqual({ ok: false, label: "BELUM ada — jangan diterima dulu" });
+  });
+});
+
+describe("initialFinalizeMethod (Fase 1.2, owner 10 Des 2026)", () => {
+  const opts = { cashAllowed: true, qrisReady: true, allowed: ["Cash", "QRIS", "Bank Transfer", "E-Wallet"] };
+  it("Bayar nanti kasir/waiter: placeholder Cash tidak dipilih otomatis", () => {
+    expect(initialFinalizeMethod(order({ staffOrder: true, paymentMethod: "Cash" }), opts)).toBeNull();
+    expect(initialFinalizeMethod(order({ staffOrder: true, paymentMethod: null }), opts)).toBeNull();
+  });
+  it("metode yang memang dipilih tetap dipakai", () => {
+    expect(initialFinalizeMethod(order({ staffOrder: true, paymentMethod: "QRIS" }), opts)).toBe("QRIS");
+    expect(initialFinalizeMethod(order({ paymentMethod: "Cash" }), opts)).toBe("Cash");
+  });
+  it("delivery → QRIS; tanpa shift / menu digital → non-tunai", () => {
+    expect(initialFinalizeMethod(order({ fulfillment: "delivery", staffOrder: true }), opts)).toBe("QRIS");
+    expect(initialFinalizeMethod(order({ paymentMethod: "Cash" }), { ...opts, cashAllowed: false })).toBe("QRIS");
+    expect(initialFinalizeMethod(order({ paymentMethod: "Cash", digitalMenu: true }), { ...opts, qrisReady: false })).toBe("Bank Transfer");
   });
 });

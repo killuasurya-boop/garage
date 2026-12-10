@@ -188,6 +188,7 @@ export function customerOrderPaymentLabel(order: CustomerOrder) {
 export function customerOrderPaymentStatusLabel(order: CustomerOrder) {
   if (order.status === "paid" || order.paymentStatus === "captured") return "Lunas";
   if (order.cashFlowStatus === "cash_discrepancy") return "Selisih / Perlu Dicek";
+  if (order.cashFlowStatus === "handed_to_cashier" && order.waiterCashOver) return "Setoran Waiter Lebih / Cek Kembalian";
   if (order.cashFlowStatus === "handed_to_cashier") return "Menunggu Konfirmasi Kasir";
   if (order.cashFlowStatus === "held_by_waiter") return "Cash Diterima Waiter";
   if (order.cashFlowStatus === "waiting_customer_cash") return "Menunggu Cash Meja";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseQrisInput, qrisReconcile, qrisSuspectIds, suspectMethodFor, systemQrisTotal } from "./qris-reconcile";
+import { blindQrisCheck, parseQrisInput, qrisBlindAuditLabel, qrisReconcile, qrisSuspectIds, suspectMethodFor, systemQrisTotal } from "./qris-reconcile";
 
 describe("qris-reconcile", () => {
   it("menjumlah hanya metode QRIS dari ringkasan non-tunai", () => {
@@ -41,5 +41,18 @@ describe("qris-reconcile", () => {
     expect([...qrisSuspectIds(rows, { status: "system_more", diff: -65_000 })]).toEqual(["c"]);
     expect(qrisSuspectIds(rows, { status: "match", diff: 0 }).size).toBe(0);
     expect(suspectMethodFor("unknown")).toBeNull();
+  });
+});
+
+describe("cek QRIS buta (Fase 1.4)", () => {
+  it("angka sistem tidak disebut sebelum BNI diketik & Cocokkan ditekan", () => {
+    expect(qrisReconcile(468_000, null).title).not.toMatch(/468/);
+    expect(blindQrisCheck(468_000, 468_000, false)).toBeNull();
+    expect(blindQrisCheck(468_000, null, true)).toBeNull();
+    expect(blindQrisCheck(468_000, 499_000, true)).toMatchObject({ status: "bni_more", diff: 31_000 });
+  });
+  it("catatan audit mencatat angka pertama & ketik ulang", () => {
+    expect(qrisBlindAuditLabel(468_000, 468_000)).toMatch(/diketik dulu/);
+    expect(qrisBlindAuditLabel(460_000, 468_000)).toMatch(/diketik ulang/);
   });
 });

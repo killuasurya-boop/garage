@@ -109,6 +109,13 @@ describe("alur kasir (DB)", () => {
     await expect(
       svc.recordCashMovement({ type: "out", categoryKey: "kasbon", description: "Kasbon", amount: 20_000, employeeUserId: KASIR } as any, kasir()),
     ).rejects.toMatchObject({ code: "MANAGER_PIN_REQUIRED" });
+    // Fase 1.5 (10 Des 2026): kasbon lewat "Pengeluaran Lain-lain" ditolak — tanpa ACC & tidak dipotong gaji.
+    await expect(
+      svc.recordCashMovement(
+        { type: "out", categoryKey: "lain_keluar", description: "Kasbon Rani", amount: 50_000, counterparty: "Rani" } as any,
+        kasir(),
+      ),
+    ).rejects.toMatchObject({ code: "KASBON_CATEGORY_REQUIRED" });
     // Sudah keluar 300.000 + setoran 200.000 = 500.000; batas default Rp1.000.000.
     await expect(
       svc.recordCashMovement({ type: "out", categoryKey: "belanja_dapur", description: "Belanja besar", amount: 600_000 }, kasir()),

@@ -144,6 +144,20 @@ description: Aturan WAJIB uang/kas Garage OS: shift & laci, Kas Keluar/Masuk, bu
   `event_expense_void` reversal. P&L reads `event_expense_payments` (paid date +, void date −) as category `Biaya Event`
   (`non_operating`, ENGINE_VERSION 7) — never omzet. Details: skill `garage-event-lineup`.
 
+## Kas Kasir Rapi — Fase 1 (Owner 10 Des 2026, rencana `kas kasir rapi & laporan V10`)
+Audit 25 Nov–9 Des: 15 shift, 0 pas. Aturan baru (tes di file yang disebut):
+- Setoran tutup shift BUKAN kas keluar: `getCashSessionSummary` memisahkan movement yang `ledgerEntryId`-nya baris
+  `close_deposit` (pure `src/lib/shift-movement-totals.ts`) → `cashMovements.closingDeposit` / `reconciliation.closingDeposit`,
+  `cashOut` & `otherAdjustments` tanpa setoran itu (dulu baris merah palsu "Tidak ada di buku kas laci"). Movement punya flag
+  `closingDeposit`; `session.floatLeft/depositAmount` ikut di ringkasan (null selama buka). Export Excel Finance juga
+  (`not exists … source_type = 'close_deposit'`). Setoran TENGAH shift tetap kas keluar. Tes: `shift-close-deposit`.
+- Cek QRIS BUTA di form tutup shift: angka QRIS sistem baru tampil setelah kasir mengetik total BNI dan menekan "Cocokkan"
+  (`blindQrisCheck`, input terkunci; "Ketik ulang" boleh). Angka BNI pertama + ketik ulang dicatat sebagai baris checklist
+  (`qrisBlindAuditLabel`). `qrisReconcile(x, null)` tidak lagi menyebut angka sistem. Tes: `qris-reconcile.test.ts`.
+- Kasbon tidak boleh lewat "Pengeluaran Lain-lain": `misfiledKasbonMessage` (`cash-drawer.ts`, teks kasbon/kas bon/pinjam/
+  bon karyawan di deskripsi/catatan/penerima) → `CashMovementError KASBON_CATEGORY_REQUIRED` di `prepareCashMovement` + validasi
+  dialog. Hanya `lain_keluar` (kategori belanja boleh kata "pinjam"). Tes: `cash-drawer-kasbon.test.ts`, `cashier-simplify`.
+
 ## Finance Rules
 
 - Profit bersih = omzet bersih − belanja bahan (penerimaan gudang, cash lunas) − biaya tetap harian − biaya lain

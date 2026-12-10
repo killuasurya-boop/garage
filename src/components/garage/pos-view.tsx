@@ -257,7 +257,7 @@ import { PosQuickRetail } from "@/components/garage/pos/pos-quick-retail";
 import { moduleViewForPath, type PosModuleView } from "@/components/garage/pos/pos-v6-module-view";
 import { PosV6FinalizeDialog, PosV6PendingBillDetail, PosV6PendingBills } from "@/components/garage/pos/pos-v6-pending";
 import { PosV6Pairing } from "@/components/garage/pos/pos-v6-pairing";
-import { pendingBillsView, type PendingBill } from "@/lib/pos-pending-bills";
+import { initialFinalizeMethod, pendingBillsView, type PendingBill } from "@/lib/pos-pending-bills";
 import { componentLabel, groupOrderLines } from "@/lib/order-package-lines";
 import {
   idempotencyAttemptFor,
@@ -733,7 +733,8 @@ export function PosView({
   const [rejectReasonOther, setRejectReasonOther] = useState("");
   const [finalizeOrderTarget, setFinalizeOrderTarget] = useState<CustomerOrder | null>(null);
   // Final Bayar: kasir boleh ganti metode (tiap tamu bill pisahan bisa beda).
-  const [finalizeMethod, setFinalizeMethod] = useState<PaymentMethod>("Cash");
+  // null = belum dipilih (Bayar nanti): kasir wajib memilih metode sesuai uang yang diterima (Fase 1.2).
+  const [finalizeMethod, setFinalizeMethod] = useState<PaymentMethod | null>(null);
   const [finalizePending, setFinalizePending] = useState(false);
   const [finalizeError, setFinalizeError] = useState<string | null>(null);
   const [finalizeCash, setFinalizeCash] = useState("");
@@ -2623,18 +2624,14 @@ export function PosView({
   }
 
   function openFinalizeDialog(order: CustomerOrder) {
-    const method = customerOrderPaymentMethod(order);
-    const preferred =
-      order.fulfillment === "delivery"
-        ? "QRIS"
-        : (paymentMethods as readonly string[]).includes(method)
-          ? (method as PaymentMethod)
-          : "Cash";
-    // Owner tanpa shift: tunai pasti ditolak server (uang harus masuk laci) → jangan ditawarkan (K4).
-    // QRIS hanya bila gambar QRIS resmi terpasang (K11); selain itu Transfer.
-    const nonCash: PaymentMethod = qrisImageReady ? "QRIS" : "Bank Transfer";
-    // Menu digital V3: hanya QRIS/Transfer, tanpa tunai.
-    setFinalizeMethod(preferred === "Cash" && (!shiftOpen || order.digitalMenu) ? nonCash : preferred);
+    // Bayar nanti (placeholder "Cash") → belum dipilih; delivery → QRIS; Owner tanpa shift / menu digital V3 →
+    // non-tunai (QRIS hanya bila gambar QRIS resmi terpasang, K11; selain itu Transfer).
+    setFinalizeMethod(
+      initialFinalizeMethod(
+        { ...order, paymentMethod: customerOrderPaymentMethod(order) },
+        { cashAllowed: shiftOpen, qrisReady: qrisImageReady, allowed: paymentMethods },
+      ),
+    );
     setFinalizeError(null);
     setCustomerOrderError(null);
     setFinalizeCash("");
@@ -2668,6 +2665,10 @@ export function PosView({
   async function confirmFinalizeOrder() {
     if (!finalizeOrderTarget || finalizeCashShort || finalizeReferenceMissing || finalizePending) return;
     // Tunai wajib diisi (Owner, Nov 2026): kosong ≠ uang pas.
+    if (!finalizeMethod) {
+      setFinalizeError("Pilih metode bayar sesuai uang yang diterima (Tunai / QRIS / Transfer).");
+      return;
+    }
     if (finalizeMethod === "Cash" && finalizeCash === "") return;
     if (finalizeMethod === "Cash" && !shiftOpen) {
       setFinalizeError("Tunai wajib dari shift yang sedang buka (uang masuk laci). Pilih QRIS/Transfer atau Mulai Shift.");

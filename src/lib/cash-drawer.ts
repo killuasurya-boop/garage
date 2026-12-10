@@ -359,6 +359,23 @@ export function cashDrawerNeedsApproval(
   return shift.outTotalBefore + amount > shift.limit;
 }
 
+/**
+ * Kasbon yang dicatat sebagai pengeluaran biasa (owner 10 Des 2026, Fase 1.5). Contoh 9 Des: kasbon Rp50.000 dicatat
+ * "Pengeluaran Lain-lain" → masuk biaya, tidak dipotong saat gajian, dan lolos ACC. Kas keluar non-kasbon yang teksnya
+ * menyebut kasbon/pinjam/bon karyawan ditolak dengan arahan ke kategori Kasbon Karyawan.
+ */
+const KASBON_TEXT = /\bkas\s*-?\s*bon|\bpinjam(an)?\b|\bbon\s+(karyawan|staf|gaji|pegawai)\b|\bngebon\b|\bpanjar\s+gaji\b/i;
+
+export function misfiledKasbonMessage(
+  category: Pick<CashDrawerCategory, "direction" | "key">,
+  ...texts: Array<string | null | undefined>
+): string | null {
+  // Hanya "Pengeluaran Lain-lain": kategori belanja memakai kata "pinjam" untuk barang (mis. pinjam tabung gas).
+  if (category.direction !== "out" || category.key !== "lain_keluar") return null;
+  if (!texts.some((text) => text && KASBON_TEXT.test(text))) return null;
+  return "Kasbon karyawan wajib pakai kategori \"Kasbon Karyawan\" (perlu ACC, dipotong saat gajian) — bukan pengeluaran biasa.";
+}
+
 /** Kas keluar mulai nominal ini sebaiknya berfoto nota (ditandai di Kontrol Kas bila belum ada). */
 export const CASH_OUT_RECEIPT_MIN = 50_000;
 

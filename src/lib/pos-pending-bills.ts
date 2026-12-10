@@ -78,6 +78,26 @@ export function methodLabelOf(
   return "Tunai";
 }
 
+export type FinalizeMethod = "Cash" | "QRIS" | "Bank Transfer" | "E-Wallet";
+
+/**
+ * Metode awal dialog Final Bayar (owner 10 Des 2026, Fase 1.2). Bayar nanti kasir/waiter menyimpan "Cash"
+ * hanya sebagai isian sementara → TIDAK dipilih otomatis (null): kasir wajib memilih sesuai uang yang benar-benar
+ * diterima. Dulu Tunai terpilih sendiri → bayar QRIS tercatat Tunai (laci kurang, BNI lebih).
+ */
+export function initialFinalizeMethod(
+  order: Pick<CustomerOrder, "paymentMethod" | "staffOrder" | "fulfillment" | "digitalMenu">,
+  options: { cashAllowed: boolean; qrisReady: boolean; allowed: readonly string[] },
+): FinalizeMethod | null {
+  if (order.fulfillment === "delivery") return "QRIS";
+  if (methodLabelOf(order) === "Belum dipilih") return null;
+  const method = (order.paymentMethod ?? "").trim();
+  const preferred: FinalizeMethod = options.allowed.includes(method) ? (method as FinalizeMethod) : "Cash";
+  // Owner tanpa shift / menu digital V3: tunai pasti ditolak server → pakai non-tunai.
+  if (preferred === "Cash" && (!options.cashAllowed || order.digitalMenu)) return options.qrisReady ? "QRIS" : "Bank Transfer";
+  return preferred;
+}
+
 export function laneOf(method: PendingMethodLabel): PendingLane {
   return method === "QRIS" || method === "Transfer" || method === "E-Wallet" || method === "DANA" ? "digital" : "cash";
 }

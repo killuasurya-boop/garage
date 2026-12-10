@@ -198,6 +198,10 @@ describe("Menu digital V3 F3 — verifikasi pembayaran BNI", () => {
     await expect(
       svc.updateCustomerOrderStatus(created.order.id, { action: "paid", paymentMethod: "QRIS", paymentReference: "BNI-V3-1001" }, as("Kasir")),
     ).rejects.toMatchObject({ code: "DIGITAL_MENU_BNI_CHECK_REQUIRED" });
+    // Fase 1.3: tunai ditolak server untuk order menu digital (bukan hanya disembunyikan UI).
+    await expect(
+      svc.updateCustomerOrderStatus(created.order.id, { action: "paid", paymentMethod: "Cash", cashReceived: 999_999 }, as("Kasir")),
+    ).rejects.toMatchObject({ code: "DIGITAL_MENU_PAYMENT_METHOD" });
     expect(await ticketsFor(created.order.id)).toHaveLength(0);
     expect((await orderRow(created.order.id)).status).toBe("awaiting_payment");
   });

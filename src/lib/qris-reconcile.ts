@@ -49,8 +49,9 @@ export function qrisReconcile(systemTotal: number, bniTotal: number | null): Qri
       diff: 0,
       systemTotal,
       bniTotal,
-      title: `QRIS tercatat ${rupiah(systemTotal)}`,
-      detail: "Isi total QRIS di aplikasi BNI untuk dicocokkan sebelum menghitung laci.",
+      // Cek buta (Fase 1.4): angka sistem TIDAK disebut sebelum kasir mengetik total BNI.
+      title: "Ketik total QRIS di aplikasi BNI",
+      detail: "Isi total QRIS di aplikasi BNI lalu tekan Cocokkan, sebelum menghitung laci.",
     };
   }
   const diff = bniTotal - systemTotal;
@@ -84,6 +85,22 @@ export function qrisReconcile(systemTotal: number, bniTotal: number | null): Qri
     detail:
       "Biasanya pelanggan bayar TUNAI tapi tercatat QRIS (laci nanti terlihat LEBIH), atau pembayaran QRIS gagal/belum masuk. Cek transaksi QRIS dengan nominal itu di mutasi BNI.",
   };
+}
+
+/**
+ * Cek QRIS buta (owner 10 Des 2026, Fase 1.4): angka QRIS sistem baru dibandingkan/ditampilkan setelah kasir
+ * mengetik total dari aplikasi BNI dan menekan "Cocokkan". Kalau angka sistem tampil lebih dulu, kasir cenderung
+ * menyalin angka itu tanpa membuka BNI → salah tekan Tunai/QRIS tidak pernah ketahuan.
+ */
+export function blindQrisCheck(systemTotal: number, bniTotal: number | null, revealed: boolean): QrisReconcile | null {
+  if (!revealed || bniTotal == null) return null;
+  return qrisReconcile(systemTotal, bniTotal);
+}
+
+/** Catatan audit cek buta (disimpan di checklist tutup shift). */
+export function qrisBlindAuditLabel(firstEntry: number, finalEntry: number) {
+  const base = `QRIS dicocokkan buta: BNI diketik dulu ${rupiah(firstEntry)}`;
+  return finalEntry === firstEntry ? base : `${base}, diketik ulang jadi ${rupiah(finalEntry)}`;
 }
 
 /** Metode yang kemungkinan salah tekan untuk status ini (untuk menyorot transaksi). */

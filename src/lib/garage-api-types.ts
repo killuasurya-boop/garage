@@ -725,6 +725,8 @@ export type CustomerOrder = {
   cashDepositedAt: string | null;
   cashierConfirmedAt: string | null;
   /** Tagihan dibuat staf ("Bayar nanti"/waiter) — metode bayar belum dipilih pelanggan. */
+  /** Setoran waiter lebih dari tagihan (Fase 1.6). */
+  waiterCashOver?: number | null;
   staffOrder?: boolean;
   /** Order pelanggan menu digital V3: Final Bayar wajib referensi BNI + centang "sudah dicek di BNI Merchant". */
   digitalMenu?: boolean;

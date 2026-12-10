@@ -51,6 +51,7 @@ import {
   cashDrawerCategory,
   cashDrawerNeedsApproval,
   formatRupiahInput,
+  misfiledKasbonMessage,
   parseRupiahInput,
   type CashDrawerCategory,
   type CashDrawerDirection,
@@ -249,6 +250,9 @@ function CashMovementForm({
         if (field === "employee" && !values.employeeUserId) next.employeeUserId = "Pilih karyawan.";
         if (field === "depositAccount" && !values.depositAccount) next.depositAccount = "Pilih rekening tujuan setoran.";
       }
+      // Fase 1.5: kasbon lewat "Pengeluaran Lain-lain" ditolak (kasbon perlu ACC & dipotong saat gajian).
+      const kasbonMisfiled = misfiledKasbonMessage(def, values.description, values.note, values.counterparty);
+      if (kasbonMisfiled) next.description = kasbonMisfiled;
       if (def.key === "bayar_kasbon" && values.employeeUserId && Number.isFinite(amount)) {
         const employee = options?.employees.find((row) => row.userId === values.employeeUserId);
         if (employee && amount > employee.outstandingAdvance) {

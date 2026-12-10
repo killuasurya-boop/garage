@@ -58,6 +58,14 @@ test("3. tutup shift: hitung sekali, modal ditinggal, setoran BNI masuk antrean"
   const dialog = page.getByRole("dialog", { name: /Tutup \/ Ganti Shift Kasir/ });
   await expect(dialog).toBeVisible();
 
+  // Fase 1.4 (10 Des 2026): cek QRIS buta — angka sistem baru tampil setelah total BNI diketik & "Cocokkan".
+  await dialog.getByTestId("close-qris-input").fill("5000");
+  await expect(dialog.getByTestId("close-qris-status")).toHaveCount(0);
+  await expect(dialog.getByText(/QRIS tercatat Rp/)).toHaveCount(0);
+  await dialog.getByTestId("close-qris-check").click();
+  await expect(dialog.getByTestId("close-qris-status")).toHaveAttribute("data-status", "match", { timeout: 60_000 });
+  await expect(dialog.getByTestId("close-qris-input")).not.toBeEditable();
+
   // Laci = modal 100.000 + tunai 5.000 (QRIS tidak masuk laci).
   await dialog.getByTestId("close-denom-100000").fill("1");
   await dialog.getByTestId("close-denom-5000").fill("1");

@@ -188,6 +188,15 @@ description: Aturan WAJIB modul POS Garage OS: kasir, keranjang, order/invoice a
   bervoucher (klien lama/antrean offline) ditolak server dengan pesan jelas. Potongan yang tersisa: diskon kasir manual
   (+ approval) dan tukar poin member. `qrPromoDiscount` selalu 0; isian Promo QR & cap voucher dihapus dari Pengaturan.
 
+- Kontrol salah tekan (Owner 10 Des 2026, Fase 1 kas kasir rapi):
+  - Final Bayar Bayar nanti/waiter TIDAK memilih Tunai otomatis: `initialFinalizeMethod` (`pos-pending-bills.ts`) → null untuk
+    placeholder `staffOrder`; dialog menampilkan "Pilih metode bayar dulu" dan tombol terkunci. Server: placeholder staffOrder tanpa
+    `paymentMethod` (dan tanpa uang waiter) → `PAYMENT_METHOD_REQUIRED`. Delivery tetap QRIS.
+  - Order menu digital: Tunai ditolak SERVER (`DIGITAL_MENU_PAYMENT_METHOD`), bukan hanya disembunyikan UI.
+  - Setoran waiter > tagihan: status tetap `handed_to_cashier`, metadata `cashOver` → DTO `waiterCashOver`, peringatan di
+    Final Bayar & label "Setoran Waiter Lebih" (`src/lib/waiter-cash.ts`).
+  - Laporan: tagihan buatan staf (payment metadata `staffOrder`) = grup `pos_dine_in` "Dine-in kasir/waiter", bukan
+    "Menu digital (meja)"/"QR Table" (`channelGroupOf({ staffOrder })`, `isStaffOrderPayment`); kolom `source` tidak diubah.
 - Menu digital V3 (Des 2026): order pelanggan menu digital (`CustomerOrder.digitalMenu`) hanya QRIS/Transfer, tidak bisa
   Terima/Bayar nanti sebelum lunas, Final Bayar wajib referensi BNI diketik kasir + centang cek BNI. UI (Des 2026): tombol
   Terima TIDAK ditampilkan untuk order `digitalMenu` (`canAcceptCustomerOrder`), tombol Final Bayar diberi label "Cek Bayar & Terima"

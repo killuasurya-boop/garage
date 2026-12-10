@@ -243,4 +243,28 @@ describe("Bayar nanti (open bill)", () => {
     const [paid] = await rowsWhere(t.schema.orders, t.schema.orders.id, id);
     expect(paid.status).toBe("paid");
   });
+
+  it("Fase 1.2 (review #300): dine-in Bayar nanti (waiting_customer_cash) juga wajib pilih metode", async () => {
+    const created = await svc.createCustomerOrder({
+      orderType: "dine-in",
+      outletId,
+      customerMode: "guest",
+      guestName: "Eko",
+      tableLabel: "Meja 03",
+      source: "qr_table",
+      staffOrder: true,
+      allowHiddenItems: true,
+      paymentMethod: "Cash",
+      items: [{ itemId: "itm-food", variantId: "reg", qty: 1 }],
+    });
+    const id = created.order.id;
+    await svc.updateCustomerOrderStatus(id, { action: "accept" }, kasir(), { openBill: true });
+    const [payment] = await rowsWhere(t.schema.payments, t.schema.payments.orderId, id);
+    expect(payment.metadata.cashFlowStatus).toBe("waiting_customer_cash");
+    await expect(svc.updateCustomerOrderStatus(id, { action: "paid" }, kasir())).rejects.toMatchObject({
+      code: "PAYMENT_METHOD_REQUIRED",
+    });
+    await svc.updateCustomerOrderStatus(id, { action: "paid", paymentMethod: "Cash", cashReceived: created.order.total }, kasir());
+    expect((await rowsWhere(t.schema.orders, t.schema.orders.id, id))[0].status).toBe("paid");
+  });
 });

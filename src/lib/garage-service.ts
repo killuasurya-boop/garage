@@ -11588,7 +11588,8 @@ async function updateCustomerOrderStatusImpl(
         !input.paymentMethod?.trim() &&
         order.fulfillment !== "delivery" &&
         latestMetadata.staffOrder === true &&
-        !latestCashFlowStatus &&
+        // `waiting_customer_cash` = isian sementara dine-in (bukan bukti uang waiter) — tetap wajib pilih metode.
+        (!latestCashFlowStatus || latestCashFlowStatus === "waiting_customer_cash") &&
         (!latestPayment?.method || latestPayment.method === "Cash")
       ) {
         throw Object.assign(new Error("Pilih metode bayar sesuai uang yang diterima (Tunai / QRIS / Transfer)."), {

@@ -140,11 +140,16 @@ describe("Shift 1 & 2 kasir", () => {
       kasirB(),
     );
     await expect(
-      svc.closeCashSession(shift.id, { actualCash: 150_000, denominations: cashCount(150_000), recountDenominations: cashCount(150_000), floatLeft: 200_000 }, kasirB()),
+      svc.closeCashSession(shift.id, { actualCash: 150_000, denominations: cashCount(150_000), recountDenominations: cashCount(150_000), depositAmount: 200_000, depositAccount: "bank_jago" }, kasirB()),
     ).rejects.toThrow(/tidak boleh lebih besar/);
+    // Review #301 (Codex P1): Kasir tidak boleh memakai floatLeft format lama tanpa nominal transfer —
+    // server tidak menebak "ditransfer = dihitung − ditinggal".
+    await expect(
+      svc.closeCashSession(shift.id, { actualCash: 150_000, denominations: cashCount(150_000), recountDenominations: cashCount(150_000), floatLeft: 100_000, depositAccount: "bank_jago" }, kasirB()),
+    ).rejects.toThrow(/jumlah uang yang ditransfer/);
     const closed: any = await svc.closeCashSession(
       shift.id,
-      { actualCash: 150_000, denominations: cashCount(150_000), recountDenominations: cashCount(150_000), floatLeft: 100_000, depositAccount: "bank_jago" },
+      { actualCash: 150_000, denominations: cashCount(150_000), recountDenominations: cashCount(150_000), depositAmount: 50_000, depositAccount: "bank_jago" },
       kasirB(),
     );
     expect(closed).toMatchObject({ floatLeft: 100_000, depositAmount: 50_000 });

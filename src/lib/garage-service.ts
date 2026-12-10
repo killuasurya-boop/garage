@@ -20443,7 +20443,9 @@ export async function closeCashSession(
     floatLeft: input.floatLeft,
     // Form POS Kasir selalu mengirim depositAmount (wajib di UI). Klien lama tanpa nominal = semua tetap di laci
     // dan floatLeft null (tanpa acuan serah-terima besok) — aman bagi buku kas, tidak menebak nominal.
-    requireDepositAmount: false,
+    // Review #301: floatLeft format lama hanya untuk Manajer/Owner; Kasir yang mengirim floatLeft wajib menyertakan
+    // nominal transfer (setoran tidak boleh disimpulkan dari dihitung − ditinggal).
+    requireDepositAmount: !isSupervisor && input.floatLeft !== undefined,
   });
   if (!split.ok) throw new CashSessionInputError(split.message);
   const depositAccountValid = Boolean(input.depositAccount && (DEPOSIT_ACCOUNTS as readonly string[]).includes(input.depositAccount));

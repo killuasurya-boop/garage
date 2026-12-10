@@ -164,7 +164,8 @@ Menggantikan "modal tetap" 6 Des (`requiredFloatLeft` dihapus). Aturan murni `sr
 - Tutup shift: Kasir mengisi **jumlah yang BENAR-BENAR ditransfer** (`depositAmount`, uang bulat; saran = lembar 100rb & 50rb,
   bisa diubah; "Tidak transfer" = 0). `resolveCloseSplit`: 0 ≤ transfer ≤ dihitung, `floatLeft` = dihitung − transfer (modal besok),
   rekening wajib bila transfer > 0. Form Kasir wajib isi (validasi UI). Server: klien lama tanpa nominal = semua tetap di laci,
-  `floatLeft` null (tanpa acuan besok) — tidak menebak. Manajer/Owner tetap boleh `floatLeft` (format lama).
+  `floatLeft` null (tanpa acuan besok) — tidak menebak. Manajer/Owner tetap boleh `floatLeft` (format lama); Kasir
+  mengirim `floatLeft` tanpa `depositAmount` → ditolak (setoran tidak disimpulkan, review #301).
 - Buka shift: `cash_sessions.opening_expected_float` = `floatLeft` shift TERTUTUP terakhir outlet (null = format lama → tidak dicek).
   Modal ≠ itu tanpa `openingHandoverNote` ≥5 huruf → 409 `OPENING_HANDOVER_MISMATCH` (pesan menyebut sisa kemarin & beda; form
   menampilkan kolom catatan `OpeningHandoverNote`). Catatan disimpan di `opening_handover_note` + audit `handover`.

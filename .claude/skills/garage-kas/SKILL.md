@@ -175,6 +175,26 @@ Menggantikan "modal tetap" 6 Des (`requiredFloatLeft` dihapus). Aturan murni `sr
   setoran tercatat TIDAK diubah, rekening = mutasi bank. Audit `depositVariance` → pengecualian Kontrol Kas `deposit_bank_variance`.
   UI: Kontrol Kas (inline) + detail kas laci.
 
+## Kas Kasir Rapi — Fase 3: Laporan Kas Kasir PDF V10 (Owner 10 Des 2026, tanpa migrasi)
+SATU laporan per shift, satu sumber angka. Builder murni `src/lib/shift-report-v10.ts` (`buildShiftReportV10`, input
+`ShiftAccountability` dari `getShiftAccountability`) → loader `shift-report-v10-data.ts` (riwayat 7 shift tertutup kasir yang sama +
+HPP hanya bila `canSeeProductHpp`) → render pdfkit `shift-report-v10-pdf.ts` (pola `OfficialPdfWriter`). Tes
+`shift-report-v10.test.ts` + "Fase 3" di `shift-close-deposit.integration.test.ts`.
+- Route `GET /api/finance/cash-sessions/[id]/report` = V10 (guard tetap; Kasir hanya shift miliknya, 409 selama shift buka —
+  blind count). Tautan per-shift (Kontrol Kas, Dossier Owner, detail shift) mengarah ke route ini. `cashier-accountability`
+  harian/multi-shift & "Laporan Lengkap" tetap. `garage-shift-report-pdf.ts` lama masih dipakai test — jangan dihapus diam-diam.
+- No. laporan `FIN-<kode>-V01`; watermark DRAFT sampai final Owner. Urutan: 5 kotak status (nilai pendek; rincian di baris
+  bawahnya) → 1 rekonsiliasi laci (baris anak tidak ikut dijumlah) → 2 non-tunai → 3 ke mana uang pergi + serah-terima modal →
+  4 temuan (prioritas + PIC; pemeriksaan, bukan tuduhan) → 5 pecahan → 6 kas keluar/masuk (TANPA setoran tutup shift) →
+  7 Bayar nanti → 8 penjualan per saluran/jam → 9 riwayat selisih (lebih & kurang dijumlah TERPISAH) → 10 lampiran transaksi →
+  11 produk/HPP/mitra (Owner/Manajer) → 12 catatan → 13 pernyataan & 3 tanda tangan → kontrol otomatis + hash SHA-256.
+- Kontrol cross-foot wajib OK: rumus = seharusnya; dihitung = ditransfer + modal besok; lampiran lunas = penjualan bersih;
+  saluran = penjualan bersih; setoran tutup shift tidak dihitung kas keluar. GAGAL ditampilkan, tidak disembunyikan.
+- Shift sebelum Fase 2 (`opening_expected_float` null) → serah-terima "Format lama", tidak dihitung ulang.
+- Penjualan V10 = order lunas yang pembayaran lunas TERAKHIRNYA tercatat di shift ini (sama dengan `salesHppForCashSession`);
+  Bayar nanti yang dilunasi di shift lain = "Lunas di shift lain", tidak dihitung (review #302).
+- Teks PDF hanya karakter WinAnsi (font standar pdfkit): jangan pakai ⇄ → ✔ dll; pakai "->", "/", "OK".
+
 ## Finance Rules
 
 - Profit bersih = omzet bersih − belanja bahan (penerimaan gudang, cash lunas) − biaya tetap harian − biaya lain

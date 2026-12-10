@@ -15,6 +15,7 @@ type Transactions = NonNullable<
 
 import { hasPartnerReport, partnerProductLabel, partnerReportNotes, type PartnerShiftSales } from "./partner-cashier-rules";
 import { type SalesHppSummary } from "./sales-hpp-summary";
+import { CHANNEL_GROUP_LABEL, channelGroupOf } from "./payment-status";
 
 /** Penjualan mitra shift ini (opsional; hub mati / tidak ada penjualan = seksi tidak dicetak). */
 /**
@@ -531,6 +532,11 @@ export async function generateShiftReportPdf(
           color: session.discrepancy === 0 ? "#111" : session.discrepancy < 0 ? "#d11a2a" : "#15803d",
         });
       }
+      // Ke mana uang hasil hitungan pergi (setelah kas seharusnya dibekukan) — bukan kas keluar shift.
+      if (session.actualCash != null && (recon.closingDeposit > 0 || session.floatLeft != null)) {
+        pairRow("Disetor ke bank saat tutup shift", fmtRp(recon.closingDeposit), { indent: 14 });
+        if (session.floatLeft != null) pairRow("Modal ditinggal di laci (modal shift berikutnya)", fmtRp(session.floatLeft), { indent: 14 });
+      }
       doc
         .font("Helvetica-Oblique")
         .fontSize(8)
@@ -555,6 +561,9 @@ export async function generateShiftReportPdf(
       } else {
         pairRow("Total kas masuk", fmtRp(summary.cashMovements.cashIn));
         pairRow("Total kas keluar", `- ${fmtRp(summary.cashMovements.cashOut)}`);
+        if (summary.cashMovements.closingDeposit) {
+          pairRow("Setoran tutup shift (di luar kas keluar)", fmtRp(summary.cashMovements.closingDeposit), { color: "#555" });
+        }
         if (summary.cashMovements.pendingCount) {
           pairRow(
             `Pengajuan pending (${summary.cashMovements.pendingCount}) — uang belum bergerak`,
@@ -726,7 +735,8 @@ export async function generateShiftReportPdf(
             .text(fmtTime(o.createdAt), 48, ry, { width: 50 })
             .text(o.orderNo, 100, ry, { width: 100 })
             .text(o.tableLabel, 202, ry, { width: 60 })
-            .text(o.channel, 264, ry, { width: 70 })
+            // Fase 1.7: tagihan buatan staf (Bayar nanti/waiter) bukan "QR Table" pelanggan.
+            .text(o.staffOrder ? CHANNEL_GROUP_LABEL[channelGroupOf(o)] : o.channel, 264, ry, { width: 70 })
             .text(o.status.toUpperCase(), 336, ry, { width: 65 })
             .text(fmtRp(o.total), 403, ry, { width: 144, align: "right" });
           doc.moveDown(0.4);

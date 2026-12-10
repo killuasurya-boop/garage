@@ -156,6 +156,8 @@ type SessionSummary = {
   cashMovements?: {
     cashIn: number;
     cashOut: number;
+    /** Setoran tutup shift — di luar kas keluar selama shift (Fase 1.1). */
+    closingDeposit?: number;
     pendingCount: number;
     pendingAmount: number;
     byGroup: Array<{ group: string; label: string; cashIn: number; cashOut: number; count: number }>;
@@ -171,6 +173,7 @@ type SessionSummary = {
     status: string;
     movementAt: string;
     createdByName: string | null;
+    closingDeposit?: boolean;
   }>;
 };
 
@@ -850,6 +853,12 @@ function ShiftDetailView({
                     <div className="space-y-1.5">
                       <Row label="Total kas masuk" value={fmtRp(summary.cashMovements.cashIn)} />
                       <Row label="Total kas keluar" value={`-${fmtRp(summary.cashMovements.cashOut)}`} />
+                      {summary.cashMovements.closingDeposit ? (
+                        <Row
+                          label="Setoran tutup shift (di luar kas keluar)"
+                          value={fmtRp(summary.cashMovements.closingDeposit)}
+                        />
+                      ) : null}
                       {summary.cashMovements.byGroup.map((group) => (
                         <Row
                           key={group.group}
@@ -877,7 +886,10 @@ function ShiftDetailView({
                             <p className="font-mono text-xs text-zinc-400">
                               {m.refNo ?? "—"} · {fmtTime(m.movementAt)} · {MOVEMENT_STATUS_LABEL[m.status] ?? m.status}
                             </p>
-                            <p className="break-words font-medium text-zinc-100">{m.description}</p>
+                            <p className="break-words font-medium text-zinc-100">
+                              {m.description}
+                              {m.closingDeposit ? <span className="ml-1 text-xs text-zinc-300">(setelah hitung laci)</span> : null}
+                            </p>
                             <p className="text-xs text-zinc-300">
                               {m.category}
                               {m.counterparty ? ` · ${m.counterparty}` : ""}

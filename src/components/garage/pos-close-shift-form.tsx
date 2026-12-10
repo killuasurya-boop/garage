@@ -24,7 +24,7 @@ import { denominationLabel, denominationMismatches, denominationValue } from "@/
 import { DEPOSIT_ACCOUNT_LABEL, DEPOSIT_ACCOUNTS, type DepositAccount } from "@/lib/cash-drawer";
 import { freshClosingChecklist } from "@/lib/cash-closing";
 import { ShiftCloseCheckPanel } from "@/components/garage/shift-close-check-panel";
-import { parseQrisInput, qrisReconcile, systemQrisTotal } from "@/lib/qris-reconcile";
+import { blindQrisCheck, parseQrisInput, qrisBlindAuditLabel, systemQrisTotal } from "@/lib/qris-reconcile";
 import type { ShiftCloseCheckData } from "@/lib/shift-close-check";
 
 export type CloseShiftPayload = {
@@ -140,6 +140,9 @@ export function CloseShiftForm({
   const [resetMode, setResetMode] = useState<CloseShiftPayload["resetTableMode"]>("completed");
   const [qrisCounted, setQrisCounted] = useState("");
   const [qrisAck, setQrisAck] = useState(false);
+  // Cek buta (Fase 1.4): angka sistem baru tampil setelah "Cocokkan"; angka BNI pertama dicatat untuk audit.
+  const [qrisRevealed, setQrisRevealed] = useState(false);
+  const [qrisFirstEntry, setQrisFirstEntry] = useState<number | null>(null);
   const [checkData, setCheckData] = useState<ShiftCloseCheckData | null>(null);
   const [checkRefresh, setCheckRefresh] = useState(0);
   const [floatChoice, setFloatChoice] = useState<number | "custom" | null>(null);
@@ -181,18 +184,20 @@ export function CloseShiftForm({
   const checklistDone = checklist.every((item) => item.done);
   // Cocokkan QRIS (non-tunai, sudah terlihat kasir) — kas seharusnya tetap tidak ditampilkan.
   const qrisCheck = useMemo(
-    () => (checkData ? qrisReconcile(systemQrisTotal(checkData.nonCash), parseQrisInput(qrisCounted)) : null),
-    [checkData, qrisCounted],
+    () => (checkData ? blindQrisCheck(systemQrisTotal(checkData.nonCash), parseQrisInput(qrisCounted), qrisRevealed) : null),
+    [checkData, qrisCounted, qrisRevealed],
   );
+  const qrisTypedNotChecked = parseQrisInput(qrisCounted) !== null && !qrisRevealed;
   // Ringkasan sistem belum/gagal dimuat padahal kasir mengisi QRIS BNI → tidak bisa dicocokkan: perlakukan seperti selisih
   // (wajib centang + catatan), jangan diam-diam dilewati (review Codex #298).
-  const qrisUnavailable = !checkData && parseQrisInput(qrisCounted) !== null;
+  const qrisUnavailable = !checkData && qrisRevealed && parseQrisInput(qrisCounted) !== null;
   const qrisMismatch = qrisUnavailable || qrisCheck?.status === "bni_more" || qrisCheck?.status === "system_more";
 
   function validate() {
     if (!anyCounted) return "Isi jumlah lembar/keping uang di laci (isi 0 bila laci kosong).";
     if (effectiveFloat > accepted.total) return "Uang yang ditinggal di laci lebih besar dari uang yang dihitung.";
     if (needsDepositAccount && !depositAccount) return "Pilih rekening tujuan setoran (Rekening Jago / BNI).";
+    if (qrisTypedNotChecked) return "Tekan Cocokkan untuk membandingkan total QRIS BNI dengan sistem.";
     if (qrisMismatch && !qrisAck) {
       return "QRIS belum cocok dengan aplikasi BNI. Koreksi transaksi yang salah metode, atau centang bahwa sudah dicek & tulis penjelasan di catatan.";
     }
@@ -262,7 +267,10 @@ export function CloseShiftForm({
       denominations: parsedCounts,
       ...(requireDoubleCount ? { recountDenominations: recount.parsed } : {}),
       ...(usesThird ? { thirdCountDenominations: third.parsed } : {}),
-      checklist,
+      checklist:
+        qrisRevealed && qrisFirstEntry != null && parseQrisInput(qrisCounted) != null
+          ? [...checklist, { label: qrisBlindAuditLabel(qrisFirstEntry, parseQrisInput(qrisCounted)!), done: true }]
+          : checklist,
       closingNote: note,
       resetTableMode: resetMode,
       ...(isKasir ? {} : { floatLeft: effectiveFloat }),
@@ -481,11 +489,42 @@ export function CloseShiftForm({
               setQrisCounted(event.target.value);
               setQrisAck(false);
             }}
+            readOnly={qrisRevealed}
             placeholder="Kosongkan bila tidak pegang aplikasi BNI"
             className="h-11 border-[#34343c] bg-white/[0.06]"
             data-testid="close-qris-input"
           />
         </label>
+        {qrisRevealed ? (
+          <Button
+            type="button"
+            variant="outline"
+            className="h-10 w-full border-[#34343c] text-sm"
+            onClick={() => {
+              setQrisRevealed(false);
+              setQrisAck(false);
+            }}
+            data-testid="close-qris-retype"
+          >
+            Salah ketik? Ketik ulang angka BNI
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            className="h-11 w-full gap-2 text-sm"
+            disabled={parseQrisInput(qrisCounted) === null}
+            onClick={() => {
+              const value = parseQrisInput(qrisCounted);
+              if (value === null) return;
+              setQrisFirstEntry((first) => first ?? value);
+              setQrisRevealed(true);
+              setLocalError(null);
+            }}
+            data-testid="close-qris-check"
+          >
+            <QrCode className="size-4" aria-hidden /> Cocokkan dengan sistem
+          </Button>
+        )}
         {qrisUnavailable ? (
           <div
             role="status"

@@ -56,6 +56,11 @@ test("Belum Bayar: tagih tunai dari popup detail, modul popup tanpa tab baru, si
   const finalize = page.getByTestId("pos-finalize-dialog");
   await expect(finalize).toBeVisible();
   const confirm = finalize.getByTestId("pos-finalize-confirm");
+  // Fase 1.2: Bayar nanti tidak memilih Tunai otomatis — kasir wajib memilih metode.
+  await expect(confirm).toHaveText(/Pilih metode bayar/);
+  await expect(confirm).toBeDisabled();
+  await expect(finalize.getByTestId("finalize-pick-method")).toBeVisible();
+  await finalize.getByRole("radio", { name: "Tunai" }).click();
   await expect(confirm).toHaveText(/Isi uang diterima/);
   await expect(confirm).toBeDisabled();
   await finalize.getByRole("button", { name: /Uang Pas/ }).click();

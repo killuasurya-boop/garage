@@ -14,7 +14,7 @@ import { cashSessions, menuItems, orderItems, orders, payments, user } from "@/d
 import { businessDateKey, businessDayRange, type BusinessDayPolicy } from "@/lib/business-date";
 import { loadBusinessDayPolicy } from "@/lib/business-date-policy";
 import { isCalendarDateKey } from "@/lib/date-range";
-import { CHANNEL_GROUP_LABEL, channelGroupOf } from "@/lib/payment-status";
+import { CHANNEL_GROUP_LABEL, channelGroupOf, isStaffOrderPayment } from "@/lib/payment-status";
 import { weekdayHourGrid } from "@/lib/sales-insights";
 
 export type SalesReportRange = { from: string; to: string };
@@ -42,6 +42,8 @@ export type SalesReportPayment = {
   cashierName: string | null;
   /** Kode shift kas penerima pembayaran (opsional, untuk rekap per shift). */
   shiftCode?: string | null;
+  /** Tagihan buatan staf (Bayar nanti/waiter) — bukan menu digital (Fase 1.7). */
+  staffOrder?: boolean;
 };
 
 export type SalesGranularity = "day" | "week" | "month" | "year";
@@ -155,11 +157,12 @@ export function aggregateSalesReport(input: {
 
   const hours = new Map<string, Row>();
   const orderTypes = new Map<string, Row>();
+  const staffOrderIds = new Set(input.payments.filter((payment) => payment.staffOrder).map((payment) => payment.orderId));
   for (const order of paidOrders) {
     const hour = wibHour(order.createdAt);
     const key = String(hour).padStart(2, "0");
     bump(hours, key, `${key}.00`, 0, order.total);
-    const group = channelGroupOf(order);
+    const group = channelGroupOf({ ...order, staffOrder: staffOrderIds.has(order.id) });
     bump(orderTypes, group, CHANNEL_GROUP_LABEL[group], 0, order.total);
     const cashier = cashierByOrder.get(order.id) ?? "Tanpa kasir";
     bump(cashiers, cashier, cashier, 0, order.total);
@@ -331,6 +334,7 @@ export async function getSalesReport(params: {
             status: payments.status,
             cashierName: user.name,
             shiftCode: cashSessions.code,
+            metadata: payments.metadata,
           })
           .from(payments)
           .leftJoin(cashSessions, eq(cashSessions.id, payments.cashSessionId))
@@ -347,7 +351,9 @@ export async function getSalesReport(params: {
       businessDay,
       orders: orderRows,
       items: itemRows,
-      payments: paymentRows.flatMap((row): SalesReportPayment[] => (row.orderId ? [{ ...row, orderId: row.orderId }] : [])),
+      payments: paymentRows.flatMap(({ metadata, ...row }): SalesReportPayment[] =>
+        row.orderId ? [{ ...row, orderId: row.orderId, staffOrder: isStaffOrderPayment({ metadata }) }] : [],
+      ),
       granularity: params.granularity,
     }),
   };

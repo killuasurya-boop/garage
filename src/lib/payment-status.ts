@@ -45,7 +45,7 @@ export function paymentBalance(total: number, status: PaymentStatus, paidAmount?
 export type ChannelGroup = "pos_dine_in" | "digital_menu" | "takeaway" | "delivery" | "quick_retail";
 
 export const CHANNEL_GROUP_LABEL: Record<ChannelGroup, string> = {
-  pos_dine_in: "Dine-in kasir",
+  pos_dine_in: "Dine-in kasir/waiter",
   digital_menu: "Menu digital (meja)",
   takeaway: "Take away",
   delivery: "Delivery",
@@ -63,6 +63,11 @@ export function channelGroupOf(order: {
   orderSource?: string | null;
   fulfillment?: string | null;
   channel?: string | null;
+  /**
+   * Tagihan dibuat staf (Bayar nanti kasir / "Pesankan" waiter) — disimpan dengan sumber `qr_table`/`qr_takeaway`
+   * tetapi BUKAN pesanan menu digital pelanggan (Fase 1.7, owner 10 Des 2026). Hanya label laporan; data tidak diubah.
+   */
+  staffOrder?: boolean | null;
 }): ChannelGroup {
   const fulfillment = (order.fulfillment ?? "").toLowerCase();
   const channel = (order.channel ?? "").toLowerCase();
@@ -70,6 +75,13 @@ export function channelGroupOf(order: {
   if (channel === "penjualan langsung") return "quick_retail";
   if (fulfillment === "delivery" || channel.includes("delivery")) return "delivery";
   if (fulfillment === "takeaway" || /take ?away|takeaway/.test(channel)) return "takeaway";
+  if (order.staffOrder) return "pos_dine_in";
   if (source === "qr_table" || fulfillment === "dine-in" || channel.includes("qr")) return "digital_menu";
   return "pos_dine_in";
+}
+
+/** Pembayaran milik tagihan buatan staf (metadata `staffOrder`)? */
+export function isStaffOrderPayment(payment: { metadata?: unknown }): boolean {
+  const metadata = payment.metadata;
+  return Boolean(metadata && typeof metadata === "object" && (metadata as Record<string, unknown>).staffOrder === true);
 }

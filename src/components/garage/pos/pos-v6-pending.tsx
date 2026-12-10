@@ -34,6 +34,7 @@ import { quickCashOptions } from "@/lib/pos-cash";
 import { finalPayLabel } from "@/lib/pos-final-pay-label";
 import { normalizePaymentReference } from "@/lib/tender-guard";
 import { digitalMenuVerificationError } from "@/lib/digital-menu-v3";
+import { waiterCashOverMessage } from "@/lib/waiter-cash";
 import {
   classifyPendingBill,
   formatAge,
@@ -44,7 +45,7 @@ import {
 } from "@/lib/pos-pending-bills";
 
 /** Tempat kasir mencocokkan dana pesanan menu digital, per metode yang dipilih pelanggan. */
-export function digitalMenuCheckSource(method: string) {
+export function digitalMenuCheckSource(method: string | null) {
   if (method === "E-Wallet") return "aplikasi DANA";
   if (method === "Bank Transfer") return "mutasi rekening bank (transfer)";
   return "BNI Merchant";
@@ -485,7 +486,8 @@ export function PosV6FinalizeDialog({
   target: CustomerOrder | null;
   theme?: string;
   onClose: () => void;
-  method: PaymentMethod;
+  /** null = belum dipilih (Bayar nanti): tombol konfirmasi terkunci sampai kasir memilih. */
+  method: PaymentMethod | null;
   setMethod: (method: PaymentMethod) => void;
   cash: string;
   setCash: (value: string) => void;
@@ -520,17 +522,20 @@ export function PosV6FinalizeDialog({
   const referenceMissing = digitalMenu
     ? Boolean(digitalVerification)
     : method === "QRIS" && referenceRequired && !normalizePaymentReference(reference);
-  const label = finalPayLabel({
-    method,
-    cashReceived: cash,
-    cashReceivedValue: cashValue,
-    totalDue: total,
-    qrisReferenceMissing: referenceMissing,
-    tableMissing: false,
-  });
+  const label = !method
+    ? "Pilih metode bayar dulu"
+    : finalPayLabel({
+        method,
+        cashReceived: cash,
+        cashReceivedValue: cashValue,
+        totalDue: total,
+        qrisReferenceMissing: referenceMissing,
+        tableMissing: false,
+      });
   // QRIS tanpa gambar QRIS resmi terpasang tidak bisa dikonfirmasi (K11); delivery dibayar pelanggan lebih dulu.
   const qrisUnavailable = method === "QRIS" && !qrisImageReady && target?.fulfillment !== "delivery";
-  const disabled = pending || qrisUnavailable || (method === "Cash" ? !cashReady || !cashAllowed : referenceMissing);
+  const disabled =
+    pending || !method || qrisUnavailable || (method === "Cash" ? !cashReady || !cashAllowed : referenceMissing);
   const methods =
     target?.fulfillment === "delivery"
       ? (["QRIS"] as PaymentMethod[])
@@ -549,6 +554,11 @@ export function PosV6FinalizeDialog({
                 <span className="font-mono">{target.orderNo}</span> · {target.customerName || "Pelanggan"} — tandai lunas hanya setelah uang/mutasi benar-benar diterima.
               </DialogDescription>
             </DialogHeader>
+            {waiterCashOverMessage(target.waiterCashOver) ? (
+              <p className="pos-v6-pend-flag !text-sm" role="alert" data-testid="finalize-waiter-cash-over">
+                <AlertTriangle className="size-4 shrink-0" aria-hidden /> {waiterCashOverMessage(target.waiterCashOver)}
+              </p>
+            ) : null}
             {handoverNote ? (
               <p className="pos-v6-pend-flag !text-sm" data-testid="finalize-handover">Serahkan langsung: {handoverNote}</p>
             ) : null}
@@ -573,7 +583,12 @@ export function PosV6FinalizeDialog({
                 </button>
               ))}
             </div>
-            {method === "Cash" ? (
+            {!method ? (
+              <p className="pos-v6-pend-flag !text-sm" data-testid="finalize-pick-method">
+                <AlertTriangle className="size-4 shrink-0" aria-hidden /> Pilih metode sesuai uang yang benar-benar diterima. Bayar QRIS
+                jangan ditekan Tunai — laci jadi kurang.
+              </p>
+            ) : method === "Cash" ? (
               <CashPaymentPanel
                 cashReceived={cash}
                 cashReceivedValue={cashValue}

@@ -32,7 +32,7 @@ import {
 } from "@/lib/cashier-accountability";
 import { getCashSessionTransactions } from "@/lib/garage-service";
 import { partnerShiftPayoutNote, type PartnerShiftSales } from "@/lib/partner-cashier-rules";
-import { channelGroupOf, CHANNEL_GROUP_LABEL, paymentStatusOf, PAYMENT_STATUS_LABEL } from "@/lib/payment-status";
+import { channelGroupOf, CHANNEL_GROUP_LABEL, isStaffOrderPayment, paymentStatusOf, PAYMENT_STATUS_LABEL } from "@/lib/payment-status";
 
 // ── Definisi angka (dicetak di PDF) ─────────────────────────────────────────
 
@@ -289,7 +289,7 @@ export function buildShiftAccountability(raw: ShiftRaw) {
       return {
         no: index + 1,
         ...order,
-        channelLabel: CHANNEL_GROUP_LABEL[channelGroupOf(order)],
+        channelLabel: CHANNEL_GROUP_LABEL[channelGroupOf({ ...order, staffOrder: orderPayments.some(isStaffOrderPayment) })],
         items: itemsByOrder.get(order.id) ?? [],
         payments: orderPayments,
         paidAmount,

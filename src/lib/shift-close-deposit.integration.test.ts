@@ -123,6 +123,14 @@ describe("tutup shift + setoran tercatat", () => {
     expect(deposit).toMatchObject({ fromAccount: "drawer", toAccount: "deposit_transit", amount: 60_000 });
     expect(rows.find((r: any) => r.sourceType === "close_variance")).toBeUndefined();
 
+    // Fase 1.1 (10 Des 2026): ringkasan/PDF shift tidak menghitung setoran tutup shift sebagai kas keluar
+    // → tidak ada baris merah palsu "tidak ada di buku kas laci".
+    const summary: any = await svc.getCashSessionSummary(id, KASIR);
+    expect(summary.reconciliation).toMatchObject({ cashOut: 0, closingDeposit: 60_000, otherAdjustments: 0, expectedCash: 160_000 });
+    expect(summary.cashMovements).toMatchObject({ cashOut: 0, closingDeposit: 60_000 });
+    expect(summary.movements.find((m: any) => m.closingDeposit)?.amount).toBe(60_000);
+    expect(summary.session).toMatchObject({ floatLeft: 100_000, depositAmount: 60_000 });
+
     const { eq } = await import("drizzle-orm");
     const [movement] = await t.getDb().select().from(t.schema.cashMovements).where(eq(t.schema.cashMovements.id, closed.deposit.id));
     expect(movement).toMatchObject({ status: "recorded", categoryKey: "setoran", depositAccount: "bank_bni", amount: 60_000, cashSessionId: id, ledgerEntryId: deposit.id, createdBy: KASIR });

@@ -3,6 +3,7 @@ import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 
 import { getDb } from "@/db";
 import {
+  cashLedgerEntries,
   cashMovements,
   cashSessions,
   expenses,
@@ -426,7 +427,14 @@ export async function GET(request: Request) {
         amount: sql<number>`coalesce(sum(${cashMovements.amount}), 0)::int`,
       })
       .from(cashMovements)
-      .where(and(eq(cashMovements.cashSessionId, cashSession.id), eq(cashMovements.status, "recorded")))
+      .where(
+        and(
+          eq(cashMovements.cashSessionId, cashSession.id),
+          eq(cashMovements.status, "recorded"),
+          // Setoran tutup shift dicatat setelah kas seharusnya beku → bukan kas keluar shift (Fase 1.1).
+          sql`not exists (select 1 from ${cashLedgerEntries} le where le.id = ${cashMovements.ledgerEntryId} and le.source_type = 'close_deposit')`,
+        ),
+      )
       .groupBy(cashMovements.type);
     const cashSales = Number(paymentAgg?.cashSales ?? 0);
     const cashIn = Number(movementAgg.find((row) => row.type === "cash_in")?.amount ?? 0);

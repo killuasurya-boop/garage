@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { channelGroupOf, paymentBalance, paymentStatusOf } from "@/lib/payment-status";
+import { channelGroupOf, isStaffOrderPayment, paymentBalance, paymentStatusOf } from "@/lib/payment-status";
 
 describe("paymentStatusOf", () => {
   it("Pending / Lunas / Dibatalkan / Refund terpisah dari metode", () => {
@@ -31,5 +31,15 @@ describe("channelGroupOf", () => {
     expect(channelGroupOf({ orderSource: "qr_table", fulfillment: "dine-in", channel: "QR Table" })).toBe("digital_menu");
     expect(channelGroupOf({ orderSource: "qr_takeaway", fulfillment: "takeaway", channel: "QR Takeaway" })).toBe("takeaway");
     expect(channelGroupOf({ orderSource: "qr_takeaway", fulfillment: "delivery", channel: "Delivery" })).toBe("delivery");
+  });
+});
+
+describe("channelGroupOf staffOrder (Fase 1.7)", () => {
+  it("Bayar nanti/waiter dengan sumber qr_table = Dine-in kasir/waiter, bukan Menu digital", () => {
+    expect(channelGroupOf({ orderSource: "qr_table", channel: "QR Table" })).toBe("digital_menu");
+    expect(channelGroupOf({ orderSource: "qr_table", channel: "QR Table", staffOrder: true })).toBe("pos_dine_in");
+    expect(channelGroupOf({ orderSource: "qr_takeaway", fulfillment: "takeaway", staffOrder: true })).toBe("takeaway");
+    expect(isStaffOrderPayment({ metadata: { staffOrder: true } })).toBe(true);
+    expect(isStaffOrderPayment({ metadata: null })).toBe(false);
   });
 });

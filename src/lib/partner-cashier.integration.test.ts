@@ -391,5 +391,14 @@ describe("Partner Hub kokoh (Owner 16 Nov 2026)", () => {
     expect(adjusted.totalPayable).toBe(after.totalPayable - 2_000);
     expect(adjusted.coveredPayable).toBe(after.coveredPayable - 2_000);
     expect(adjusted.uncoveredPayable).toBe(0);
+
+    // Fase 5 (Owner 10 Des 2026): saldo utang mitra = wajib bayar yang belum disetor (termasuk penyesuaian), umur 0 hari.
+    const aging = await svc.partnerDebtAgingForOutlet(outletId);
+    const row = aging.rows.find((r) => r.partnerId === partner.id);
+    expect(row).toMatchObject({ unsettledAmount: adjusted.totalPayable, openSettlementAmount: 0, oldestDays: 0, overdue: false });
+    expect(aging.total).toBeGreaterThanOrEqual(adjusted.totalPayable);
+    // 8 hari kemudian tanpa setoran → terlambat.
+    const later = await svc.partnerDebtAgingForOutlet(outletId, new Date(Date.now() + 8 * 86_400_000));
+    expect(later.rows.find((r) => r.partnerId === partner.id)).toMatchObject({ overdue: true });
   });
 });

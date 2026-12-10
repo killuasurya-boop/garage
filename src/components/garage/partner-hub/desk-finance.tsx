@@ -81,6 +81,84 @@ type Coverage = {
   missing: Array<{ orderNo: string; partnerName: string; itemName: string; variantLabel: string; qty: number; payable: number; reason: string }>;
 };
 
+type DebtAging = {
+  asOf: string;
+  total: number;
+  overdueTotal: number;
+  overdueCount: number;
+  warnDays: number;
+  rows: Array<{
+    partnerId: string;
+    partnerName: string;
+    partnerCode: string;
+    unsettledAmount: number;
+    unsettledCount: number;
+    openSettlementAmount: number;
+    openSettlementCount: number;
+    total: number;
+    oldestAt: string | null;
+    oldestDays: number;
+    overdue: boolean;
+  }>;
+};
+
+/**
+ * Saldo utang mitra & umur (Owner 10 Des 2026, Fase 5): hak mitra yang belum dibayar per mitra, tidak mengikuti periode.
+ * Lebih dari 7 hari = merah. Pembayaran tetap lewat setoran mitra + payout bank (tidak ada jalur uang baru).
+ */
+function PartnerDebtAgingCard() {
+  const [data, setData] = useState<DebtAging | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    api<DebtAging>("/api/pos/partner-finance/aging")
+      .then((res) => alive && (setData(res), setError(null)))
+      .catch((err: Error) => alive && setError(err.message));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (error) return <Notice message={{ tone: "error", text: `Saldo utang mitra gagal dimuat: ${error}` }} />;
+  if (!data) return null;
+  const late = data.overdueCount > 0;
+  return (
+    <Card className={late ? "border-[#ff6b6b]/60" : ""}>
+      <div data-testid="partner-debt-aging">
+        <h3 className="flex flex-wrap items-center gap-2 text-sm font-bold text-white">
+          Saldo utang mitra &amp; umur
+          <Chip tone={data.total === 0 ? "green" : late ? "red" : "amber"}>
+            {data.total === 0 ? "Lunas" : late ? `${data.overdueCount} mitra > ${data.warnDays} hari` : "Belum dibayar"}
+          </Chip>
+          <span className="ml-auto text-xs font-normal text-[#b8b8bf]">semua periode · per {timeWib(data.asOf)} WIB</span>
+        </h3>
+        <dl className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <Stat label="Total hak mitra belum dibayar" value={rp(data.total)} tone={data.total ? "amber" : "default"} />
+          <Stat label={`Lewat ${data.warnDays} hari`} value={rp(data.overdueTotal)} tone={late ? "red" : "default"} />
+        </dl>
+        {data.rows.length ? (
+          <ul className="mt-2 grid gap-1 text-sm">
+            {data.rows.map((row) => (
+              <li key={row.partnerId} className="flex flex-wrap justify-between gap-x-3 rounded-md border border-[#2a2a30] bg-black/20 px-2 py-1.5 text-[#e4e4e8]">
+                <span className="min-w-0 break-words">
+                  <b>{row.partnerName}</b> ({row.partnerCode}) · tertua {row.oldestDays} hari
+                  <span className="block text-xs text-[#b8b8bf]">
+                    {row.unsettledCount ? `${row.unsettledCount} baris belum masuk setoran ${rp(row.unsettledAmount)}` : "semua baris sudah direkap"}
+                    {row.openSettlementCount ? ` · ${row.openSettlementCount} setoran belum lunas ${rp(row.openSettlementAmount)}` : ""}
+                  </span>
+                </span>
+                <span className={`tabular-nums font-semibold ${row.overdue ? "text-[#ffb1b1]" : "text-[#ffd08a]"}`}>{rp(row.total)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-2 text-xs text-[#bbf7d0]">Tidak ada hak mitra yang belum dibayar.</p>
+        )}
+        {data.total ? <p className="mt-2 text-xs text-[#b8b8bf]">Bayar lewat Rekap setoran → setujui → payout transfer dengan nomor referensi.</p> : null}
+      </div>
+    </Card>
+  );
+}
+
 /**
  * Cek silang (Owner 16 Nov 2026): wajib bayar ke mitra di rekap setoran vs yang tercatat di laporan shift kasir.
  * Selisih = pesanan mitra yang tidak masuk shift mana pun, ditampilkan dengan sebabnya. Hanya informasi.
@@ -255,6 +333,7 @@ export function DeskFinance({ role, userId }: { role: string; userId: string }) 
         </div>
       </section>
       <ShiftCoverageCard from={from} to={to} />
+      {canPay ? <PartnerDebtAgingCard /> : null}
       <section aria-label="Ringkasan settlement">
         <h3 className="mb-2 text-xs font-bold uppercase tracking-[0.14em] text-[#b8b8bf]">Semua settlement{filteredName ? ` · ${filteredName}` : " · semua mitra"} (tidak mengikuti periode)</h3>
         <div className="grid grid-cols-2 gap-3">

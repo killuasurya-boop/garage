@@ -1,5 +1,6 @@
 "use client";
 
+import { parseTransferInput } from "@/lib/shift-handover";
 import {
   AlertTriangle,
   ArrowDownToLine,
@@ -1046,6 +1047,9 @@ function CashMovementDetail({
   const [action, setAction] = useState<null | "reject" | "void" | "correct">(null);
   const [actionNote, setActionNote] = useState("");
   const [bankRef, setBankRef] = useState("");
+  // Fase 2: nominal di mutasi bank (kosong = sama dengan tercatat); beda → catatan wajib.
+  const [bankAmount, setBankAmount] = useState("");
+  const [bankNote, setBankNote] = useState("");
   const [busy, setBusy] = useState(false);
 
   const [reloadKey, setReloadKey] = useState(0);
@@ -1248,12 +1252,39 @@ function CashMovementDetail({
             className={inputClass}
             aria-label="Nomor bukti setor"
           />
+          <Input
+            value={bankAmount}
+            onChange={(event) => setBankAmount(event.target.value.replace(/[^\d.]/g, "").slice(0, 15))}
+            inputMode="numeric"
+            placeholder={`Nominal di mutasi bank (kosong = ${currency.format(m.amount)})`}
+            className={inputClass}
+            aria-label="Nominal di mutasi bank"
+          />
+          {parseTransferInput(bankAmount) !== null && parseTransferInput(bankAmount) !== m.amount ? (
+            <Input
+              value={bankNote}
+              onChange={(event) => setBankNote(event.target.value.slice(0, 300))}
+              placeholder="Catatan beda nominal mutasi (wajib)"
+              className={inputClass}
+              aria-label="Catatan beda nominal mutasi"
+            />
+          ) : null}
           <div className="flex justify-end">
             <Button
               type="button"
               className="h-11 bg-[#f5a742] text-black hover:bg-[#ffc167]"
-              disabled={busy || bankRef.trim().length < 3}
-              onClick={() => void run("deposit-confirm", { bankRef: bankRef.trim() })}
+              disabled={
+                busy ||
+                bankRef.trim().length < 3 ||
+                (parseTransferInput(bankAmount) !== null && parseTransferInput(bankAmount) !== m.amount && bankNote.trim().length < 5)
+              }
+              onClick={() =>
+                void run("deposit-confirm", {
+                  bankRef: bankRef.trim(),
+                  ...(parseTransferInput(bankAmount) !== null ? { bankAmount: parseTransferInput(bankAmount) } : {}),
+                  ...(bankNote.trim() ? { note: bankNote.trim() } : {}),
+                })
+              }
             >
               Setoran diterima
             </Button>

@@ -1520,6 +1520,13 @@
       "when": 1796140906912,
       "tag": "0216_menu_tanpa_kode_mitra_tutup_tengah_malam",
       "breakpoints": true
+    },
+    {
+      "idx": 217,
+      "version": "7",
+      "when": 1796887527922,
+      "tag": "0217_serah_terima_modal",
+      "breakpoints": true
     }
   ]
 }

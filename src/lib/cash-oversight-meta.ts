@@ -27,6 +27,7 @@ export const OVERSIGHT_QUEUES = [
   "petty_unpaid",
   "incident_open",
   "qris_mismatch",
+  "opening_handover_mismatch",
 ] as const;
 export type OversightQueue = (typeof OVERSIGHT_QUEUES)[number];
 
@@ -40,9 +41,17 @@ export const OVERSIGHT_QUEUE_META: Record<OversightQueue, { label: string; owner
   petty_unpaid: { label: "Petty cash disetujui, uang belum diserahkan", owner: "Pemegang petty cash", severity: "amber" },
   incident_open: { label: "Kejadian shift masih terbuka", owner: "Manajer / Owner (bukan pelapor)", severity: "amber" },
   qris_mismatch: { label: "QRIS berbeda / belum dicocokkan", owner: "Owner / Manajer", severity: "amber" },
+  opening_handover_mismatch: { label: "Modal buka shift beda dari sisa laci kemarin", owner: "Owner / Manajer — cek catatan kasir", severity: "amber" },
 };
 
-export const OVERSIGHT_EXCEPTIONS = ["emergency_close", "self_verified", "petty_self_approved", "deposit_self_confirmed", "cache_mismatch"] as const;
+export const OVERSIGHT_EXCEPTIONS = [
+  "emergency_close",
+  "self_verified",
+  "petty_self_approved",
+  "deposit_self_confirmed",
+  "deposit_bank_variance",
+  "cache_mismatch",
+] as const;
 export type OversightException = (typeof OVERSIGHT_EXCEPTIONS)[number];
 
 export const OVERSIGHT_EXCEPTION_LABEL: Record<OversightException, string> = {
@@ -50,6 +59,7 @@ export const OVERSIGHT_EXCEPTION_LABEL: Record<OversightException, string> = {
   self_verified: "Shift diverifikasi pemiliknya sendiri (tanpa pemeriksa kedua)",
   petty_self_approved: "Petty cash Owner tanpa pemeriksa kedua",
   deposit_self_confirmed: "Setoran dikonfirmasi penyetornya sendiri",
+  deposit_bank_variance: "Mutasi bank beda dari setoran tercatat",
   cache_mismatch: "Saldo laci (cache) beda dengan buku kas",
 };
 

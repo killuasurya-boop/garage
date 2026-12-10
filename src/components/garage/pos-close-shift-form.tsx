@@ -25,6 +25,7 @@ import { DEPOSIT_ACCOUNT_LABEL, DEPOSIT_ACCOUNTS, type DepositAccount } from "@/
 import { freshClosingChecklist } from "@/lib/cash-closing";
 import { ShiftCloseCheckPanel } from "@/components/garage/shift-close-check-panel";
 import { blindQrisCheck, parseQrisInput, qrisBlindAuditLabel, systemQrisTotal } from "@/lib/qris-reconcile";
+import { parseTransferInput, suggestedTransfer } from "@/lib/shift-handover";
 import type { ShiftCloseCheckData } from "@/lib/shift-close-check";
 
 export type CloseShiftPayload = {
@@ -36,8 +37,10 @@ export type CloseShiftPayload = {
   managerPin?: string;
   managerSignOff?: boolean;
   qrisCounted?: number;
-  /** Tidak dikirim untuk Kasir: server menetapkan = modal awal shift (modal tetap). */
+  /** Format lama (Manajer/Owner): uang yang ditinggal di laci. */
   floatLeft?: number;
+  /** Fase 2 (Owner 10 Des 2026): nominal yang ditransfer (Kasir, wajib); modal besok = dihitung − ini. */
+  depositAmount?: number;
   /** Rekening tujuan setoran (wajib bila ada yang disetor) — owner 29 Okt 2026. */
   depositAccount?: DepositAccount;
   /** B4: hitung ulang #2 (form kosong, blind). */
@@ -148,6 +151,8 @@ export function CloseShiftForm({
   const [floatChoice, setFloatChoice] = useState<number | "custom" | null>(null);
   const [floatCustom, setFloatCustom] = useState("");
   const [depositAccount, setDepositAccount] = useState<DepositAccount | null>(null);
+  // Fase 2: Kasir mengisi nominal yang ditransfer (uang bulat); sisanya modal besok.
+  const [transferInput, setTransferInput] = useState("");
   const [managerPin, setManagerPin] = useState("");
   const [selfSignOff, setSelfSignOff] = useState(false);
   const pinNeeded = signOffRequired && !isSupervisor;
@@ -170,17 +175,17 @@ export function CloseShiftForm({
   const usesThird = mismatchLabels.length > 0;
   const accepted = usesThird ? third : { parsed: parsedCounts, total, pieces };
 
-  // Default: tinggalkan modal yang sama dengan modal awal (bila hitungan sah cukup).
-  // Modal tetap (owner 6 Des 2026): Kasir selalu meninggalkan modal = modal awal shift ini. Modal awal disembunyikan
-  // dari Kasir selama shift buka (blind count), jadi nominalnya ditetapkan SERVER saat tutup; form hanya minta rekening.
+  // Fase 2 (Owner 10 Des 2026): Kasir mengisi nominal yang BENAR-BENAR ditransfer (uang bulat), modal besok = dihitung − transfer.
+  // Manajer/Owner tetap memilih nominal ditinggal (default = modal awal bila cukup).
+  const transferAmount = parseTransferInput(transferInput);
+  const suggestion = suggestedTransfer(accepted.parsed);
   const effectiveFloat = isKasir
-    ? 0
+    ? Math.max(0, accepted.total - (transferAmount ?? 0))
     : floatChoice === "custom"
       ? Math.max(0, Math.floor(Number(floatCustom) || 0))
       : floatChoice ?? (accepted.total >= openingCash ? openingCash : 0);
-  const deposit = isKasir ? 0 : Math.max(0, accepted.total - effectiveFloat);
-  // Kasir: rekening dipilih di depan (dipakai bila ada uang di atas modal awal).
-  const needsDepositAccount = isKasir ? accepted.total > 0 : deposit > 0;
+  const deposit = isKasir ? transferAmount ?? 0 : Math.max(0, accepted.total - effectiveFloat);
+  const needsDepositAccount = deposit > 0;
   const checklistDone = checklist.every((item) => item.done);
   // Cocokkan QRIS (non-tunai, sudah terlihat kasir) — kas seharusnya tetap tidak ditampilkan.
   const qrisCheck = useMemo(
@@ -195,6 +200,8 @@ export function CloseShiftForm({
 
   function validate() {
     if (!anyCounted) return "Isi jumlah lembar/keping uang di laci (isi 0 bila laci kosong).";
+    if (isKasir && transferAmount === null) return "Isi jumlah uang yang ditransfer ke rekening (isi 0 bila tidak ada transfer).";
+    if (isKasir && deposit > accepted.total) return "Jumlah ditransfer lebih besar dari uang yang dihitung di laci.";
     if (effectiveFloat > accepted.total) return "Uang yang ditinggal di laci lebih besar dari uang yang dihitung.";
     if (needsDepositAccount && !depositAccount) return "Pilih rekening tujuan setoran (Rekening Jago / BNI).";
     if (qrisTypedNotChecked) return "Tekan Cocokkan untuk membandingkan total QRIS BNI dengan sistem.";
@@ -249,6 +256,10 @@ export function CloseShiftForm({
       setLocalError("Isi hitungan #3 — isi 0 bila laci kosong.");
       return;
     }
+    if (isKasir && deposit > third.total) {
+      setLocalError("Jumlah ditransfer lebih besar dari hitungan #3. Kembali dan ubah jumlah ditransfer — hitungan #2 & #3 tetap tersimpan.");
+      return;
+    }
     if (!isKasir && effectiveFloat > third.total) {
       setLocalError("Uang yang ditinggal di laci lebih besar dari hitungan #3. Kembali dan ubah serah terima — hitungan #2 & #3 tetap tersimpan.");
       return;
@@ -273,7 +284,7 @@ export function CloseShiftForm({
           : checklist,
       closingNote: note,
       resetTableMode: resetMode,
-      ...(isKasir ? {} : { floatLeft: effectiveFloat }),
+      ...(isKasir ? { depositAmount: deposit } : { floatLeft: effectiveFloat }),
       ...(needsDepositAccount && depositAccount ? { depositAccount } : {}),
       ...(pinNeeded && managerPin ? { managerPin } : {}),
       ...(signOffRequired && isSupervisor && selfSignOff ? { managerSignOff: true } : {}),
@@ -367,13 +378,14 @@ export function CloseShiftForm({
               <dt className="flex items-center gap-1.5 text-xs text-[#b8b8bf]">
                 <Vault className="size-3.5" /> Ditinggal di laci
               </dt>
-              <dd className="mt-1 font-bold text-white">{isKasir ? "Modal awal shift ini" : rupiah(effectiveFloat)}</dd>
+              <dd className="mt-1 font-bold text-white" data-testid="confirm-float-left">{rupiah(effectiveFloat)}</dd>
+              {isKasir ? <dd className="text-xs text-[#b8b8bf]">Modal besok</dd> : null}
             </div>
             <div className="rounded-md border border-[#f5a742]/50 bg-[#f5a742]/10 p-3">
               <dt className="flex items-center gap-1.5 text-xs text-[#ffd08a]">
-                <Landmark className="size-3.5" /> Untuk disetor ke rekening
+                <Landmark className="size-3.5" /> {isKasir ? "Ditransfer ke rekening" : "Untuk disetor ke rekening"}
               </dt>
-              <dd className="mt-1 font-bold text-white">{isKasir ? "Sisanya (di atas modal)" : rupiah(deposit)}</dd>
+              <dd className="mt-1 font-bold text-white" data-testid="confirm-deposit">{rupiah(deposit)}</dd>
               {needsDepositAccount && depositAccount ? <dd className="text-xs text-[#ffd08a]">→ {DEPOSIT_ACCOUNT_LABEL[depositAccount]}</dd> : null}
             </div>
             <div className="col-span-2 rounded-md border border-[#34343c] bg-black/25 p-3">
@@ -629,19 +641,48 @@ export function CloseShiftForm({
           title="Serah terima uang"
           hint={
             isKasir
-              ? "Modal awal tetap ditinggal di laci untuk shift berikutnya. Sisanya disetor — pilih rekeningnya, setoran tercatat otomatis saat shift ditutup."
+              ? "Transfer uang bulat ke rekening usaha, lalu isi nominal yang BENAR-BENAR ditransfer. Sisa uang di laci jadi modal besok."
               : "Berapa yang ditinggal di laci untuk modal shift berikutnya? Sisanya disetor — pilih rekeningnya, setoran tercatat otomatis saat shift ditutup."
           }
         />
         {isKasir ? (
-          <p
-            data-testid="close-float-fixed"
-            className="rounded-md border border-[#4a4a54] bg-white/[0.055] px-3 py-2 text-xs leading-5 text-[#d6d6dc]"
-          >
-            Ditinggal di laci = <strong className="text-white">modal awal yang Anda isi saat buka shift</strong>. Sisanya
-            disetor — nominal setoran dihitung sistem dan tampil setelah shift ditutup. Bila uang kurang dari modal, semua
-            tetap di laci.
-          </p>
+          <div className="space-y-2" data-testid="close-transfer">
+            <label htmlFor="close-transfer-amount" className="text-xs font-semibold text-[#d6d6dc]">
+              Jumlah ditransfer ke rekening
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
+                id="close-transfer-amount"
+                data-testid="close-transfer-amount"
+                type="text"
+                inputMode="numeric"
+                value={transferInput}
+                onChange={(event) => setTransferInput(event.target.value.replace(/[^\d.]/g, ""))}
+                placeholder="mis. 1080000 · isi 0 bila tidak transfer"
+                className="h-11 min-w-0 flex-1 border-[#34343c] bg-white/[0.06]"
+              />
+              {suggestion > 0 && suggestion <= accepted.total ? (
+                <button
+                  type="button"
+                  data-testid="close-transfer-suggest"
+                  onClick={() => setTransferInput(String(suggestion))}
+                  className="garage-press min-h-11 shrink-0 rounded-md border border-[#f5a742]/70 px-3 text-xs font-bold text-[#ffd08a] hover:bg-[#f5a742]/12"
+                >
+                  Saran {rupiah(suggestion)} (lembar 100rb & 50rb)
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => setTransferInput("0")}
+                className="garage-press min-h-11 shrink-0 rounded-md border border-[#4a4a54] px-3 text-xs font-bold text-[#d6d6dc]"
+              >
+                Tidak transfer
+              </button>
+            </div>
+            <p className="text-xs leading-5 text-[#b8b8bf]">
+              Isi sesuai bukti transfer, bukan perkiraan. Setoran tercatat = nominal ini, supaya sama dengan mutasi bank.
+            </p>
+          </div>
         ) : (
         <>
         <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
@@ -690,17 +731,17 @@ export function CloseShiftForm({
         </div>
         </>
         )}
-        {isKasir ? null : (
+        {isKasir && transferAmount === null ? null : (
         <div className="grid grid-cols-2 gap-2">
           <div className="rounded-lg border border-[#34343c] bg-white/[0.04] p-3">
             <p className="flex items-center gap-1.5 text-xs text-[#b8b8bf]">
-              <Vault className="size-3.5" /> Ditinggal di laci
+              <Vault className="size-3.5" /> {isKasir ? "Modal besok (sisa di laci)" : "Ditinggal di laci"}
             </p>
-            <p className="mt-1 text-lg font-black text-white">{rupiah(effectiveFloat)}</p>
+            <p className="mt-1 text-lg font-black text-white" data-testid="close-float-left">{rupiah(effectiveFloat)}</p>
           </div>
           <div className="rounded-lg border border-[#f5a742]/50 bg-[#f5a742]/10 p-3">
             <p className="flex items-center gap-1.5 text-xs text-[#ffd08a]">
-              <Landmark className="size-3.5" /> Untuk disetor ke rekening
+              <Landmark className="size-3.5" /> {isKasir ? "Ditransfer ke rekening" : "Untuk disetor ke rekening"}
             </p>
             <p className="mt-1 text-lg font-black text-white">{rupiah(deposit)}</p>
           </div>

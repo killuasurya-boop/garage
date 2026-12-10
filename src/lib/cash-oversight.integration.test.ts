@@ -85,7 +85,7 @@ describe("Pengawasan kas Owner (P5)", () => {
       { type: "out", categoryKey: "kasbon", description: "Kasbon 1 minggu", amount: 150_000, employeeUserId: KASIR, submitForApproval: true } as any,
       kasir(),
     );
-    const s1Closed: any = await svc.closeCashSession(s1.id, { actualCash: 105_000, denominations: cashCount(105_000), recountDenominations: cashCount(105_000), depositAccount: "bank_jago" } as any, kasir());
+    const s1Closed: any = await svc.closeCashSession(s1.id, { actualCash: 105_000, denominations: cashCount(105_000), recountDenominations: cashCount(105_000), depositAmount: 5_000, depositAccount: "bank_jago" } as any, kasir());
     await acc.createShiftIncident({ cashSessionId: s1.id, category: "Gangguan QRIS", description: "QRIS BNI timeout" }, kasir());
 
     // Shift 2: QRIS, tutup darurat tanpa pecahan (alasan + PIN).
@@ -110,7 +110,7 @@ describe("Pengawasan kas Owner (P5)", () => {
 
     expect(refs("discrepancy_unverified")).toEqual([s1.code]);
     expect(data.queues.discrepancy_unverified[0].amount).toBe(-5_000);
-    // Modal tetap: uang di atas modal awal saat tutup shift ikut menjadi setoran yang menunggu konfirmasi.
+    // Fase 2: nominal yang ditransfer saat tutup shift ikut menjadi setoran yang menunggu konfirmasi.
     expect(data.queues.deposit_unconfirmed.map((item) => item.id).sort()).toEqual([deposit.id, s1Closed.deposit.id].sort());
     expect(data.queues.cash_out_pending).toHaveLength(1);
     expect(data.queues.petty_unpaid.map((item) => item.id)).toEqual([unpaid.id]);

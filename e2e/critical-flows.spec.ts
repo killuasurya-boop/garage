@@ -50,7 +50,7 @@ test("2. POS: buka shift, jual tunai uang pas lalu QRIS", async ({ page }, info)
   assertNoErrors();
 });
 
-test("3. tutup shift: hitung sekali, modal ditinggal, setoran BNI masuk antrean", async ({ page }, info) => {
+test("3. tutup shift: hitung sekali, transfer uang bulat, setoran BNI masuk antrean", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop-1366", "alur kasir diuji di tablet/desktop");
   const assertNoErrors = failOnPageErrors(page);
   await login(page, "kasir@garage.id");
@@ -69,7 +69,10 @@ test("3. tutup shift: hitung sekali, modal ditinggal, setoran BNI masuk antrean"
   // Laci = modal 100.000 + tunai 5.000 (QRIS tidak masuk laci).
   await dialog.getByTestId("close-denom-100000").fill("1");
   await dialog.getByTestId("close-denom-5000").fill("1");
-  // Kasir tidak memilih nominal ditinggal (modal tetap #298): ditinggal = modal awal 100.000, sisanya disetor.
+  // Fase 2 (Owner 10 Des 2026): kasir isi nominal yang BENAR-BENAR ditransfer; sisa = modal besok.
+  await expect(dialog.getByRole("radio", { name: "Rekening BNI" })).toHaveCount(0);
+  await dialog.getByTestId("close-transfer-amount").fill("5000");
+  await expect(dialog.getByTestId("close-float-left")).toHaveText(/Rp\s?100\.000/);
   await dialog.getByRole("radio", { name: "Rekening BNI" }).click();
   // Checklist wajib: tanpa centang, form menolak lanjut.
   await dialog.getByRole("button", { name: /Periksa & tutup shift/ }).click();

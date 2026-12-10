@@ -1,5 +1,6 @@
 "use client";
 
+import { OpeningHandoverNote } from "@/components/garage/opening-handover-note";
 import { usePartnerAttention } from "@/components/garage/partner-hub/use-partner-attention";
 import { statusClass, type QrWorkTab } from "@/components/garage/pos/pos-status";
 import {
@@ -565,6 +566,9 @@ export function PosView({
   const [openingCounts, setOpeningCounts] = useState<Record<string, string>>({});
   const [openingShiftNumber, setOpeningShiftNumber] = useState<number>(1);
   const [openShiftManagerPin, setOpenShiftManagerPin] = useState("");
+  // Fase 2: server menolak modal ≠ sisa laci kemarin tanpa catatan → tampilkan kolom catatan.
+  const [handoverMismatch, setHandoverMismatch] = useState(false);
+  const [handoverNote, setHandoverNote] = useState("");
   const [shiftStatusRefresh, setShiftStatusRefresh] = useState(0);
   // Blind count: kasir menghitung laci per pecahan tanpa diberi angka sistem
   // (form ada di CloseShiftForm; di sini hanya status sign-off & hasil tutup).
@@ -3550,13 +3554,17 @@ export function PosView({
         shiftNumber: openingShiftNumber,
         ...(openShiftManagerPin ? { managerPin: openShiftManagerPin } : {}),
         ...(opening.anyCounted ? { openingDenominations: opening.parsed } : {}),
+        ...(handoverMismatch && handoverNote.trim() ? { openingHandoverNote: handoverNote.trim() } : {}),
       });
       setOpeningCounts({});
+      setHandoverMismatch(false);
+      setHandoverNote("");
       await onCashSessionOpened();
       setShiftDialogOpen(false);
       setLastShiftCloseResult(null);
       setOpenShiftManagerPin("");
     } catch (error) {
+      if (error instanceof GarageApiError && error.code === "OPENING_HANDOVER_MISMATCH") setHandoverMismatch(true);
       setShiftError(error instanceof Error ? error.message : "Mulai shift gagal.");
       // Status Shift 1/2 bisa berubah (kasir lain baru buka/tutup) → muat ulang.
       setShiftStatusRefresh((value) => value + 1);
@@ -4439,6 +4447,7 @@ export function PosView({
                 onChange={setOpeningCounts}
                 openingCash={Number(openingCash) || null}
               />
+              {handoverMismatch ? <OpeningHandoverNote value={handoverNote} onChange={setHandoverNote} /> : null}
               {shiftError && (
                 <Alert className="border-[#d11a2a]/45 bg-[#d11a2a]/12 text-[#f4f4f5]">
                   <AlertTriangle className="size-4" />
@@ -6047,6 +6056,7 @@ export function PosView({
                 onChange={setOpeningCounts}
                 openingCash={Number(openingCash) || null}
               />
+              {handoverMismatch ? <OpeningHandoverNote value={handoverNote} onChange={setHandoverNote} /> : null}
               {shiftError && (
                 <Alert className="border-[#d11a2a]/45 bg-[#d11a2a]/12 text-[#f4f4f5]">
                   <AlertTriangle className="size-4" />

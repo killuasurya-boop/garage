@@ -47,7 +47,7 @@ const owner = () => as(OWNER, "Owner");
 async function verifiedShift(counted: number) {
   const opened: any = await svc.createCashSession({ openingCash: 100_000, managerPin: PIN } as any, kasir());
   const closed: any = await svc.closeCashSession(opened.id, { actualCash: counted, denominations: cashCount(counted), recountDenominations: cashCount(counted), depositAccount: "bank_jago" }, kasir());
-  // Modal tetap: uang di atas modal awal disetor → konfirmasi bukti setor sebelum verifikasi.
+  // Bila ada setoran tutup shift → konfirmasi bukti setor sebelum verifikasi.
   if (closed.deposit) await svc.confirmCashDeposit(closed.deposit.id, { bankRef: `JAGO-${opened.id.slice(0, 8)}` }, manajer());
   await acc.reviewCashSession(
     opened.id,

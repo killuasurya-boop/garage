@@ -129,7 +129,7 @@ export function AccountabilityExportCard({ canSupervise }: { canSupervise: boole
                   disabled={!canSupervise && s.status === "open"}
                   title={!canSupervise && s.status === "open" ? "Tersedia setelah shift ditutup" : undefined}
                   className="h-10 border-[#4a4a54] bg-white/[0.05]"
-                  onClick={() => openPdf(`/api/reports/cashier-accountability?sessionId=${s.id}`)}
+                  onClick={() => openPdf(`/api/finance/cash-sessions/${s.id}/report`)}
                   data-testid="accountability-shift-pdf"
                 >
                   <Download className="size-4" /> Shift {s.shiftNumber} · {s.cashierName ?? "Kasir"}

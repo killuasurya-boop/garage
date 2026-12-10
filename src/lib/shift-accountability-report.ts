@@ -138,6 +138,8 @@ export type RawMovement = {
   /** Setoran ke rekening: tujuan & kapan penerima mengonfirmasi (null = dalam perjalanan). */
   depositAccount: string | null;
   depositConfirmedAt: string | null;
+  /** Baris buku kas movement (setoran tutup shift = baris `close_deposit`, bukan kas keluar). */
+  ledgerEntryId?: string | null;
 };
 
 export type RawApproval = {
@@ -218,6 +220,9 @@ export type RawSession = {
   finalSummaryHash?: string | null;
   /** Riwayat hitungan laci append-only (#1/#2/#3/pemeriksa). */
   counts?: Array<{ kind: string; total: number; at: string; countedByName: string | null }>;
+  /** Fase 2 (Owner 10 Des 2026): modal ditinggal shift sebelumnya (null = format lama) + catatan bila beda. */
+  openingExpectedFloat?: number | null;
+  openingHandoverNote?: string | null;
 };
 
 /** Ada selisih (hitungan pertama atau hitung ulang pemeriksa) terhadap kas seharusnya. */
@@ -763,6 +768,7 @@ export async function loadShiftRaw(sessionId: string): Promise<ShiftRaw | null> 
         status: cashMovements.status,
         depositAccount: cashMovements.depositAccount,
         depositConfirmedAt: cashMovements.depositConfirmedAt,
+        ledgerEntryId: cashMovements.ledgerEntryId,
         createdByName: user.name,
         approvedByName: approverName(cashMovements.approvedBy),
       })
@@ -878,6 +884,8 @@ export async function loadShiftRaw(sessionId: string): Promise<ShiftRaw | null> 
       finalVersion: s.finalVersion,
       finalReportId: latestSnapshot?.reportId ?? null,
       finalSummaryHash: latestSnapshot?.summaryHash ?? null,
+      openingExpectedFloat: s.openingExpectedFloat,
+      openingHandoverNote: s.openingHandoverNote,
       counts: countRows.map((count) => ({
         kind: count.kind,
         total: count.total,

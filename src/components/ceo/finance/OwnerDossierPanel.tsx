@@ -235,7 +235,7 @@ export function OwnerDossierPanel() {
                             <Badge tone={finalTone(shift.finalStatus)}>{FINAL_LABEL[shift.finalStatus] ?? shift.finalStatus}</Badge>
                           </td>
                           <td className={td}>
-                            <a href={`/api/reports/cashier-accountability?sessionId=${shift.id}`} className="inline-flex items-center gap-1 text-[#ffd8a8] hover:underline">
+                            <a href={`/api/finance/cash-sessions/${shift.id}/report`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[#ffd8a8] hover:underline">
                               <FileText className="h-3.5 w-3.5" /> Shift
                             </a>
                           </td>

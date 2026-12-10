@@ -257,4 +257,26 @@ describe("tutup shift + setoran tercatat", () => {
     expect(data.queues.opening_handover_mismatch.map((item) => item.amount)).toEqual([-2_000]);
     expect(data.queues.opening_handover_mismatch[0].detail).toMatch(/es batu/);
   });
+
+  it("Fase 3: PDF Laporan Kas Kasir V10 dari data asli — kontrol lulus, serah-terima & setoran tercatat", async () => {
+    const id = await openShift(80_000);
+    await cashSale(id, 182_000);
+    await svc.closeCashSession(
+      id,
+      { actualCash: 262_000, denominations: cashCount(262_000), recountDenominations: cashCount(262_000), depositAmount: 250_000, depositAccount: "bank_bni" },
+      kasir(),
+    );
+    const { loadShiftReportV10 } = await import("@/lib/shift-report-v10-data");
+    const report: any = await loadShiftReportV10(id, { showHpp: true });
+    expect(report.moneyFlow).toMatchObject({ counted: 262_000, deposit: 250_000, floatLeft: 12_000, depositConfirmed: false });
+    expect(report.handover).toMatchObject({ expectedFromPrevious: 80_000, openingCash: 80_000, difference: 0 });
+    expect(report.controls.filter((c: any) => c.ok === false)).toEqual([]);
+    expect(report.movements).toEqual([]); // setoran tutup shift bukan kas keluar
+    expect(report.history.length).toBeGreaterThan(0);
+    expect(report.draft).toBe(true);
+    const { renderShiftReportV10Pdf } = await import("@/lib/shift-report-v10-pdf");
+    const pdf = await renderShiftReportV10Pdf(report);
+    expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+    expect((pdf.toString("latin1").match(/\/Type \/Page\b/g) ?? []).length).toBeGreaterThanOrEqual(2);
+  });
 });

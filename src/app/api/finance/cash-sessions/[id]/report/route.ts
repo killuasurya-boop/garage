@@ -1,17 +1,17 @@
 import { fail } from "@/lib/api-response";
-import {
-  getCashSessionSummary,
-  getCashSessionTransactions,
-} from "@/lib/garage-service";
-import { generateShiftReportPdf } from "@/lib/garage-shift-report-pdf";
-import { partnerSalesForCashSession } from "@/lib/partner-hub-service";
-import { salesHppForCashSession } from "@/lib/sales-hpp-report";
-import { canSeeProductHpp } from "@/lib/sales-hpp-summary";
+import { getCashSessionSummary } from "@/lib/garage-service";
 import { canUseApi } from "@/lib/role-access";
+import { canSeeProductHpp } from "@/lib/sales-hpp-summary";
 import { requireAnyPermission } from "@/lib/server-auth";
+import { loadShiftReportV10 } from "@/lib/shift-report-v10-data";
+import { renderShiftReportV10Pdf } from "@/lib/shift-report-v10-pdf";
 
 export const runtime = "nodejs";
 
+/**
+ * Laporan Pertanggungjawaban Kas Kasir V10 (Owner 10 Des 2026, Fase 3): satu PDF, satu sumber angka (buku kas laci).
+ * Akses sama seperti sebelumnya: Kasir hanya shift miliknya dan baru setelah ditutup (blind count).
+ */
 export async function GET(
   request: Request,
   context: { params: Promise<{ id: string }> },
@@ -23,12 +23,9 @@ export async function GET(
 
   const { id } = await context.params;
   const allowAll = canUseApi(session.data.profile.role, "finance:read");
-  const [summary, transactions] = await Promise.all([
-    getCashSessionSummary(id, session.data.user.id, { allowAll }),
-    getCashSessionTransactions(id, session.data.user.id, { allowAll }),
-  ]);
-
-  if (!summary || !transactions) {
+  // Cek kepemilikan (Kasir = shift sendiri) memakai ringkasan sesi yang sama dengan POS.
+  const summary = await getCashSessionSummary(id, session.data.user.id, { allowAll });
+  if (!summary) {
     return fail(
       404,
       "CASH_SESSION_NOT_FOUND",
@@ -46,14 +43,12 @@ export async function GET(
     );
   }
 
-  // Penjualan mitra (Partner Hub). Gagal dimuat = PDF tetap jadi tanpa seksi mitra.
-  const partners = await partnerSalesForCashSession(id, session.data, { allowAll }).catch(() => null);
-  // Ringkasan cup/porsi per kategori & produk (order yang pembayaran terakhirnya masuk shift ini); HPP/laba hanya Owner &
-  // Manajer. Gagal dimuat = PDF tetap jadi.
-  const salesSummary = await salesHppForCashSession(id).catch(() => null);
-  const sales = salesSummary ? { summary: salesSummary, showHpp: canSeeProductHpp(session.data.profile.role) } : null;
-  const pdf = await generateShiftReportPdf(summary, transactions, partners, sales);
-  const filename = `shift-${summary.session.code}.pdf`;
+  const report = await loadShiftReportV10(id, { showHpp: canSeeProductHpp(session.data.profile.role) });
+  if (!report) {
+    return fail(404, "CASH_SESSION_NOT_FOUND", "Sesi tidak ditemukan.");
+  }
+  const pdf = await renderShiftReportV10Pdf(report);
+  const filename = `laporan-kas-${summary.session.code}-${report.version}.pdf`;
 
   return new Response(new Uint8Array(pdf), {
     status: 200,

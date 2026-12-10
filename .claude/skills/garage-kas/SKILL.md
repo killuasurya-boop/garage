@@ -195,6 +195,21 @@ HPP hanya bila `canSeeProductHpp`) → render pdfkit `shift-report-v10-pdf.ts` (
   Bayar nanti yang dilunasi di shift lain = "Lunas di shift lain", tidak dihitung (review #302).
 - Teks PDF hanya karakter WinAnsi (font standar pdfkit): jangan pakai ⇄ → ✔ dll; pakai "->", "/", "OK".
 
+## Kas Kasir Rapi — Fase 4: V10.1 detail pro (Owner 10 Des 2026, tanpa migrasi)
+Aturan murni `src/lib/shift-report-v101.ts` (tes `shift-report-v101.test.ts`); loader `loadV101Input` di `shift-report-v10-data.ts`
+(gagal muat = laporan tetap V10, tidak menggagalkan PDF). Ada data V10.1 → versi laporan "V10.1" + lampiran L1–L8 SETELAH pengesahan:
+- L1 kandidat penyebab selisih: baris (pembayaran, kembalian, kas keluar/masuk tercatat) bernominal = |selisih|, atau PASANGAN dua
+  baris (kolam ≤80, ≤5 pasangan). Hanya setelah tutup & selisih ≠ 0. Petunjuk pemeriksaan, bukan tuduhan.
+- L2 analisa tunai dari `payments.metadata.cashReceived/change`: diterima − kembalian = nominal tercatat. Tidak tercatat dihitung
+  terpisah (bukan 0); tanpa data → "tidak bisa dicek" (`balanced` null). Split tender tidak dianalisa (uang diterima per order).
+- L3 kronologi saldo laci per jam WIB dari `getDrawerLedger().lines` — HANYA setelah tutup (blind count).
+- L4 tiket Bar/Dapur/Mitra yang sudah dibuat (`readyAt` atau status ready/delivered) tetapi order tidak lunas.
+- L5 pembatalan (`acc.voids`) + cetak ulang struk (audit `Reprint receipt <orderNo>`).
+- L6 hak mitra per mitra (`partnerShiftSales`): uang mitra ikut di laci/rekening sampai setoran mitra.
+- L7 checklist QRIS per transaksi (jam, order, referensi, nominal, kotak centang) untuk dicocokkan dengan mutasi BNI.
+- L8 pembanding: shift tertutup outlet sama, hari WIB sama, jam buka ±2 jam, maks 4 dalam 35 hari; angka dari pembayaran lunas
+  di shift (rumus sama untuk shift ini & pembanding).
+
 ## Finance Rules
 
 - Profit bersih = omzet bersih − belanja bahan (penerimaan gudang, cash lunas) − biaya tetap harian − biaya lain

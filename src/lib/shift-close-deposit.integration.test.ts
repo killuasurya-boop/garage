@@ -274,9 +274,14 @@ describe("tutup shift + setoran tercatat", () => {
     expect(report.movements).toEqual([]); // setoran tutup shift bukan kas keluar
     expect(report.history.length).toBeGreaterThan(0);
     expect(report.draft).toBe(true);
+    // Fase 4 (V10.1): lampiran detail dari data asli.
+    expect(report.version).toBe("V10.1");
+    expect(report.v101.candidates).toEqual([]); // selisih 0
+    expect(report.v101.timeline.at(-1).balance).toBe(262_000); // modal 80.000 + jual 182.000 (tanpa baris penutupan)
+    expect(report.v101.producedUnpaid).toEqual([]);
     const { renderShiftReportV10Pdf } = await import("@/lib/shift-report-v10-pdf");
     const pdf = await renderShiftReportV10Pdf(report);
     expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
-    expect((pdf.toString("latin1").match(/\/Type \/Page\b/g) ?? []).length).toBeGreaterThanOrEqual(2);
+    expect((pdf.toString("latin1").match(/\/Type \/Page\b/g) ?? []).length).toBeGreaterThanOrEqual(3);
   });
 });

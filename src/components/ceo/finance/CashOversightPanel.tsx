@@ -1,5 +1,6 @@
 "use client";
 
+import { parseTransferInput } from "@/lib/shift-handover";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, ChevronDown, ChevronRight, Download, Landmark, RefreshCw, ShieldAlert } from "lucide-react";
@@ -267,7 +268,7 @@ function QueueGroup({
               </div>
               <div className="flex shrink-0 flex-wrap items-center gap-2">
                 {id === "deposit_unconfirmed" ? (
-                  <DepositConfirm id={item.id} onDone={onChanged} />
+                  <DepositConfirm id={item.id} amount={item.amount} onDone={onChanged} />
                 ) : null}
                 <Link
                   href={item.href}
@@ -285,8 +286,13 @@ function QueueGroup({
 }
 
 /** Konfirmasi setoran langsung dari dashboard (endpoint yang sama dengan detail kas). */
-function DepositConfirm({ id, onDone }: { id: string; onDone: () => void }) {
+function DepositConfirm({ id, amount, onDone }: { id: string; amount: number | null; onDone: () => void }) {
   const [bankRef, setBankRef] = useState("");
+  // Fase 2: nominal di mutasi bank (kosong = sama dengan tercatat); beda → catatan wajib.
+  const [bankAmount, setBankAmount] = useState("");
+  const [note, setNote] = useState("");
+  const parsedBank = parseTransferInput(bankAmount);
+  const differs = parsedBank !== null && amount !== null && parsedBank !== amount;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function submit() {
@@ -296,7 +302,11 @@ function DepositConfirm({ id, onDone }: { id: string; onDone: () => void }) {
       const res = await fetch(`/api/finance/cash-movements/${id}/deposit-confirm`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bankRef: bankRef.trim() }),
+        body: JSON.stringify({
+          bankRef: bankRef.trim(),
+          ...(parsedBank !== null ? { bankAmount: parsedBank } : {}),
+          ...(note.trim() ? { note: note.trim() } : {}),
+        }),
       });
       const json = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
       if (!res.ok) throw new Error(json?.error?.message ?? `HTTP ${res.status}`);
@@ -317,9 +327,17 @@ function DepositConfirm({ id, onDone }: { id: string; onDone: () => void }) {
           aria-label="Nomor bukti setor"
           className="h-9 w-36 rounded-md border border-white/15 bg-[var(--garage-bg-2)] px-2 text-sm text-zinc-100"
         />
+        <input
+          value={bankAmount}
+          onChange={(e) => setBankAmount(e.target.value.replace(/[^\d.]/g, "").slice(0, 15))}
+          inputMode="numeric"
+          placeholder="Nominal mutasi"
+          aria-label="Nominal di mutasi bank (kosong = sama)"
+          className="h-9 w-32 rounded-md border border-white/15 bg-[var(--garage-bg-2)] px-2 text-sm text-zinc-100"
+        />
         <button
           type="button"
-          disabled={busy || bankRef.trim().length < 3}
+          disabled={busy || bankRef.trim().length < 3 || (differs && note.trim().length < 5)}
           onClick={() => void submit()}
           className="h-9 rounded-md border border-[color-mix(in_srgb,var(--garage-amber)_55%,transparent)] bg-[color-mix(in_srgb,var(--garage-amber)_20%,transparent)] px-3 text-xs font-semibold uppercase text-[#ffd8a8] disabled:opacity-50"
           data-testid="oversight-deposit-confirm"
@@ -327,6 +345,15 @@ function DepositConfirm({ id, onDone }: { id: string; onDone: () => void }) {
           {busy ? "…" : "Diterima"}
         </button>
       </div>
+      {differs ? (
+        <input
+          value={note}
+          onChange={(e) => setNote(e.target.value.slice(0, 300))}
+          placeholder="Catatan beda nominal (wajib)"
+          aria-label="Catatan beda nominal mutasi"
+          className="h-9 w-full rounded-md border border-[color-mix(in_srgb,var(--garage-amber)_55%,transparent)] bg-[var(--garage-bg-2)] px-2 text-sm text-zinc-100"
+        />
+      ) : null}
       {error ? <p className="max-w-64 text-xs text-[#ffb1b1]">{error}</p> : null}
     </div>
   );

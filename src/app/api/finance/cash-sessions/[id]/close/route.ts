@@ -39,6 +39,7 @@ const closeSchema = z.object({
   resetTables: z.boolean().optional(),
   qrisCounted: z.number().int().nonnegative().max(1_000_000_000).optional(),
   floatLeft: z.number().int().nonnegative().max(100_000_000).optional(),
+  depositAmount: z.number().int().nonnegative().max(100_000_000).optional(),
   // Owner 29 Okt 2026: rekening tujuan setoran saat tutup shift (wajib bila ada setoran — dicek di service).
   depositAccount: z.enum(DEPOSIT_ACCOUNTS).optional(),
   // Tutup darurat tanpa pecahan (P3): alasan + PIN Manajer wajib (dicek di service).

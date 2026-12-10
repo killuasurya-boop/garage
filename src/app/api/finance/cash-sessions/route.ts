@@ -11,6 +11,7 @@ import {
   createCashSession,
   OpeningCashInvalidError,
   OpeningDenominationMismatchError,
+  OpeningHandoverMismatchError,
 } from "@/lib/garage-service";
 import { requireAnyPermission } from "@/lib/server-auth";
 
@@ -31,6 +32,7 @@ const cashSessionSchema = z.object({
   openingDenominations: z
     .record(z.string().refine(isValidDenominationKey, "Pecahan uang tidak dikenal."), z.number().int().min(0).max(9999))
     .optional(),
+  openingHandoverNote: z.string().trim().max(500).optional(),
 });
 
 export async function POST(request: Request) {
@@ -49,6 +51,9 @@ export async function POST(request: Request) {
   } catch (error) {
     if (error instanceof OpeningCashInvalidError) {
       return fail(422, error.code, error.message);
+    }
+    if (error instanceof OpeningHandoverMismatchError) {
+      return fail(409, error.code, error.message);
     }
     if (error instanceof OpeningDenominationMismatchError) {
       return fail(422, error.code, error.message);

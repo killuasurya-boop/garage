@@ -10,6 +10,8 @@ export const runtime = "nodejs";
 const schema = z.object({
   bankRef: z.string().trim().min(3).max(80),
   note: z.string().trim().max(300).nullish(),
+  /** Fase 2: nominal di mutasi bank; beda dari setoran tercatat = catatan wajib + baris beda. */
+  bankAmount: z.number().int().nonnegative().max(1_000_000_000).nullish(),
 });
 
 /** Penerima (Owner/Manajer lain) mengonfirmasi setoran laci sudah masuk Rekening Jago/BNI. */

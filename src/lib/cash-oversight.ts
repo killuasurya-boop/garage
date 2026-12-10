@@ -90,6 +90,19 @@ export async function getCashOversight(input: { fromDate: string; toDate: string
       outletCode: codeOf(s.outletId),
       person: cashierName ?? null,
     };
+    // Fase 2 (Owner 10 Des 2026): modal dihitung saat buka ≠ modal ditinggal shift tertutup sebelumnya.
+    if (s.openingExpectedFloat !== null && s.openingCash !== s.openingExpectedFloat) {
+      const diff = s.openingCash - s.openingExpectedFloat;
+      queues.opening_handover_mismatch.push({
+        ...base,
+        title: `Modal ${rupiah(s.openingCash)} · sisa kemarin ${rupiah(s.openingExpectedFloat)} (${diff > 0 ? "+" : "−"}${rupiah(Math.abs(diff))})`,
+        detail: s.openingHandoverNote ? `Catatan kasir: ${s.openingHandoverNote}` : null,
+        amount: diff,
+        at: s.openedAt.toISOString(),
+        ageHours: ageHours(s.openedAt),
+        href: "/shift?tab=history",
+      });
+    }
     if (s.status === "open") {
       if (s.ledgerMode) {
         const cache = await checkDrawerCache(s.id);
@@ -314,7 +327,7 @@ export async function getCashOversight(input: { fromDate: string; toDate: string
         eq(auditLogs.action, "Setoran diterima di rekening"),
         gte(auditLogs.createdAt, from),
         lt(auditLogs.createdAt, to),
-        sql`${auditLogs.metadata}->>'selfConfirmed' = 'true'`,
+        sql`(${auditLogs.metadata}->>'selfConfirmed' = 'true' or ${auditLogs.metadata}->>'depositVariance' is not null)`,
       ),
     );
   const selfMovementIds = selfConfirmed.map((row) => String(row.metadata?.cashMovementId ?? "")).filter(Boolean);
@@ -328,6 +341,22 @@ export async function getCashOversight(input: { fromDate: string; toDate: string
   for (const row of selfConfirmed) {
     const movementOutlet = selfMovementOutlets.get(String(row.metadata?.cashMovementId ?? "")) ?? null;
     if (outletId && movementOutlet !== outletId) continue;
+    const variance = Number(row.metadata?.depositVariance ?? 0);
+    if (variance) {
+      exceptions.deposit_bank_variance.push({
+        id: `${row.id}:variance`,
+        ref: String(row.metadata?.refNo ?? row.object),
+        title: `Tercatat ${rupiah(Number(row.metadata?.amount ?? 0))} · mutasi ${rupiah(Number(row.metadata?.bankAmount ?? 0))} (${variance > 0 ? "+" : "−"}${rupiah(Math.abs(variance))})`,
+        detail: row.metadata?.reason ? `Catatan: ${String(row.metadata.reason)}` : row.object,
+        outletCode: codeOf(movementOutlet),
+        person: row.actor,
+        amount: variance,
+        at: row.createdAt.toISOString(),
+        ageHours: ageHours(row.createdAt),
+        href: "/control/cash-closing",
+      });
+    }
+    if (row.metadata?.selfConfirmed !== true) continue;
     exceptions.deposit_self_confirmed.push({
       id: row.id,
       ref: String(row.metadata?.refNo ?? row.object),

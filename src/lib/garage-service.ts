@@ -274,7 +274,14 @@ import {
   type ApprovalReviewState,
 } from "@/lib/smart-approval";
 import { hashPin, pinHashEquals } from "@/lib/attendance";
-import { OPENING_CASH_DEFAULT_MAX, openingCashError, requiredFloatLeft } from "@/lib/opening-cash";
+import { OPENING_CASH_DEFAULT_MAX, openingCashError } from "@/lib/opening-cash";
+import {
+  depositVariance,
+  openingHandover,
+  openingHandoverNoteError,
+  resolveCloseSplit,
+  type OpeningHandover,
+} from "@/lib/shift-handover";
 import {
   APPROVAL_PIN_OUTLET_POLICY,
   APPROVAL_PIN_POLICY,
@@ -559,11 +566,26 @@ type CashSessionInput = {
   managerPin?: string;
   /** Hitungan lembar/keping modal awal; bila diisi, totalnya wajib = openingCash. */
   openingDenominations?: Record<string, number>;
+  /** Fase 2 (Owner 10 Des 2026): catatan wajib bila modal ≠ sisa laci shift tertutup terakhir. */
+  openingHandoverNote?: string;
 };
 
 /** Modal awal di luar aturan (bukan kelipatan Rp100 / melewati batas Pengaturan). */
 export class OpeningCashInvalidError extends Error {
   code = "OPENING_CASH_INVALID";
+}
+
+/** Fase 2: modal dihitung ≠ sisa laci shift sebelumnya dan belum ada catatan penyebab. */
+export class OpeningHandoverMismatchError extends Error {
+  code = "OPENING_HANDOVER_MISMATCH";
+  constructor(
+    message: string,
+    public readonly expected: number,
+    public readonly difference: number,
+  ) {
+    super(message);
+    this.name = "OpeningHandoverMismatchError";
+  }
 }
 
 export class OpeningDenominationMismatchError extends Error {
@@ -586,8 +608,13 @@ type CloseCashSessionInput = {
   resetTables?: boolean;
   /** Total QRIS di aplikasi/notifikasi BNI untuk shift ini (opsional, pencocokan). */
   qrisCounted?: number;
-  /** Uang yang ditinggal di laci untuk modal shift berikutnya (sisanya disetor). */
+  /** Uang yang ditinggal di laci untuk modal shift berikutnya (sisanya disetor). Format lama, Manajer/Owner. */
   floatLeft?: number;
+  /**
+   * Fase 2 (Owner 10 Des 2026): nominal yang BENAR-BENAR ditransfer ke rekening (uang bulat).
+   * Modal besok = uang dihitung − ini. Wajib untuk Kasir (isi 0 bila tidak ada transfer).
+   */
+  depositAmount?: number;
   /**
    * Rekening tujuan setoran (owner 29 Okt 2026: kasir catat setoran saat tutup shift).
    * Wajib bila uang dihitung − modal ditinggal > 0; setoran tercatat "dalam perjalanan"
@@ -18378,7 +18405,11 @@ export async function decideCashMovement(
  * Rekening Jago/BNI dengan nomor bukti setor. Pengonfirmasi ≠ penyetor (Owner =
  * pengecualian tercatat). Buku kas: "setoran dalam perjalanan" → rekening tujuan.
  */
-export async function confirmCashDeposit(id: string, input: { bankRef: string; note?: string | null }, garage: GarageSession) {
+export async function confirmCashDeposit(
+  id: string,
+  input: { bankRef: string; note?: string | null; /** Fase 2: nominal di mutasi bank (kosong = sama dengan tercatat). */ bankAmount?: number | null },
+  garage: GarageSession,
+) {
   assertOwnerOrManager(garage);
   const bankRef = cleanText(input.bankRef, 80);
   if (!bankRef || bankRef.length < 3) {
@@ -18393,6 +18424,14 @@ export async function confirmCashDeposit(id: string, input: { bankRef: string; n
       throw new CashMovementError("NOT_RECORDED", "Setoran belum keluar dari laci (masih pengajuan/dibatalkan).", 409);
     }
     if (row.depositConfirmedAt) throw new CashMovementError("DEPOSIT_CONFIRMED", "Setoran ini sudah dikonfirmasi.", 409);
+    // Fase 2 (Owner 10 Des 2026): nominal mutasi bank ≠ setoran tercatat → catatan wajib + baris beda (tidak mengubah setoran).
+    const variance = depositVariance(row.amount, input.bankAmount ?? null);
+    if (variance && (!note || note.length < 5)) {
+      throw new CashMovementError(
+        "DEPOSIT_VARIANCE_NOTE_REQUIRED",
+        `Mutasi bank ${idrFormatter.format(variance.bankAmount)} berbeda ${idrFormatter.format(Math.abs(variance.difference))} dari setoran tercatat ${idrFormatter.format(variance.recorded)}. Tulis catatan penyebabnya (minimal 5 huruf).`,
+      );
+    }
     const selfConfirmed = row.createdBy === garage.user.id;
     if (selfConfirmed && garage.profile.role !== "Owner") {
       throw new CashMovementError(
@@ -18415,6 +18454,23 @@ export async function confirmCashDeposit(id: string, input: { bankRef: string; n
       occurredAt: now,
       idempotencyKey: `deposit_confirm:${row.id}`,
     });
+    if (variance) {
+      const bank = row.depositAccount as CashAccount;
+      await postAccountCash(tx, {
+        from: variance.difference > 0 ? "external" : bank,
+        to: variance.difference > 0 ? bank : "external",
+        amount: Math.abs(variance.difference),
+        outletId: row.outletId,
+        sourceType: "deposit_variance",
+        sourceId: row.refNo ?? row.id,
+        sourceRef: `${row.refNo ?? ""} · mutasi ${idrFormatter.format(variance.bankAmount)} vs tercatat ${idrFormatter.format(variance.recorded)}`.trim(),
+        reversesId: null,
+        actorUserId: garage.user.id,
+        note,
+        occurredAt: now,
+        idempotencyKey: `deposit_variance:${row.id}`,
+      });
+    }
     const [updated] = await tx
       .update(cashMovements)
       .set({
@@ -18439,6 +18495,7 @@ export async function confirmCashDeposit(id: string, input: { bankRef: string; n
         depositAccount: row.depositAccount,
         bankRef,
         reason: note,
+        ...(variance ? { bankAmount: variance.bankAmount, depositVariance: variance.difference } : {}),
         ...(selfConfirmed ? { selfConfirmed: true, note: "tanpa pemeriksa kedua" } : {}),
       },
     });
@@ -19957,7 +20014,10 @@ export async function createCashSession(input: CashSessionInput, garage: GarageS
   const outletId = garage.profile.outlet.id;
   let shiftNumber = input.shiftNumber;
   // Objek (bukan let) supaya TS tidak menyempitkan ke null setelah closure transaksi.
-  const extra: { approver: { userId: string; name: string } | null } = { approver: null };
+  const extra: {
+    approver: { userId: string; name: string } | null;
+    handover: (OpeningHandover & { previousCode: string | null; note: string | null }) | null;
+  } = { approver: null, handover: null };
   // PIN dicek sebelum transaksi (lookup memakai koneksi DB terpisah).
   const managerPin = garage.profile.role === "Kasir" ? input.managerPin?.trim() : undefined;
   const pinApprover = managerPin
@@ -20053,6 +20113,21 @@ export async function createCashSession(input: CashSessionInput, garage: GarageS
       .where(eq(outlets.id, outletId))
       .limit(1);
 
+    // Fase 2 (Owner 10 Des 2026): modal hari ini = sisa laci shift tertutup terakhir outlet ini.
+    const [previousClosed] = await tx
+      .select({ code: cashSessions.code, floatLeft: cashSessions.floatLeft })
+      .from(cashSessions)
+      .where(and(eq(cashSessions.outletId, outletId), eq(cashSessions.status, "closed")))
+      .orderBy(desc(cashSessions.closedAt))
+      .limit(1);
+    const handover = openingHandover(input.openingCash, previousClosed?.floatLeft ?? null);
+    const handoverNote = input.openingHandoverNote?.trim() || null;
+    const handoverProblem = openingHandoverNoteError(handover, handoverNote);
+    if (handoverProblem && handover.status === "mismatch") {
+      throw new OpeningHandoverMismatchError(handoverProblem, handover.expected, handover.difference);
+    }
+    extra.handover = { ...handover, previousCode: previousClosed?.code ?? null, note: handover.status === "mismatch" ? handoverNote : null };
+
     // 6 digit berulang tiap ±16,7 menit & code UNIQUE → buka shift bisa gagal acak.
     const code = `CS-${outlet?.code ?? "OUTLET"}-${uniqueStamp().toString().slice(-10)}`;
     const [created] = await tx
@@ -20067,6 +20142,8 @@ export async function createCashSession(input: CashSessionInput, garage: GarageS
         ledgerMode: true,
         checklist: fallbackClosingChecklist,
         openingDenominations,
+        openingExpectedFloat: extra.handover?.expected ?? null,
+        openingHandoverNote: extra.handover?.note ?? null,
         openedBy: garage.user.id,
       })
       .returning();
@@ -20093,6 +20170,9 @@ export async function createCashSession(input: CashSessionInput, garage: GarageS
       shiftNumber: shiftNumber ?? null,
       openingCash: input.openingCash,
       openingDenominations: Object.keys(openingDenominations).length ? openingDenominations : null,
+      handover: extra.handover
+        ? { status: extra.handover.status, expected: extra.handover.expected, difference: extra.handover.difference, previous: extra.handover.previousCode, note: extra.handover.note }
+        : null,
       ...(extra.approver
         ? { extraShiftApprovedBy: extra.approver.name, extraShiftApproverId: extra.approver.userId }
         : {}),
@@ -20354,19 +20434,27 @@ export async function closeCashSession(
     }
   }
   const actualCash = acceptedCount ?? input.actualCash;
-  // Owner 29 Okt 2026: kasir catat setoran saat tutup shift. Tanpa "modal ditinggal" = semua
-  // uang tetap di laci (tidak ada setoran). Ada setoran → rekening tujuan wajib.
-  // Modal tetap (owner 6 Des 2026): Kasir tidak memilih nominal yang ditinggal — server menetapkannya
-  // = modal awal shift ini (di dalam transaksi, karena modal awal disembunyikan dari Kasir/blind count).
-  const fixedFloat = garage.profile.role === "Kasir";
+  // Owner 29 Okt 2026: kasir catat setoran saat tutup shift. Ada setoran → rekening tujuan wajib.
+  // Fase 2 (Owner 10 Des 2026, menggantikan "modal tetap" 6 Des): Kasir mengisi nominal yang BENAR-BENAR
+  // ditransfer (uang bulat); modal besok = uang dihitung − transfer. Manajer/Owner boleh format lama floatLeft.
+  const split = resolveCloseSplit({
+    actualCash,
+    depositAmount: input.depositAmount,
+    floatLeft: input.floatLeft,
+    // Form POS Kasir selalu mengirim depositAmount (wajib di UI). Klien lama tanpa nominal = semua tetap di laci
+    // dan floatLeft null (tanpa acuan serah-terima besok) — aman bagi buku kas, tidak menebak nominal.
+    requireDepositAmount: false,
+  });
+  if (!split.ok) throw new CashSessionInputError(split.message);
   const depositAccountValid = Boolean(input.depositAccount && (DEPOSIT_ACCOUNTS as readonly string[]).includes(input.depositAccount));
-  let closeFloat = input.floatLeft ?? actualCash;
-  let closeDeposit = Math.max(0, actualCash - closeFloat);
-  if (!fixedFloat && closeDeposit > 0 && !depositAccountValid) {
+  const closeFloat = split.floatLeft;
+  const closeDeposit = split.deposit;
+  if (closeDeposit > 0 && !depositAccountValid) {
     throw new CashSessionInputError(
-      `Pilih rekening tujuan setoran (Rekening Jago / BNI) untuk ${idrFormatter.format(closeDeposit)} yang disetor.`,
+      `Pilih rekening tujuan setoran (Rekening Jago / BNI) untuk ${idrFormatter.format(closeDeposit)} yang ditransfer.`,
     );
   }
+  const splitGiven = input.depositAmount !== undefined || input.floatLeft !== undefined;
   const now = new Date();
   const actor = `${garage.user.name} / ${roleDisplayName[garage.profile.role]}`;
 
@@ -20432,28 +20520,7 @@ export async function closeCashSession(
 
     const qrisRecorded = await qrisRecordedForSession(tx, id);
     const qrisCounted = input.qrisCounted ?? null;
-    if (input.floatLeft !== undefined && input.floatLeft > actualCash) {
-      throw new CashSessionInputError(
-        "Uang yang ditinggal di laci tidak boleh lebih besar dari uang yang dihitung.",
-      );
-    }
-    // Modal tetap (owner 6 Des 2026): Kasir meninggalkan modal yang sama dengan modal awal shift ini, sisanya disetor.
-    if (fixedFloat) {
-      const requiredFloat = requiredFloatLeft(current.openingCash, actualCash);
-      if (input.floatLeft !== undefined && input.floatLeft !== requiredFloat) {
-        throw new CashSessionInputError(
-          `Uang yang ditinggal di laci harus sama dengan modal awal shift ini (${idrFormatter.format(requiredFloat)}); sisanya disetor.`,
-        );
-      }
-      closeFloat = requiredFloat;
-      closeDeposit = Math.max(0, actualCash - closeFloat);
-      if (closeDeposit > 0 && !depositAccountValid) {
-        throw new CashSessionInputError(
-          `Pilih rekening tujuan setoran (Rekening Jago / BNI) untuk uang di atas modal awal yang disetor.`,
-        );
-      }
-    }
-    const floatLeft = fixedFloat ? closeFloat : input.floatLeft ?? null;
+    const floatLeft = splitGiven ? closeFloat : null;
 
     const [closedSession] = await tx
       .update(cashSessions)

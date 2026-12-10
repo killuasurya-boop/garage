@@ -1658,6 +1658,10 @@ export const cashSessions = pgTable(
       .default(sql`'{}'::jsonb`),
     openingVerifiedBy: text("opening_verified_by").references(() => user.id, { onDelete: "set null" }),
     openingVerifiedAt: timestamp("opening_verified_at", { withTimezone: true }),
+    // Serah-terima modal (Owner 10 Des 2026, Fase 2): modal ditinggal shift tertutup terakhir outlet
+    // (null = belum ada / format lama) + catatan wajib bila hitungan buka berbeda.
+    openingExpectedFloat: integer("opening_expected_float"),
+    openingHandoverNote: text("opening_handover_note"),
     // Pemeriksaan laporan shift oleh Manajer/Owner: pending | verified | needs_followup.
     // true = saldo laci dari buku kas (cash_ledger_entries); false = shift format lama.
     ledgerMode: boolean("ledger_mode").notNull().default(false),

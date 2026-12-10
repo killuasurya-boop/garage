@@ -92,7 +92,7 @@ description: Aturan WAJIB uang/kas Garage OS: shift & laci, Kas Keluar/Masuk, bu
     Beda → tombol "Cari & koreksi" membuka Koreksi metode bayar dengan transaksi bernominal sama disorot (`qrisSuspectIds`;
     BNI lebih → Tunai, sistem lebih → QRIS) dan diurutkan teratas. Selisih QRIS tetap ada → wajib centang "sudah dicek" + catatan
     (≥5 huruf); input BNI kosong tetap boleh. Hanya QRIS (non-tunai) yang dibandingkan — kas seharusnya tetap tidak dikirim ke Kasir.
-  - Modal tetap (owner 6 Des 2026, "1 shift/hari; petty cash bebas asal sama waktu buka dan tutup"): modal awal saat buka
+  - [DIGANTI Fase 2, 10 Des 2026 — lihat "Kas Kasir Rapi — Fase 2" di bawah] Modal tetap (owner 6 Des 2026, "1 shift/hari; petty cash bebas asal sama waktu buka dan tutup"): modal awal saat buka
     shift BEBAS berapa saja (tidak dicek ke float shift kemarin; aturan serah-terima lama dihapus). Saat tutup, Kasir TIDAK memilih
     nominal ditinggal: `closeCashSession` menetapkan `floatLeft = requiredFloatLeft(openingCash, actualCash)` (min(modal, hitungan))
     di dalam transaksi, sisanya = setoran (rekening wajib bila > 0). `floatLeft` dari klien Kasir yang berbeda ditolak. Form Kasir
@@ -157,6 +157,22 @@ Audit 25 Nov–9 Des: 15 shift, 0 pas. Aturan baru (tes di file yang disebut):
 - Kasbon tidak boleh lewat "Pengeluaran Lain-lain": `misfiledKasbonMessage` (`cash-drawer.ts`, teks kasbon/kas bon/pinjam/
   bon karyawan di deskripsi/catatan/penerima) → `CashMovementError KASBON_CATEGORY_REQUIRED` di `prepareCashMovement` + validasi
   dialog. Hanya `lain_keluar` (kategori belanja boleh kata "pinjam"). Tes: `cash-drawer-kasbon.test.ts`, `cashier-simplify`.
+
+## Kas Kasir Rapi — Fase 2: setor uang bulat & serah-terima modal (Owner 10 Des 2026, migration 0217)
+Menggantikan "modal tetap" 6 Des (`requiredFloatLeft` dihapus). Aturan murni `src/lib/shift-handover.ts`, tes
+`shift-handover.test.ts` + `shift-close-deposit.integration.test.ts`.
+- Tutup shift: Kasir mengisi **jumlah yang BENAR-BENAR ditransfer** (`depositAmount`, uang bulat; saran = lembar 100rb & 50rb,
+  bisa diubah; "Tidak transfer" = 0). `resolveCloseSplit`: 0 ≤ transfer ≤ dihitung, `floatLeft` = dihitung − transfer (modal besok),
+  rekening wajib bila transfer > 0. Form Kasir wajib isi (validasi UI). Server: klien lama tanpa nominal = semua tetap di laci,
+  `floatLeft` null (tanpa acuan besok) — tidak menebak. Manajer/Owner tetap boleh `floatLeft` (format lama).
+- Buka shift: `cash_sessions.opening_expected_float` = `floatLeft` shift TERTUTUP terakhir outlet (null = format lama → tidak dicek).
+  Modal ≠ itu tanpa `openingHandoverNote` ≥5 huruf → 409 `OPENING_HANDOVER_MISMATCH` (pesan menyebut sisa kemarin & beda; form
+  menampilkan kolom catatan `OpeningHandoverNote`). Catatan disimpan di `opening_handover_note` + audit `handover`.
+  Kontrol Kas Owner: antrean `opening_handover_mismatch`.
+- Konfirmasi setoran (`confirmCashDeposit`): `bankAmount` opsional (nominal mutasi). Beda dari setoran tercatat → catatan wajib
+  (`DEPOSIT_VARIANCE_NOTE_REQUIRED`) + baris ledger `deposit_variance` (external → bank bila lebih, bank → external bila kurang);
+  setoran tercatat TIDAK diubah, rekening = mutasi bank. Audit `depositVariance` → pengecualian Kontrol Kas `deposit_bank_variance`.
+  UI: Kontrol Kas (inline) + detail kas laci.
 
 ## Finance Rules
 

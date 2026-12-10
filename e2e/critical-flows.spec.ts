@@ -69,7 +69,7 @@ test("3. tutup shift: hitung sekali, modal ditinggal, setoran BNI masuk antrean"
   // Laci = modal 100.000 + tunai 5.000 (QRIS tidak masuk laci).
   await dialog.getByTestId("close-denom-100000").fill("1");
   await dialog.getByTestId("close-denom-5000").fill("1");
-  await dialog.getByRole("button", { name: /^Rp\s?100\.000$/ }).click();
+  // Kasir tidak memilih nominal ditinggal (modal tetap #298): ditinggal = modal awal 100.000, sisanya disetor.
   await dialog.getByRole("radio", { name: "Rekening BNI" }).click();
   // Checklist wajib: tanpa centang, form menolak lanjut.
   await dialog.getByRole("button", { name: /Periksa & tutup shift/ }).click();

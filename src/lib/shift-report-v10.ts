@@ -10,6 +10,7 @@ import { denominationLabel, denominationValue } from "@/lib/cash-denominations";
 import type { SalesHppSummary } from "@/lib/sales-hpp-summary";
 import { paymentMethodLabel } from "@/lib/management-slips";
 import { isShiftCloseDepositMovement } from "@/lib/shift-movement-totals";
+import { buildV101Details, V101_VERSION, type V101Input } from "@/lib/shift-report-v101";
 import type { ShiftAccountability } from "@/lib/shift-accountability-report";
 
 export const V10_VERSION = "V10";
@@ -35,6 +36,8 @@ export type V10Context = {
   /** Ringkasan HPP produk; hanya diisi untuk Owner/Manajer (`canSeeProductHpp`). */
   hpp: SalesHppSummary | null;
   generatedAt: string;
+  /** Fase 4 (V10.1): data tambahan detail pro; tanpa ini laporan tetap V10. */
+  v101?: V101Input | null;
 };
 
 const rp = (n: number) => `Rp${Math.abs(n).toLocaleString("id-ID")}`;
@@ -322,8 +325,16 @@ export function buildShiftReportV10(acc: ShiftAccountability, ctx: V10Context) {
   };
   const auditHash = createHash("sha256").update(JSON.stringify(figures)).digest("hex");
 
+  const v101 = ctx.v101
+    ? buildV101Details(acc, ctx.v101, {
+        variance: cash.variance,
+        closed,
+        movements: movements.filter((m) => m.status === "recorded").map((m) => ({ at: m.at, type: m.type, category: m.category, description: m.description, amount: m.amount })),
+      })
+    : null;
+
   return {
-    version: V10_VERSION,
+    version: v101 ? V101_VERSION : V10_VERSION,
     reportId: v10ReportId(session),
     draft,
     generatedAt: ctx.generatedAt,
@@ -382,6 +393,7 @@ export function buildShiftReportV10(acc: ShiftAccountability, ctx: V10Context) {
     controls,
     audit: { hash: auditHash, finalSummaryHash: session.finalSummaryHash ?? null, figures },
     sales,
+    v101,
   };
 }
 

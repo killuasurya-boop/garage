@@ -191,6 +191,8 @@ HPP hanya bila `canSeeProductHpp`) → render pdfkit `shift-report-v10-pdf.ts` (
 - Kontrol cross-foot wajib OK: rumus = seharusnya; dihitung = ditransfer + modal besok; lampiran lunas = penjualan bersih;
   saluran = penjualan bersih; setoran tutup shift tidak dihitung kas keluar. GAGAL ditampilkan, tidak disembunyikan.
 - Shift sebelum Fase 2 (`opening_expected_float` null) → serah-terima "Format lama", tidak dihitung ulang.
+- Penjualan V10 = order lunas yang pembayaran lunas TERAKHIRNYA tercatat di shift ini (sama dengan `salesHppForCashSession`);
+  Bayar nanti yang dilunasi di shift lain = "Lunas di shift lain", tidak dihitung (review #302).
 - Teks PDF hanya karakter WinAnsi (font standar pdfkit): jangan pakai ⇄ → ✔ dll; pakai "->", "/", "OK".
 
 ## Finance Rules

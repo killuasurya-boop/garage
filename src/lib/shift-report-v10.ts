@@ -45,6 +45,7 @@ const jakartaHour = (iso: string) =>
   Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hour12: false, timeZone: "Asia/Jakarta" }).format(new Date(iso))) % 24;
 
 const FINAL_DONE = new Set(["approved", "approved_with_exception"]);
+const LIVE_PAYMENT = new Set(["captured", "paid", "settled", "success"]);
 
 /** Nomor laporan resmi: snapshot final terakhir; sebelum final = versi berikutnya (DRAFT). */
 export function v10ReportId(session: Pick<ShiftAccountability["session"], "code" | "finalReportId" | "finalVersion">) {
@@ -53,7 +54,25 @@ export function v10ReportId(session: Pick<ShiftAccountability["session"], "code"
 }
 
 export function buildShiftReportV10(acc: ShiftAccountability, ctx: V10Context) {
-  const { session, cash, sales } = acc;
+  const { session, cash } = acc;
+  // Review #302: order lunas milik shift tempat pembayaran lunas TERAKHIR tercatat (sama dengan
+  // `salesHppForCashSession`). Bayar nanti yang dibuat di sini tetapi dilunasi di shift lain tidak dihitung dua kali.
+  const lastLiveSessionOf = (tx: ShiftAccountability["transactions"][number]) =>
+    tx.payments
+      .filter((p) => LIVE_PAYMENT.has(p.status))
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .at(-1)?.cashSessionId ?? null;
+  const paidAll = acc.transactions.filter((tx) => tx.payStatus === "paid");
+  const paid = paidAll.filter((tx) => lastLiveSessionOf(tx) === session.id);
+  const paidElsewhereIds = new Set(paidAll.filter((tx) => lastLiveSessionOf(tx) !== session.id).map((tx) => tx.id));
+  const attributedNet = sum(paid.map((tx) => tx.total));
+  const sales = {
+    ...acc.sales,
+    netSales: attributedNet,
+    paidCount: paid.length,
+    averageTicket: paid.length ? Math.round(attributedNet / paid.length) : 0,
+    paidElsewhere: { count: paidElsewhereIds.size, total: sum(paidAll.filter((tx) => paidElsewhereIds.has(tx.id)).map((tx) => tx.total)) },
+  };
   const closed = session.status !== "open";
   const draft = !FINAL_DONE.has(session.finalStatus ?? "");
 
@@ -166,7 +185,6 @@ export function buildShiftReportV10(acc: ShiftAccountability, ctx: V10Context) {
     .map((tx) => ({ orderNo: tx.orderNo, table: tx.tableLabel, customer: tx.customerName, createdAt: tx.createdAt, total: tx.total, due: tx.balanceDue }));
 
   // ── 8. Penjualan per saluran & per jam (order lunas) ─────────────────────
-  const paid = acc.transactions.filter((tx) => tx.payStatus === "paid");
   const channelMap = new Map<string, { count: number; total: number }>();
   for (const tx of paid) {
     const row = channelMap.get(tx.channelLabel) ?? { count: 0, total: 0 };
@@ -345,7 +363,7 @@ export function buildShiftReportV10(acc: ShiftAccountability, ctx: V10Context) {
       channel: tx.channelLabel,
       methods: tx.methods === "-" ? "-" : tx.methods.split(" + ").map(paymentMethodLabel).join(" + "),
       total: tx.total,
-      status: tx.paymentStatus,
+      status: paidElsewhereIds.has(tx.id) ? "Lunas di shift lain" : tx.paymentStatus,
     })),
     products: acc.products,
     hpp: ctx.hpp,

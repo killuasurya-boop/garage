@@ -148,6 +148,19 @@ describe("Laporan Kas Kasir V10 — builder", () => {
     expect(report.unpaid).toEqual([expect.objectContaining({ orderNo: "POS-o3", due: 15_000 })]);
   });
 
+  it("review #302: order lunas di shift lain (pembayaran terakhir di shift B) tidak dihitung penjualan shift ini", () => {
+    const raw = fixture();
+    // POS-o1 (Rp60.000) dibuat di shift ini, tetapi pembayarannya tercatat di shift berikutnya.
+    raw.payments = raw.payments.map((p: any) => (p.orderId === "o1" ? { ...p, cashSessionId: "s2" } : p));
+    const report = build(raw);
+    expect(report.sales.netSales).toBe(20_000);
+    expect(report.sales.paidElsewhere).toEqual({ count: 1, total: 60_000 });
+    expect(report.byChannel.reduce((n, r) => n + r.total, 0)).toBe(20_000);
+    expect(report.byHour.reduce((n, r) => n + r.total, 0)).toBe(20_000);
+    expect(report.transactions.find((tx) => tx.orderNo === "POS-o1")?.status).toBe("Lunas di shift lain");
+    expect(report.controls.filter((c) => c.ok === false).map((c) => c.label)).not.toContain("Lampiran transaksi lunas = penjualan bersih");
+  });
+
   it("selisih & riwayat: lebih dan kurang tidak saling menutup; shift format lama tanpa data serah-terima", () => {
     const report = build(fixture({ actualCash: 140_000, discrepancy: -10_000, openingExpectedFloat: null, openingHandoverNote: null, floatLeft: 90_000 }), [
       { code: "A", openedAt: at("01:00"), discrepancy: 5_000, reviewStatus: "verified" },

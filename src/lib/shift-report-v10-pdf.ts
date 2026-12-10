@@ -149,7 +149,14 @@ export async function renderShiftReportV10Pdf(report: ShiftReportV10): Promise<B
   );
 
   // 8. Penjualan
-  w.section("8. Penjualan", "portrait", `Penjualan bersih ${pdfRp(report.sales.netSales)} · ${pdfNum(report.sales.paidCount)} order lunas · rata-rata ${pdfRp(report.sales.averageTicket)}`);
+  w.section(
+    "8. Penjualan",
+    "portrait",
+    `Penjualan bersih ${pdfRp(report.sales.netSales)} · ${pdfNum(report.sales.paidCount)} order lunas · rata-rata ${pdfRp(report.sales.averageTicket)}` +
+      (report.sales.paidElsewhere.count
+        ? ` · ${pdfNum(report.sales.paidElsewhere.count)} order dibuat di sini tetapi dilunasi di shift lain (${pdfRp(report.sales.paidElsewhere.total)}, tidak dihitung)`
+        : ""),
+  );
   w.table(
     [
       { label: "Saluran", width: 4 },

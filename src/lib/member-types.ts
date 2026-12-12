@@ -31,21 +31,21 @@ export const memberLevelRules: MemberLevelRule[] = [
     minPoints: 0,
     maxPoints: GOLD_MIN_POINTS - 1,
     multiplier: 1,
-    perks: ["Earn normal point", "Tukar poin jadi potongan"],
+    perks: ["Earn normal point"],
   },
   {
     level: "Gold",
     minPoints: GOLD_MIN_POINTS,
     maxPoints: PLATINUM_MIN_POINTS - 1,
     multiplier: 1.2,
-    perks: ["Point 1.2x", "Birthday reward", "Priority promo", "Early access seasonal drink"],
+    perks: ["Point 1.2x"],
   },
   {
     level: "Platinum",
     minPoints: PLATINUM_MIN_POINTS,
     maxPoints: null,
     multiplier: 1.6,
-    perks: ["Point 1.6x", "Free monthly drink", "Exclusive event", "Faster redeem"],
+    perks: ["Point 1.6x"],
   },
   {
     level: "Ultra",
@@ -56,12 +56,27 @@ export const memberLevelRules: MemberLevelRule[] = [
     perks: [
       "Point 2x",
       `Eligible setelah ${ULTRA_MEMBERSHIP_YEARS} tahun langganan + owner approval`,
-      "Prototype access",
-      "Owner-only privilege",
-      "Lifetime card priority",
     ],
   },
 ];
+
+// Tukar poin = potongan tagihan HANYA nyata saat Owner mengaktifkan penukaran poin
+// (redeemMaxPct > 0 dan pointValue > 0). Karena itu label ini BUKAN perk statis di
+// memberLevelRules, melainkan ditambahkan oleh tierDisplayPerks saat redemption aktif
+// (pola sama dengan verifiedTierBenefits di customer-offers.ts). "Hanya yang nyata".
+export const REDEEM_PERK_LABEL = "Tukar poin jadi potongan";
+
+/** true bila penukaran poin aktif menurut aturan poin yang sedang berlaku. */
+export function isRedeemEnabled(rules: { redeemMaxPct: number; pointValue: number }): boolean {
+  return rules.redeemMaxPct > 0 && rules.pointValue > 0;
+}
+
+/** Perk tier untuk ditampilkan: perk statis + "tukar poin jadi potongan" bila redemption aktif. */
+export function tierDisplayPerks(level: MemberLevel, opts?: { redeemEnabled?: boolean }): string[] {
+  const rule = memberLevelRules.find((entry) => entry.level === level);
+  const base = rule?.perks ?? [];
+  return opts?.redeemEnabled ? [...base, REDEEM_PERK_LABEL] : [...base];
+}
 
 export function canAutoPromoteTo(level: MemberLevel) {
   const rule = memberLevelRules.find((entry) => entry.level === level);
@@ -206,7 +221,11 @@ export function isUltraCandidate(membershipSince?: Date | string | null, now = n
   return now >= eligibleAt;
 }
 
-export function memberResponseData(customer: Customer & { id?: string }) {
+export function memberResponseData(
+  customer: Customer & { id?: string },
+  opts?: { redeemEnabled?: boolean },
+) {
+  const redeemEnabled = Boolean(opts?.redeemEnabled);
   const customerMeta = customer as Customer & {
     annualSpend?: number;
     birthday?: string | null;
@@ -250,7 +269,8 @@ export function memberResponseData(customer: Customer & { id?: string }) {
     lastOrder: customer.lastOrder,
     flag: customer.flag,
     multiplier: memberRuleForLevel(cardTier).multiplier,
-    perks: memberRuleForLevel(cardTier).perks,
+    perks: tierDisplayPerks(cardTier, { redeemEnabled }),
+    redeemEnabled,
     progress,
     annualSpend: customerMeta.annualSpend ?? annualSpendForPoints(customer.points),
     birthday: customerMeta.birthday ?? null,

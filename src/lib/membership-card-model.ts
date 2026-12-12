@@ -1,4 +1,4 @@
-import { memberRuleForLevel, normalizeMemberLevel, type MemberLevel } from "@/lib/member-types";
+import { memberRuleForLevel, normalizeMemberLevel, REDEEM_PERK_LABEL, type MemberLevel } from "@/lib/member-types";
 
 // Satu sumber data kartu member: komponen layar (PremiumMembershipCard),
 // gambar PNG/JPG (membership-card-image.ts) dan PDF (membership-card-pdf.ts).
@@ -68,12 +68,14 @@ function formatMultiplier(value: number) {
 }
 
 /** Benefit tier dari memberLevelRules (sumber yang sama dengan perhitungan poin). */
-export function cardPerks(tier: string) {
+export function cardPerks(tier: string, opts?: { redeemEnabled?: boolean }) {
   const rule = memberRuleForLevel(tier);
   const multiplier = `Poin ${formatMultiplier(rule.multiplier)}`;
   // Baris poin diganti multiplier dari aturan; syarat kelayakan ("Eligible …") bukan benefit.
   const rest = rule.perks.filter((perk) => !/^(point|earn|eligible)\b/i.test(perk.trim()));
-  return { multiplier: rule.multiplier, perks: [multiplier, ...rest] };
+  // "Tukar poin jadi potongan" hanya ditampilkan bila penukaran poin aktif (hanya yang nyata).
+  const redeem = opts?.redeemEnabled ? [REDEEM_PERK_LABEL] : [];
+  return { multiplier: rule.multiplier, perks: [multiplier, ...rest, ...redeem] };
 }
 
 /** Payload QR yang dibaca scanner kasir — format tetap { v:1, id, tier, n }. */

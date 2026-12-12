@@ -45,6 +45,8 @@ export type PremiumMembershipCardData = {
   /** Tanggal kedaluwarsa (ISO/Date) atau teks lama seperti "12/28". */
   validThru?: string | Date | null;
   points?: number | null;
+  /** true bila penukaran poin aktif → tampilkan "Tukar poin jadi potongan". */
+  redeemEnabled?: boolean;
 };
 
 export type PremiumMembershipCardProps = {
@@ -282,7 +284,7 @@ function CardBack({
 }) {
   const tier = cardTier(data.tier);
   const TierIcon = theme.icon;
-  const { perks } = cardPerks(tier);
+  const { perks } = cardPerks(tier, { redeemEnabled: data.redeemEnabled });
   const validity = cardValidity({ validThru: data.validThru });
   const phone = optionalCardText(data.phone, 24);
   const address = optionalCardText(data.address, 70);

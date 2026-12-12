@@ -3,13 +3,17 @@ import { describe, it, expect } from "vitest";
 import {
   GOLD_MIN_POINTS,
   PLATINUM_MIN_POINTS,
+  REDEEM_PERK_LABEL,
   calculateEarnedPoints,
   maxRedeemablePoints,
   calculateRedeemDiscount,
+  isRedeemEnabled,
   memberLevelForPoints,
   memberLevelRank,
   memberProgress,
+  memberLevelRules,
   normalizeMemberLevel,
+  tierDisplayPerks,
 } from "@/lib/member-types";
 
 // Logika ini dekat-uang (poin loyalitas → diskon). Test memastikan aturan
@@ -116,5 +120,63 @@ describe("memberProgress", () => {
     const p = memberProgress(GOLD_MIN_POINTS / 2);
     expect(p.currentLevel).toBe("Silver");
     expect(p.percent).toBe(50);
+  });
+});
+
+describe("memberLevelRules perks — hanya manfaat nyata", () => {
+  // Owner "Hanya yang nyata": perk yang ditampilkan harus benar diberikan sistem.
+  // Manfaat nyata = poin per tier + tukar poin jadi potongan (semua tier).
+  const BROKEN_PROMISES = [
+    "Birthday reward",
+    "Priority promo",
+    "Early access seasonal drink",
+    "Free monthly drink",
+    "Exclusive event",
+    "Faster redeem",
+    "Prototype access",
+    "Owner-only privilege",
+    "Lifetime card priority",
+  ];
+
+  it("perk statis tak pernah menjanjikan tukar poin (digerbang setting)", () => {
+    for (const rule of memberLevelRules) {
+      expect(rule.perks, rule.level).not.toContain(REDEEM_PERK_LABEL);
+    }
+  });
+
+  it("tak ada janji yang belum punya mesinnya", () => {
+    const all = memberLevelRules.flatMap((rule) => rule.perks).join(" | ");
+    for (const promise of BROKEN_PROMISES) {
+      expect(all, promise).not.toContain(promise);
+    }
+  });
+
+  it("tiap tier memulai perks dengan baris poin multiplier-nya", () => {
+    for (const rule of memberLevelRules) {
+      const pointPerk = rule.perks.find((perk) => /^(point|earn)/i.test(perk));
+      expect(pointPerk, rule.level).toBeDefined();
+    }
+  });
+});
+
+describe("gerbang tukar poin — hanya tampil bila redemption aktif", () => {
+  it("isRedeemEnabled: butuh maxPct>0 DAN pointValue>0", () => {
+    expect(isRedeemEnabled({ redeemMaxPct: 50, pointValue: 100 })).toBe(true);
+    expect(isRedeemEnabled({ redeemMaxPct: 0, pointValue: 100 })).toBe(false);
+    expect(isRedeemEnabled({ redeemMaxPct: 50, pointValue: 0 })).toBe(false);
+    expect(isRedeemEnabled({ redeemMaxPct: 0, pointValue: 0 })).toBe(false);
+  });
+
+  it("tierDisplayPerks menambah label tukar poin hanya saat redeemEnabled", () => {
+    for (const rule of memberLevelRules) {
+      const withRedeem = tierDisplayPerks(rule.level, { redeemEnabled: true });
+      const withoutRedeem = tierDisplayPerks(rule.level, { redeemEnabled: false });
+      expect(withRedeem, rule.level).toContain(REDEEM_PERK_LABEL);
+      expect(withoutRedeem, rule.level).not.toContain(REDEEM_PERK_LABEL);
+      // Tanpa opsi = under-promise (default aman).
+      expect(tierDisplayPerks(rule.level), rule.level).not.toContain(REDEEM_PERK_LABEL);
+      // Perk statis tetap utuh di kedua mode.
+      expect(withoutRedeem, rule.level).toEqual(rule.perks);
+    }
   });
 });

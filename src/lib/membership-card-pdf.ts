@@ -23,6 +23,8 @@ type MembershipCardPdfData = {
   address?: string | null;
   points?: number | null;
   ultraCandidate?: boolean | null;
+  /** true bila penukaran poin aktif → tampilkan "Tukar poin jadi potongan". */
+  redeemEnabled?: boolean;
 };
 
 const tierTheme: Record<MemberLevel, { accent: string; dark: string; soft: string; muted: string }> = {
@@ -107,7 +109,7 @@ function drawCardFace(
   } else {
     label("BENEFIT", x + 24, y + 22);
     doc.font("Helvetica-Bold").fontSize(18).fillColor(theme.accent).text(tier.toUpperCase(), x + 24, y + 34);
-    cardPerks(tier)
+    cardPerks(tier, { redeemEnabled: input.redeemEnabled })
       .perks.slice(0, 4)
       .forEach((perk, index) => {
         doc.font("Helvetica-Bold").fontSize(9.5).fillColor(theme.soft).text(`- ${optionalCardText(perk, 40) ?? ""}`, x + 24, y + 60 + index * 15, { width: 220, lineBreak: false });

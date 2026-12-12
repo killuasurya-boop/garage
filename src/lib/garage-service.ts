@@ -228,6 +228,7 @@ import {
   GOLD_ANNUAL_SPEND,
   MAX_PERCENT_VOUCHER,
   MIN_PERCENT_VOUCHER,
+  isRedeemEnabled,
   memberLevelForPoints,
   memberLevelRank,
   normalizeMemberLevel,
@@ -15625,6 +15626,15 @@ export async function getAppSettings(outletId: string | null): Promise<AppSettin
     }
   }
   return merged;
+}
+
+/** true bila penukaran poin aktif di Pengaturan (dipakai surface member untuk menampilkan perk tukar poin). */
+export async function memberRedeemEnabled(outletId: string | null = null): Promise<boolean> {
+  const settings = await getAppSettings(outletId);
+  return isRedeemEnabled({
+    redeemMaxPct: settings.memberRedeemMaxPct,
+    pointValue: settings.memberPointValue,
+  });
 }
 
 export async function updateAppSettings(

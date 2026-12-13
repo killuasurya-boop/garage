@@ -24,8 +24,9 @@ export function ageDays(fromIso: string, now: Date) {
 export function partnerDebtAging(inputs: PartnerDebtInput[], now: Date) {
   const rows = inputs
     .map((input) => {
+      // Penyesuaian negatif (refund/koreksi) mengurangi saldo; umur & jumlah baris hanya dari baris utang (> 0).
       const unsettled = input.unsettled.filter((line) => line.liability > 0);
-      const unsettledAmount = unsettled.reduce((sum, line) => sum + line.liability, 0);
+      const unsettledAmount = Math.max(0, input.unsettled.reduce((sum, line) => sum + line.liability, 0));
       const approved = input.openSettlements.filter((s) => s.outstanding > 0);
       const approvedAmount = approved.reduce((sum, s) => sum + s.outstanding, 0);
       const dates = [...unsettled.map((line) => line.createdAt), ...approved.map((s) => s.periodFrom)].sort();

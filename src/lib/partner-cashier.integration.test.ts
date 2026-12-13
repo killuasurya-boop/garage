@@ -397,6 +397,21 @@ describe("Partner Hub kokoh (Owner 16 Nov 2026)", () => {
     const row = aging.rows.find((r) => r.partnerId === partner.id);
     expect(row).toMatchObject({ unsettledAmount: adjusted.totalPayable, openSettlementAmount: 0, oldestDays: 0, overdue: false });
     expect(aging.total).toBeGreaterThanOrEqual(adjusted.totalPayable);
+    // Review #303: penyesuaian disetujui TANPA baris order tetap utang yang belum disetor (ikut rekap setoran berikutnya).
+    await d.insert(t.schema.partnerAdjustments).values({
+      partnerId: partner.id,
+      outletId,
+      orderLineId: null,
+      kind: "correction",
+      qty: 0,
+      salesDelta: 0,
+      liabilityDelta: -1_500,
+      reason: "koreksi umum tanpa baris",
+      status: "approved",
+      sourceRef: `itest-adj-free-${Date.now()}`,
+    } as never);
+    const withFree = await svc.partnerDebtAgingForOutlet(outletId);
+    expect(withFree.rows.find((r) => r.partnerId === partner.id)).toMatchObject({ unsettledAmount: adjusted.totalPayable - 1_500 });
     // 8 hari kemudian tanpa setoran → terlambat.
     const later = await svc.partnerDebtAgingForOutlet(outletId, new Date(Date.now() + 8 * 86_400_000));
     expect(later.rows.find((r) => r.partnerId === partner.id)).toMatchObject({ overdue: true });

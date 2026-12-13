@@ -42,4 +42,15 @@ describe("Fase 5 — saldo utang mitra & umur", () => {
     expect(ageDays("2026-12-03T05:00:01.000Z", now)).toBe(6);
     expect(ageDays("2026-12-11T00:00:00.000Z", now)).toBe(0);
   });
+
+  it("review #303: penyesuaian negatif mengurangi saldo, tidak ikut jumlah baris/umur, saldo tidak negatif", () => {
+    const base = { partnerId: "p", partnerName: "P", partnerCode: "P", openSettlements: [] };
+    const [row] = partnerDebtAging(
+      [{ ...base, unsettled: [{ createdAt: "2026-12-09T05:00:00.000Z", liability: 20_000 }, { createdAt: "2026-12-01T05:00:00.000Z", liability: -1_500 }] }],
+      now,
+    ).rows;
+    expect(row).toMatchObject({ unsettledAmount: 18_500, unsettledCount: 1, oldestAt: "2026-12-09T05:00:00.000Z" });
+    const [credit] = partnerDebtAging([{ ...base, unsettled: [{ createdAt: "2026-12-09T05:00:00.000Z", liability: -3_000 }] }], now).rows ?? [];
+    expect(credit?.unsettledAmount ?? 0).toBe(0);
+  });
 });

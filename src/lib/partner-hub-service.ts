@@ -2139,19 +2139,27 @@ export async function partnerDebtAgingForOutlet(outletId: string, now = new Date
   const inputs = await Promise.all(
     partnerRows.map(async (partner) => {
       const lines = (await partnerFinanceLines(partner.id, outletId, from, now)).filter((line) => !line.settlementNo && isPayableLineStatus(line.status));
-      // Penyesuaian kewajiban yang disetujui (refund/koreksi) per baris — sama dengan rekap setoran.
-      const adjustments = lines.length
-        ? await db
-            .select({ orderLineId: partnerAdjustments.orderLineId, liabilityDelta: partnerAdjustments.liabilityDelta })
-            .from(partnerAdjustments)
-            .where(and(eq(partnerAdjustments.status, "approved"), inArray(partnerAdjustments.orderLineId, lines.map((line) => line.id))))
-        : [];
-      const deltaOf = (lineId: string) => adjustments.filter((adj) => adj.orderLineId === lineId).reduce((sum, adj) => sum + adj.liabilityDelta, 0);
+      // Penyesuaian kewajiban yang disetujui (refund/koreksi) yang belum masuk setoran aktif — predikat SAMA dengan
+      // `createPartnerSettlement`: dihitung sebagai baris sendiri, dengan atau tanpa baris order (review #303).
+      const adjustments = await db
+        .select({ createdAt: partnerAdjustments.createdAt, liabilityDelta: partnerAdjustments.liabilityDelta })
+        .from(partnerAdjustments)
+        .where(
+          and(
+            eq(partnerAdjustments.partnerId, partner.id),
+            eq(partnerAdjustments.status, "approved"),
+            lt(partnerAdjustments.createdAt, now),
+            sql`not exists (select 1 from ${partnerSettlementLines} sl where sl.adjustment_id = ${partnerAdjustments.id} and sl.active_line_key is not null)`,
+          ),
+        );
       return {
         partnerId: partner.id,
         partnerName: partner.name,
         partnerCode: partner.code,
-        unsettled: lines.map((line) => ({ createdAt: new Date(line.createdAt).toISOString(), liability: partnerLineFinance(line).liability + deltaOf(line.id) })),
+        unsettled: [
+          ...lines.map((line) => ({ createdAt: new Date(line.createdAt).toISOString(), liability: partnerLineFinance(line).liability })),
+          ...adjustments.filter((adj) => adj.liabilityDelta !== 0).map((adj) => ({ createdAt: adj.createdAt.toISOString(), liability: adj.liabilityDelta })),
+        ],
         openSettlements: open
           .filter((s) => s.partnerId === partner.id)
           .map((s) => ({ settlementNo: s.settlementNo, status: s.status, periodFrom: s.periodFrom.toISOString(), outstanding: s.liabilityTotal - s.paidAmount })),

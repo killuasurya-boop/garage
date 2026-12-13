@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  buildV101Details,
   cashTenderAnalysis,
   comparableFigures,
   drawerTimeline,
@@ -72,6 +73,26 @@ describe("V10.1 — analisa uang tunai", () => {
     expect(result.balanced).toBe(false);
     expect(result.net).toBe(40_000);
     expect(cashTenderAnalysis([pay("POS-2", "Cash", 12_000, "09:30")]).balanced).toBeNull();
+  });
+
+  it("review #304: refund sebagian tidak membuat analisa tunai 'tidak cocok' (bandingkan dengan nominal asli)", () => {
+    const refunded = pay("POS-9", "Cash", 30_000, "10:00", { cashReceived: 50_000, change: 5_000, originalAmount: 45_000, refundedAmount: 15_000 });
+    expect(cashTenderAnalysis([refunded])).toMatchObject({ balanced: true, recordedAmount: 45_000, cashSales: 30_000 });
+    const legacy = pay("POS-10", "Cash", 30_000, "10:05", { cashReceived: 50_000, change: 5_000, refundedAmount: 15_000 });
+    expect(cashTenderAnalysis([legacy]).balanced).toBe(true);
+  });
+
+  it("review #304: uang & laba mitra hanya untuk Owner/Manajer", () => {
+    const acc = {
+      session: { id: "s1" },
+      transactions: [],
+      voids: [],
+      partners: { partners: [{ partnerName: "Mitra A", sales: 50_000, payable: 40_000, garageProfit: 10_000 }], totals: { payable: 40_000 }, payoutNote: null },
+    } as any;
+    const input = { tickets: [], audits: [], ledgerLines: null, comparison: [] } as any;
+    const ctx = { variance: 0, closed: true, movements: [] };
+    expect(buildV101Details(acc, input, { ...ctx, showPartnerFinance: false }).partners).toBeNull();
+    expect(buildV101Details(acc, input, { ...ctx, showPartnerFinance: true }).partners?.totalPayable).toBe(40_000);
   });
 });
 

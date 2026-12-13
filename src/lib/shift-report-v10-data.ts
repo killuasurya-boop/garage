@@ -47,7 +47,13 @@ export async function loadShiftReportV10(sessionId: string, options: { showHpp: 
   const hpp = options.showHpp ? await salesHppForCashSession(sessionId).catch(() => null) : null;
   // V10.1 (Fase 4): detail tambahan; gagal dimuat = laporan tetap V10 (tidak menggagalkan PDF).
   const v101 = await loadV101Input(raw, current?.outletId ?? null).catch(() => null);
-  return buildShiftReportV10(acc, { history, hpp, generatedAt: (options.now ?? new Date()).toISOString(), v101 });
+  return buildShiftReportV10(acc, {
+    history,
+    hpp,
+    generatedAt: (options.now ?? new Date()).toISOString(),
+    v101,
+    showPartnerFinance: Boolean(options.showHpp),
+  });
 }
 
 const LIVE_PAYMENT_STATUSES = ["captured", "paid", "settled", "success"];

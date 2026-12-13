@@ -38,6 +38,8 @@ export type V10Context = {
   generatedAt: string;
   /** Fase 4 (V10.1): data tambahan detail pro; tanpa ini laporan tetap V10. */
   v101?: V101Input | null;
+  /** Hak & laba mitra di lampiran V10.1 hanya untuk Owner/Manajer (sama dengan HPP). Default: tidak tampil. */
+  showPartnerFinance?: boolean;
 };
 
 const rp = (n: number) => `Rp${Math.abs(n).toLocaleString("id-ID")}`;
@@ -329,6 +331,7 @@ export function buildShiftReportV10(acc: ShiftAccountability, ctx: V10Context) {
     ? buildV101Details(acc, ctx.v101, {
         variance: cash.variance,
         closed,
+        showPartnerFinance: ctx.showPartnerFinance === true,
         movements: movements.filter((m) => m.status === "recorded").map((m) => ({ at: m.at, type: m.type, category: m.category, description: m.description, amount: m.amount })),
       })
     : null;

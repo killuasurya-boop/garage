@@ -109,8 +109,10 @@ export function cashTenderAnalysis(payments: SessionPayment[]) {
     .map((p) => {
       const received = num(p.metadata?.cashReceived);
       if (received === null) return null;
-      const change = num(p.metadata?.change) ?? Math.max(0, received - p.amount);
-      return { orderNo: p.orderNo, amount: p.amount, received, change };
+      // Refund sebagian mengurangi `amount` tetapi uang diterima/kembalian tetap → bandingkan dengan nominal asli (review #304).
+      const tendered = num(p.metadata?.originalAmount) ?? p.amount + (num(p.metadata?.refundedAmount) ?? 0);
+      const change = num(p.metadata?.change) ?? Math.max(0, received - tendered);
+      return { orderNo: p.orderNo, amount: tendered, received, change };
     })
     .filter((row): row is NonNullable<typeof row> => row !== null);
   const received = recorded.reduce((total, row) => total + row.received, 0);
@@ -234,9 +236,14 @@ export function comparableFigures(payments: SessionPayment[]) {
   };
 }
 
-export function buildV101Details(acc: ShiftAccountability, input: V101Input, ctx: { variance: number | null; closed: boolean; movements: V101Movement[] }) {
+export function buildV101Details(
+  acc: ShiftAccountability,
+  input: V101Input,
+  ctx: { variance: number | null; closed: boolean; movements: V101Movement[]; showPartnerFinance: boolean },
+) {
   const payments = sessionPayments(acc);
-  const partners = acc.partners
+  // Hak & laba mitra hanya untuk Owner/Manajer (sama dengan HPP); PDF Kasir tidak memuatnya (review #304).
+  const partners = ctx.showPartnerFinance && acc.partners
     ? {
         rows: acc.partners.partners.map((p) => ({ name: p.partnerName, sales: p.sales, payable: p.payable, garageProfit: p.garageProfit })),
         totalPayable: acc.partners.totals.payable,

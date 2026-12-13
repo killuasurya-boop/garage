@@ -122,6 +122,11 @@ description: Aturan WAJIB Smart Partner Hub (mitra resmi, produk partner, portal
       `GET /api/pos/partner-finance/coverage`, card in Keuangan Mitra. It lists payable partner lines that are in no shift
       report (e.g. Owner without shift). Read-only.
     - Pesanan Mitra keeps the last cards and shows an offline banner when polling fails.
+    - Saldo utang mitra & umur (Owner 10 Des 2026, Fase 5 "kas kasir rapi", no migration): `partnerDebtAgingForOutlet`
+      (pure rules `partner-debt-aging.ts`), `GET /api/pos/partner-finance/aging` (Owner/Manajer), card in Keuangan Mitra.
+      Debt = payable lines (DEC-03) in no settlement + approved adjustments, plus settlements draft/submitted/approved/
+      partially_paid not yet paid (liabilityTotal − paidAmount). Age = days since the oldest line/period; > 7 days = red.
+      Lookback 120 days. Read-only: payment still goes through settlement → Owner approval (2FA) → payout with reference.
     - E2E `e2e/partner-cashier.spec.ts` runs in release-check: own partner `KSR`, Owner QRIS without a shift, frozen at the end.
   - Index `partner_order_lines_order_idx` (migration 0195, `CREATE INDEX IF NOT EXISTS`) serves per-order reads (shift report, cross-check).
 - Foto produk (Owner 18 Nov 2026, no migration): mitra AND Garage OS may upload a partner product photo. Portal `POST /api/partner/products/[linkId]/image`

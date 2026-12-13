@@ -76,6 +76,7 @@ import {
   wibDayStart,
   type PartnerTicketAction,
 } from "@/lib/partner-hub-rules";
+import { partnerDebtAging } from "@/lib/partner-debt-aging";
 import {
   defaultApprovedSellPrice,
   partnerHealthAlerts,
@@ -2117,6 +2118,55 @@ export async function partnerFinanceSummary(partnerId: string, outletId: string,
     lines: lines.map((line) => ({ ...line, ...partnerLineFinance(line) })),
     settlements: settlements.map((s) => ({ id: s.id, settlementNo: s.settlementNo, status: s.status, liabilityTotal: s.liabilityTotal, paidAmount: s.paidAmount, periodFrom: s.periodFrom, periodTo: s.periodTo })),
   };
+}
+
+/**
+ * Fase 5 (Owner 10 Des 2026): saldo utang mitra & umurnya per mitra di outlet. Baris wajib bayar (DEC-03) yang belum masuk
+ * setoran mitra + setoran mitra yang belum lunas (draft/diajukan/disetujui/sebagian). Hanya membaca; aturan di
+ * `partner-debt-aging.ts`. Lihat balik 120 hari (baris lebih tua dari itu sudah di luar kebiasaan setoran harian).
+ */
+export async function partnerDebtAgingForOutlet(outletId: string, now = new Date()) {
+  const db = getDb();
+  const from = new Date(now.getTime() - 120 * 86_400_000);
+  const partnerRows = await db
+    .select({ id: partners.id, name: partners.name, code: partners.code })
+    .from(partners)
+    .where(eq(partners.outletId, outletId));
+  const open = await db
+    .select()
+    .from(partnerSettlements)
+    .where(and(eq(partnerSettlements.outletId, outletId), inArray(partnerSettlements.status, ["draft", "submitted", "approved", "partially_paid"])));
+  const inputs = await Promise.all(
+    partnerRows.map(async (partner) => {
+      const lines = (await partnerFinanceLines(partner.id, outletId, from, now)).filter((line) => !line.settlementNo && isPayableLineStatus(line.status));
+      // Penyesuaian kewajiban yang disetujui (refund/koreksi) yang belum masuk setoran aktif — predikat SAMA dengan
+      // `createPartnerSettlement`: dihitung sebagai baris sendiri, dengan atau tanpa baris order (review #303).
+      const adjustments = await db
+        .select({ createdAt: partnerAdjustments.createdAt, liabilityDelta: partnerAdjustments.liabilityDelta })
+        .from(partnerAdjustments)
+        .where(
+          and(
+            eq(partnerAdjustments.partnerId, partner.id),
+            eq(partnerAdjustments.status, "approved"),
+            lt(partnerAdjustments.createdAt, now),
+            sql`not exists (select 1 from ${partnerSettlementLines} sl where sl.adjustment_id = ${partnerAdjustments.id} and sl.active_line_key is not null)`,
+          ),
+        );
+      return {
+        partnerId: partner.id,
+        partnerName: partner.name,
+        partnerCode: partner.code,
+        unsettled: [
+          ...lines.map((line) => ({ createdAt: new Date(line.createdAt).toISOString(), liability: partnerLineFinance(line).liability })),
+          ...adjustments.filter((adj) => adj.liabilityDelta !== 0).map((adj) => ({ createdAt: adj.createdAt.toISOString(), liability: adj.liabilityDelta })),
+        ],
+        openSettlements: open
+          .filter((s) => s.partnerId === partner.id)
+          .map((s) => ({ settlementNo: s.settlementNo, status: s.status, periodFrom: s.periodFrom.toISOString(), outstanding: s.liabilityTotal - s.paidAmount })),
+      };
+    }),
+  );
+  return { asOf: now.toISOString(), ...partnerDebtAging(inputs, now) };
 }
 
 // ─── Settlement (PRD 13) ─────────────────────────────────────────────────────

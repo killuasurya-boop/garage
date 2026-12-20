@@ -22,6 +22,8 @@ export type MembershipCardImageInput = {
   membershipSince?: string | Date | null;
   expiresAt?: string | Date | null;
   points?: number | null;
+  /** true bila penukaran poin aktif → tampilkan "Tukar poin jadi potongan". */
+  redeemEnabled?: boolean;
 };
 
 export type MembershipCardImageOptions = {
@@ -204,7 +206,7 @@ async function buildFront(input: MembershipCardImageInput, theme: TierTheme) {
 async function buildBack(input: MembershipCardImageInput, theme: TierTheme) {
   const tier = normalizeTier(input.tier);
   const memberId = memberIdFor(input, tier);
-  const { perks } = cardPerks(tier);
+  const { perks } = cardPerks(tier, { redeemEnabled: input.redeemEnabled });
   const validity = cardValidity({ expiresAt: input.expiresAt });
   const phone = optionalCardText(input.phone, 24);
   const address = optionalCardText(input.address, 24);

@@ -6,22 +6,22 @@ const levelStyles: Record<MemberLevel, { tone: string; border: string; label: st
   Silver: {
     tone: "from-white/[0.14] via-white/[0.045] to-[#54545d]/18",
     border: "border-white/18",
-    label: "Normal point + promo umum + welcome reward",
+    label: "Normal point",
   },
   Gold: {
     tone: "from-[#f5a742]/24 via-[#d11a2a]/10 to-black/20",
     border: "border-[#f5a742]/42",
-    label: "1.2x point + birthday reward + priority promo",
+    label: "1.2x point",
   },
   Platinum: {
     tone: "from-[#70b8ee]/24 via-[#12365f]/18 to-white/[0.08]",
     border: "border-[#70b8ee]/45",
-    label: "1.6x point + monthly drink + exclusive event",
+    label: "1.6x point",
   },
   Ultra: {
     tone: "from-[#9060f0]/28 via-[#201060]/24 to-black/20",
     border: "border-[#9060f0]/50",
-    label: "2x point + prototype access + owner-only privilege",
+    label: "2x point",
   },
 };
 
@@ -30,13 +30,17 @@ export function MemberLevelCard({
   points,
   multiplier,
   active,
+  redeemEnabled,
 }: {
   level: MemberLevel;
   points: string;
   multiplier: string;
   active?: boolean;
+  /** Tampilkan "tukar poin jadi potongan" hanya bila penukaran poin aktif. */
+  redeemEnabled?: boolean;
 }) {
   const style = levelStyles[level];
+  const benefit = redeemEnabled ? `${style.label} + tukar poin jadi potongan` : style.label;
 
   return (
     <article
@@ -73,7 +77,7 @@ export function MemberLevelCard({
           </div>
           <div className="col-span-2">
             <p className="garage-mono">Benefit</p>
-            <p className="mt-1 text-sm text-[#d0d0d6]">{style.label}</p>
+            <p className="mt-1 text-sm text-[#d0d0d6]">{benefit}</p>
           </div>
         </div>
       </div>

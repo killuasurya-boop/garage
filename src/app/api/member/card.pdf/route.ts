@@ -1,5 +1,6 @@
 import { requireMemberAuth } from "@/lib/member-auth";
 import { getMemberProfile } from "@/lib/member-service";
+import { memberRedeemEnabled } from "@/lib/garage-service";
 import { errorJson } from "@/lib/member-types";
 import { generateMembershipCardPdf } from "@/lib/membership-card-pdf";
 
@@ -9,7 +10,8 @@ export async function GET(request: Request) {
   const session = await requireMemberAuth(request);
   if (session.response) return session.response;
 
-  const member = await getMemberProfile(session.data.customer.id);
+  const redeemEnabled = await memberRedeemEnabled();
+  const member = await getMemberProfile(session.data.customer.id, { redeemEnabled });
   if (!member) return errorJson(404, "Member tidak ditemukan.");
 
   const pdf = await generateMembershipCardPdf({
@@ -22,6 +24,7 @@ export async function GET(request: Request) {
     points: member.totalPoints,
     address: member.address ?? null,
     ultraCandidate: member.ultraCandidate,
+    redeemEnabled,
   });
 
   return new Response(new Uint8Array(pdf), {

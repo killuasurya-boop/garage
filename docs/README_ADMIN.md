@@ -96,6 +96,10 @@ Owner. Bila **Owner** lupa password:
    ```
    Ketik password baru 2× (min. 12 karakter, ketikan tidak tampil). Skrip hanya untuk akun Owner; password tidak
    pernah lewat argumen, chat, atau log.
+   **Tanpa SSH (lewat GitHub):** Settings → Secrets and variables → Actions → buat secret
+   `OWNER_RECOVERY_PASSWORD` (password baru, min. 12 karakter) → tab Actions → "Pemulihan Password Owner" → Run
+   workflow → isi email Owner → setelah hijau, **hapus secret itu**. Hanya pemilik repo yang bisa menjalankannya;
+   GitHub harus bisa SSH ke VPS (sama seperti Deploy VPS).
 3. Hasil: semua sesi lama Owner keluar, login berikutnya wajib ganti password, lalu kode 2FA seperti biasa (2FA tidak
    diubah). Tercatat di Audit sebagai `user.reset_password` oleh "Pemulihan darurat (VPS)".
 

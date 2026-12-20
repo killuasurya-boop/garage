@@ -44,4 +44,6 @@ description: Aturan WAJIB staging, security guard route API, release-check/deplo
   migrate node_modules/.bin/tsx src/db/owner-password-reset.ts --email …`; perintah lengkap di `docs/README_ADMIN.md`).
   Hanya akun Owner, wajib TTY, password diketik tersembunyi (jangan pernah lewat argumen/env/chat/log), memakai ulang
   `resetUserPassword` (hapus sesi, wajib ganti password, audit). Jangan buat endpoint HTTP untuk ini; agen tidak
-  menjalankannya di produksi.
+  menjalankannya di produksi. Owner yang hanya deploy lewat GitHub: workflow manual
+  `.github/workflows/owner-password-recovery.yml` (hanya `repository_owner`, environment production) mengirim secret
+  `OWNER_RECOVERY_PASSWORD` lewat stdin (`--password-stdin`, bukan argumen); Owner membuat & menghapus secret itu sendiri.

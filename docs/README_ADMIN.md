@@ -85,6 +85,22 @@ Cek role koki/barista — KDS auto-filter station (Bar untuk Barista, Food untuk
 ### Login owner tapi tidak bisa akses /control
 Cek role di `/control/users` — harus `Owner / CEO`. Cek juga 2FA — kalau policy on dan belum setup, akan paksa ke `/control/2fa`.
 
+### Owner lupa password
+Staf lain (termasuk Manajer) di-reset oleh Owner lewat `/control/users` → Reset Password. Manajer tidak bisa me-reset
+Owner. Bila **Owner** lupa password:
+
+1. Ada Owner lain yang masih bisa login → minta Owner itu me-reset lewat `/control/users`.
+2. Tidak ada → pemulihan darurat, dijalankan **Owner sendiri** lewat SSH di VPS (folder Garage, tempat `docker-compose.yml`):
+   ```bash
+   docker compose run --rm migrate node_modules/.bin/tsx src/db/owner-password-reset.ts --email <email-owner>
+   ```
+   Ketik password baru 2× (min. 12 karakter, ketikan tidak tampil). Skrip hanya untuk akun Owner; password tidak
+   pernah lewat argumen, chat, atau log.
+3. Hasil: semua sesi lama Owner keluar, login berikutnya wajib ganti password, lalu kode 2FA seperti biasa (2FA tidak
+   diubah). Tercatat di Audit sebagai `user.reset_password` oleh "Pemulihan darurat (VPS)".
+
+Jangan pernah membagikan password baru ke siapa pun (termasuk agen AI) — ketik langsung di terminal VPS.
+
 ---
 
 Untuk operasional staff harian, lihat `docs/README_USER.md`.

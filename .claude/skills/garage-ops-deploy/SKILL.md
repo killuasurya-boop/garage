@@ -39,3 +39,9 @@ description: Aturan WAJIB staging, security guard route API, release-check/deplo
   `up -d`, karena Caddy yang sudah jalan tidak membaca ulang Caddyfile hasil scp (aturan /event/* #255 sempat tidak
   aktif). Validasi gagal = deploy berhenti, Caddy tetap aturan lama. Cek kesehatan juga memeriksa
   `/event/gigs-akhir-tahun-2026/` (peringatan saja, tanpa rollback).
+- Owner lupa password (20 Des 2026): tidak ada reset email dan Manajer tidak boleh me-reset Owner, jadi Owner tunggal
+  pulih lewat CLI `src/db/owner-password-reset.ts` yang **Owner jalankan sendiri** di VPS (`docker compose run --rm
+  migrate node_modules/.bin/tsx src/db/owner-password-reset.ts --email …`; perintah lengkap di `docs/README_ADMIN.md`).
+  Hanya akun Owner, wajib TTY, password diketik tersembunyi (jangan pernah lewat argumen/env/chat/log), memakai ulang
+  `resetUserPassword` (hapus sesi, wajib ganti password, audit). Jangan buat endpoint HTTP untuk ini; agen tidak
+  menjalankannya di produksi.

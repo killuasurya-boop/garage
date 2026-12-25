@@ -13,11 +13,11 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  VPS_HOST: 201.18.211.55
+  VPS_HOST: 191.45.15.153
   VPS_USER: root
   APP_DIR: /root/garage
   # Kunci host VPS (informasi publik) — mencegah sambungan ke server palsu.
-  VPS_HOST_KEY: "201.18.211.55 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOO6lqbnNI86okZIyf1XgoF5Rr+D8JWg4RkMurApKZwj"
+  VPS_HOST_KEY: "191.45.15.153 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOalUJTC1BTfff3b20qGT1NvRzILVtPcsssTyYjTMQ7U"
 
 jobs:
   deploy:

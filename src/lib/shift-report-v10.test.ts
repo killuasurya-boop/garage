@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { buildShiftAccountability, type ShiftRaw } from "@/lib/shift-accountability-report";
 import { buildShiftReportV10, v10ReportId } from "@/lib/shift-report-v10";
+import { partnerShiftSales } from "@/lib/partner-cashier-rules";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const at = (hm: string) => `2026-12-09T${hm}:00.000Z`;
@@ -181,5 +182,38 @@ describe("Laporan Kas Kasir V10 — builder", () => {
     const report = build(fixture({ finalStatus: "approved", finalReportId: "FIN-CS-TST-1-V01", finalVersion: 1 }));
     expect(report).toMatchObject({ draft: false, reportId: "FIN-CS-TST-1-V01" });
     expect(report.audit.hash).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+
+describe("Format closing V13", () => {
+  it("memisahkan nilai produk mitra order lunas dari hak mitra dan diskon/biaya", () => {
+    const raw = fixture();
+    raw.items = [
+      { orderId: "o1", itemName: "Dimsum", variantLabel: "Regular", category: "Mitra", qty: 1, unitPrice: 60_000, lineTotal: 60_000, note: null },
+      { orderId: "o2", itemName: "Coffee", variantLabel: "Regular", category: "Coffee", qty: 1, unitPrice: 20_000, lineTotal: 20_000, note: null },
+    ];
+    raw.partnerSales = { ...partnerShiftSales([]), itemKeys: ["Dimsum\u0000Regular"] };
+    const report = build(raw);
+    expect(report.productBreakdown).toEqual({ itemTotal: 80_000, partnerLineTotal: 60_000, garageLineTotal: 20_000, netDifference: 0 });
+    raw.payments = raw.payments.map((p) => p.orderId === "o1" ? { ...p, cashSessionId: "s2" } : p);
+    expect(build(raw).productBreakdown).toEqual({ itemTotal: 20_000, partnerLineTotal: 0, garageLineTotal: 20_000, netDifference: 0 });
+    raw.partnerSales = null;
+    expect(build(raw).productBreakdown.partnerLineTotal).toBeNull();
+    expect(build(raw).partnerSalesAvailable).toBe(false);
+  });
+
+  it("merender PDF V13 dengan lampiran QRIS AcroForm tanpa mengubah identitas laporan", async () => {
+    const raw = fixture();
+    const report = buildShiftReportV10(buildShiftAccountability(raw), {
+      history: [], hpp: null, generatedAt: at("16:05"),
+      v101: { ledgerLines: null, tickets: [], audits: [], comparison: [] },
+    });
+    const { renderShiftReportV10Pdf } = await import("@/lib/shift-report-v10-pdf");
+    const pdf = await renderShiftReportV10Pdf(report);
+    expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+    expect(pdf.toString("latin1")).toContain("/AcroForm");
+    expect(report.reportId).toBe("FIN-CS-TST-1-V01");
+    expect(report.hpp).toBeNull();
   });
 });

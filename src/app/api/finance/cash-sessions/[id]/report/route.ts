@@ -9,7 +9,7 @@ import { renderShiftReportV10Pdf } from "@/lib/shift-report-v10-pdf";
 export const runtime = "nodejs";
 
 /**
- * Laporan Pertanggungjawaban Kas Kasir V10 (Owner 10 Des 2026, Fase 3): satu PDF, satu sumber angka (buku kas laci).
+ * Laporan Pertanggungjawaban Kas Kasir format V13: satu PDF, satu sumber angka (buku kas laci).
  * Akses sama seperti sebelumnya: Kasir hanya shift miliknya dan baru setelah ditutup (blind count).
  */
 export async function GET(
@@ -48,7 +48,7 @@ export async function GET(
     return fail(404, "CASH_SESSION_NOT_FOUND", "Sesi tidak ditemukan.");
   }
   const pdf = await renderShiftReportV10Pdf(report);
-  const filename = `laporan-kas-${summary.session.code}-${report.version}.pdf`;
+  const filename = `laporan-kas-${summary.session.code}-V13.pdf`;
 
   return new Response(new Uint8Array(pdf), {
     status: 200,

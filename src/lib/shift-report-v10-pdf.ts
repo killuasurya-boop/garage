@@ -4,7 +4,6 @@
 
 import {
   OfficialPdfWriter as Writer,
-  officialCover,
   pdfDateTime,
   pdfLongDate,
   pdfNum,
@@ -21,25 +20,55 @@ const toneColor = (tone: V10Tone | undefined) => (tone === "bad" ? PDF_RED : ton
 const duration = (minutes: number) => `${Math.floor(minutes / 60)} jam ${String(minutes % 60).padStart(2, "0")} menit`;
 
 export async function renderShiftReportV10Pdf(report: ShiftReportV10): Promise<Buffer> {
-  const w = new Writer(`${report.reportId} · ${report.header.code}`);
+  const w = new Writer(`${report.reportId} / Format V13`, true);
   if (report.draft) w.watermark = "DRAFT";
   const h = report.header;
-
-  officialCover(w, "LAPORAN PERTANGGUNGJAWABAN KAS KASIR", `${h.outletName} · Laporan penutupan shift ${report.version} — satu dokumen, satu sumber angka (buku kas)`, [
-    ["No. laporan", `${report.reportId}${report.draft ? " (DRAFT — final menunggu Owner)" : ""}`],
-    ["Tanggal operasional", pdfLongDate(h.businessDate)],
-    ["Shift", `Shift ${h.shiftNumber} · ${pdfTime(h.openedAt)}–${h.closedAt ? pdfTime(h.closedAt) : "berlangsung"} WIB`],
-    ["Durasi", duration(h.durationMinutes)],
-    ["Kasir", h.cashierName ?? "-"],
-    ["Kode sesi", h.code],
-    ["Pemeriksa (Manajer)", h.reviewerName ? `${h.reviewerName} · ${h.reviewLabel}` : h.reviewLabel],
+  w.page();
+  w.section("Ringkasan closing kasir");
+  w.paragraph(`${h.outletName} | ${h.cashierName ?? "-"} | Shift ${h.shiftNumber} | ${pdfLongDate(h.businessDate)} | ${pdfTime(h.openedAt)} - ${pdfTime(h.closedAt)} WIB`, { bold: true, size: 10 });
+  w.doc.moveDown(.6);
+  const y = w.doc.y;
+  w.doc.roundedRect(w.left, y, w.width, 78, 6).fill("#19191C");
+  w.doc.font("Helvetica-Bold").fontSize(10).fillColor("#FFFFFF").text("TOTAL PENJUALAN LUNAS", w.left + 14, y + 10);
+  w.doc.fontSize(27).text(pdfRp(report.sales.netSales), w.left + 14, y + 26, { width: w.width - 28 });
+  w.doc.font("Helvetica").fontSize(10).text(`${pdfNum(report.sales.paidCount)} order | rata-rata ${pdfRp(report.sales.averageTicket)}`, w.left + 14, y + 60);
+  w.doc.y = y + 88;
+  const cash = report.reconciliation.find((r) => r.label.startsWith("+ Penjualan tunai"))?.amount ?? null;
+  w.cards([["Tunai (buku kas)", pdfRp(cash)], ["Non-tunai tercatat", pdfRp(report.nonCash.reduce((n, r) => n + r.recorded, 0))], ["Penerimaan pelanggan", pdfRp(report.sales.paymentsReceived)]], 3);
+  const f = report.moneyFlow;
+  w.cards([["Uang fisik", pdfRp(f.counted)], ["Setoran bank", pdfRp(f.deposit), f.depositConfirmed === false ? "warn" : undefined], ["Modal berikutnya", pdfRp(f.floatLeft)]], 3);
+  const expenses = report.movements.filter((m) => m.type === "Keluar" && m.status === "recorded");
+  const kasbon = expenses.filter((m) => /kasbon/i.test(`${m.category} ${m.description}`));
+  const belanja = expenses.filter((m) => m.group === "Belanja operasional" && !kasbon.includes(m));
+  w.paragraph(`Kas keluar laci tercatat ${pdfRp(expenses.reduce((n, m) => n + m.amount, 0))} | Belanja operasional ${pdfRp(belanja.reduce((n, m) => n + m.amount, 0))} | Kasbon teridentifikasi ${pdfRp(kasbon.reduce((n, m) => n + m.amount, 0))}`, {bold: true, size: 9.2});
+  w.paragraph("Omzet mengikuti order lunas di shift ini. Penerimaan mengikuti pembayaran yang masuk sesi; keduanya dapat berbeda karena pembayaran lintas shift.", { size: 8.5, color: PDF_MUTED });
+  w.section("Status pemeriksaan");
+  w.table([{label: "Pemeriksaan", width: 2.1}, {label: "Status", width: 1.5}, {label: "Rincian", width: 3.6}], report.statuses.map((r) => [r.title, r.value, r.detail]), {fontSize: 9, rowTones: report.statuses.map((r) => r.tone)});
+  w.section("Penjualan produk & kewajiban mitra");
+  const b = report.productBreakdown;
+  w.keyValues([
+    ["Produk non-mitra (klasifikasi Partner Hub)", pdfRp(b.garageLineTotal)],
+    ["Produk mitra (nilai baris order lunas)", pdfRp(b.partnerLineTotal)],
+    ["Selisih penjualan bersih vs nilai baris produk", signed(b.netDifference)],
+  ]);
+  // Rekap item siap dapat berbeda dari nilai produk yang sudah dibayar.
+  if (report.partners) {
+    const t = report.partners.totals;
+    w.cards([["Penjualan item siap", pdfRp(t.sales)], ["Hak mitra", pdfRp(t.payable)], ["Bagian Garage", pdfRp(t.garageProfit)]], 3);
+    w.paragraph("Angka Partner Hub mencakup item siap, termasuk bill belum lunas. Lihat rincian mitra pada halaman berikut; tidak dijumlah ulang ke omzet.", {color: PDF_MUTED});
+  } else w.paragraph(report.partnerSalesAvailable ? "Tidak ada baris Partner Hub pada order shift ini." : "Rincian Partner Hub belum tersedia. Verifikasi di Keuangan Mitra; jangan menganggap hak mitra nol.", {color: PDF_AMBER, bold: true});
+  w.paragraph("Setoran bank adalah perpindahan kas. Bagian Garage dari mitra belum dikurangi HPP produk sendiri dan biaya usaha.", {size: 9, bold: true});
+  w.page();
+  renderV13Partners(w, report);
+  w.page();
+  w.section("Identitas & pengesahan", "portrait");
+  w.keyValues([
+    ["Kode sesi", h.code], ["Kasir / shift", `${h.cashierName ?? "-"} / ${h.shiftNumber}`],
+    ["Tanggal / durasi", `${pdfLongDate(h.businessDate)} / ${duration(h.durationMinutes)}`],
+    ["Pemeriksa", h.reviewerName ? `${h.reviewerName} / ${h.reviewLabel}` : h.reviewLabel],
     ["Final Owner", h.finalDecidedByName ? `${h.finalDecidedByName} (${h.finalStatus})` : "Belum"],
     ["Hitung uang", h.countMode],
   ]);
-
-  w.cards(report.statuses.map((s) => [s.title, s.value, s.tone === "bad" || s.tone === "warn" ? s.tone : undefined]), 5);
-  w.doc.font("Helvetica").fontSize(7.5).fillColor(PDF_MUTED);
-  w.paragraph(report.statuses.map((s) => `${s.title}: ${s.detail}`).join(" · "), { color: PDF_MUTED, size: 7.5 });
 
   // 1. Rekonsiliasi
   w.section("1. Rekonsiliasi laci tunai", "portrait", h.ledgerMode ? "Dari buku kas laci; setiap baris bisa dijumlah dengan kalkulator." : "Shift format lama: kas seharusnya dari catatan sistem.");
@@ -70,11 +99,11 @@ export async function renderShiftReportV10Pdf(report: ShiftReportV10): Promise<B
 
   // 3. Ke mana uang pergi
   w.section("3. Ke mana uang laci pergi", "portrait", "Serah-terima uang: dihitung = ditransfer + modal besok; modal hari ini = sisa kemarin.");
-  const f = report.moneyFlow;
   w.keyValues([
     ["Uang dihitung saat tutup", f.counted === null ? "-" : pdfRp(f.counted), true],
     [`→ Ditransfer ke rekening${f.depositAccount ? ` (${f.depositAccount === "bank_bni" ? "BNI" : f.depositAccount === "bank_jago" ? "Jago" : f.depositAccount})` : ""}`, f.deposit === null ? "-" : pdfRp(f.deposit)],
-    ["   Status setoran", f.depositConfirmed === null ? "Tidak ada setoran" : f.depositConfirmed ? "Dikonfirmasi masuk rekening" : "Belum dikonfirmasi"],
+    ["   Status setoran", f.depositConfirmed === null ? (f.deposit ? "Bukti konfirmasi belum tersedia" : "Tidak ada setoran") : f.depositConfirmed ? "Dikonfirmasi masuk rekening" : "Belum dikonfirmasi"],
+    ["   Referensi setoran", f.depositRef ?? "Belum tersedia"],
     ["→ Modal ditinggal untuk besok", f.floatLeft === null ? "-" : pdfRp(f.floatLeft)],
   ]);
   const ho = report.handover;
@@ -166,6 +195,19 @@ export async function renderShiftReportV10Pdf(report: ShiftReportV10): Promise<B
     report.byChannel.map((row) => [row.label, pdfNum(row.count), pdfRp(row.total)]),
     { totals: ["Jumlah", pdfNum(report.byChannel.reduce((n, r) => n + r.count, 0)), pdfRp(report.byChannel.reduce((n, r) => n + r.total, 0))], empty: "Belum ada order lunas." },
   );
+  if (report.byHour.length) {
+    w.section("Penjualan per jam (waktu order)");
+    const peak = Math.max(1, ...report.byHour.map((r) => r.total));
+    for (const row of report.byHour) {
+      w.ensure(17);
+      const yy = w.doc.y;
+      w.doc.font("Helvetica").fontSize(9).fillColor("#19191C").text(row.label, w.left, yy + 2, {width: 50});
+      w.doc.roundedRect(w.left + 54, yy + 3, w.width - 178, 10, 2).fill("#EDEDEF");
+      if (row.total > 0) w.doc.roundedRect(w.left + 54, yy + 3, Math.max(2, (w.width - 178) * row.total / peak), 10, 2).fill(row.total === peak ? "#BF282D" : "#19191C");
+      w.doc.font("Helvetica-Bold").fontSize(9).fillColor("#19191C").text(pdfRp(row.total), w.left + w.width - 116, yy + 2, {width: 116, align: "right"});
+      w.doc.y = yy + 17;
+    }
+  }
   w.table(
     [
       { label: "Jam", width: 2 },
@@ -192,7 +234,8 @@ export async function renderShiftReportV10Pdf(report: ShiftReportV10): Promise<B
   if (ht.shifts) w.paragraph(`${ht.exact} dari ${ht.shifts} shift pas · total lebih ${pdfRp(ht.over)} · total kurang ${pdfRp(ht.short)}`, { color: PDF_MUTED });
 
   // 10. Lampiran transaksi
-  w.section("10. Lampiran transaksi", "landscape");
+  w.page("portrait");
+  w.section("10. Lampiran transaksi", "portrait");
   w.table(
     [
       { label: "No", width: 0.6, align: "right" },
@@ -208,7 +251,8 @@ export async function renderShiftReportV10Pdf(report: ShiftReportV10): Promise<B
   );
 
   // 11. Produk, HPP & mitra
-  w.section("11. Produk, HPP & mitra", "portrait", report.hpp ? "HPP & laba hanya tampil untuk Owner/Manajer." : "Qty per produk (HPP hanya untuk Owner/Manajer).");
+  w.page("portrait");
+  w.section("11. Produk, HPP & mitra", "portrait", report.hpp ? "HPP & laba hanya tampil untuk Owner/Manajer." : "Produk order lunas terkait sesi, termasuk order yang lunas di shift lain. HPP produk Garage hanya untuk Owner/Manajer.");
   w.table(
     [
       { label: "Produk", width: 4 },
@@ -266,8 +310,42 @@ export async function renderShiftReportV10Pdf(report: ShiftReportV10): Promise<B
     ],
     0.32,
   );
-  if (report.v101) renderV101(w, report.v101);
+  if (report.v101) { w.page("portrait"); renderV101(w, report.v101); }
+  else w.paragraph("Lampiran tambahan belum tersedia.", {color: PDF_AMBER});
   return w.finish();
+}
+
+/** Uses the same partner snapshot/adjustment rules as the cashier Partner Hub, never recalculates prices. */
+function renderV13Partners(w: Writer, report: ShiftReportV10) {
+  w.section("Setoran mitra & bagian Garage", "portrait", "Sumber: Partner Hub. Semua nominal rupiah. Item siap wajib dibayar walau pelanggan belum lunas.");
+  const data = report.partners;
+  if (!data) {
+    w.paragraph(report.partnerSalesAvailable ? "Tidak ada baris Partner Hub pada order shift ini. Hak mitra shift lain tetap diperiksa di Keuangan Mitra." : "Data hak mitra belum tersedia. Cocokkan dengan Partner Hub; jangan menganggap nilainya nol.", { color: PDF_AMBER, bold: true });
+    return;
+  }
+  const t = data.totals;
+  w.table([
+    {label: "Mitra", width: 3}, {label: "Qty siap", width: 1, align: "right"},
+    {label: "Penjualan", width: 2, align: "right"}, {label: "Hak mitra", width: 2, align: "right"},
+    {label: "Bagian Garage", width: 2.2, align: "right"},
+  ], data.partners.map((p) => [p.partnerName, pdfNum(p.qty), pdfRp(p.sales), pdfRp(p.payable), pdfRp(p.garageProfit)]),
+  { totals: ["Total", pdfNum(t.qty), pdfRp(t.sales), pdfRp(t.payable), pdfRp(t.garageProfit)] });
+  w.paragraph("Sudah dibayar, sisa setor dan bukti transfer: lihat settlement yang terverifikasi di Keuangan Mitra. Pembayaran harian dapat mencakup beberapa shift; nominal belum dapat dialokasikan pada shift ini.", {color: PDF_AMBER, bold: true});
+  w.section("Harga modal per produk", "portrait");
+  w.table([
+      {label: "Mitra / produk", width: 3.8}, {label: "Qty", width: .8, align: "right"},
+      {label: "Harga jual", width: 1.8, align: "right"}, {label: "Modal/unit", width: 1.8, align: "right"},
+      {label: "Total modal", width: 1.9, align: "right"}, {label: "Bagian awal", width: 1.9, align: "right"},
+    ], data.partners.flatMap((p) => p.products.map((r) => [`${p.partnerName} / ${r.itemName} (${r.variantLabel || "-"})`, pdfNum(r.qty), pdfRp(r.unitPrice), pdfRp(r.qty ? r.partnerCost / r.qty : null), pdfRp(r.partnerCost), pdfRp(r.garageProfit)])),
+    {empty: "Belum ada item siap.", totals: ["Total modal", pdfNum(t.qty), "", "", pdfRp(t.partnerCost), pdfRp(t.sales - t.partnerCost)]});
+  w.section("Refund, penyesuaian & item belum selesai", "portrait");
+  w.table([
+    {label: "Mitra", width: 3}, {label: "Refund", width: 1.8, align: "right"},
+    {label: "Penyesuaian", width: 2, align: "right"}, {label: "Bill belum lunas", width: 2.2, align: "right"}, {label: "Belum siap / batal", width: 2.3},
+  ], data.partners.map((p) => [p.partnerName, pdfRp(p.refunds), signed(p.payable - p.partnerCost), pdfRp(p.unpaidBill.sales), `${pdfNum(p.pending.qty)} / ${pdfNum(p.cancelled.qty)} item`]));
+  w.paragraph("Hak mitra = modal item siap + penyesuaian kewajiban. Bagian Garage = penjualan - hak mitra - refund.", {bold: true, size: 9});
+  w.paragraph(data.payoutNote, {color: PDF_MUTED, size: 9});
+  w.paragraph("Harga snapshot sebelum diskon Garage. Bagian Garage adalah margin mitra sebelum biaya lainnya; bukan laba bersih. Laporan ini bukan perintah transfer.", {color: PDF_MUTED, size: 9});
 }
 
 const pctText = (value: number | null) => (value === null ? "-" : `${value > 0 ? "+" : ""}${value}%`);
@@ -360,20 +438,8 @@ function renderV101(w: Writer, d: NonNullable<ShiftReportV10["v101"]>) {
     { empty: "Tidak ada cetak ulang struk." },
   );
 
-  w.section("L6. Uang milik mitra", "portrait", "Hak mitra ikut terbawa di laci/rekening Garage sampai dibayar lewat setoran mitra.");
-  if (d.partners) {
-    w.table(
-      [
-        { label: "Mitra", width: 3.4 },
-        { label: "Penjualan", width: 2, align: "right" },
-        { label: "Hak mitra", width: 2, align: "right" },
-        { label: "Untung Garage", width: 2, align: "right" },
-      ],
-      d.partners.rows.map((row) => [row.name, pdfRp(row.sales), pdfRp(row.payable), pdfRp(row.garageProfit)]),
-      { totals: ["Total hak mitra", "", pdfRp(d.partners.totalPayable), ""] },
-    );
-    if (d.partners.note) w.paragraph(d.partners.note, { color: PDF_MUTED, size: 7.5 });
-  } else w.paragraph("Tidak ada penjualan mitra di shift ini.", { color: PDF_MUTED });
+  w.section("L6. Uang milik mitra", "portrait");
+  w.paragraph("Lihat bagian Setoran mitra & bagian Garage di awal laporan untuk rincian. Status pembayaran final ada di Keuangan Mitra.");
 
   w.section("L7. Checklist QRIS per transaksi", "portrait", "Centang setiap baris setelah dicocokkan dengan notifikasi/mutasi BNI.");
   w.table(
@@ -384,8 +450,8 @@ function renderV101(w: Writer, d: NonNullable<ShiftReportV10["v101"]>) {
       { label: "Nominal", width: 1.8, align: "right" },
       { label: "Cek", width: 1 },
     ],
-    d.qris.rows.map((row) => [pdfTime(row.at), row.orderNo, row.reference ?? "(tanpa referensi)", pdfRp(row.amount), "[  ]"]),
-    { totals: ["Total", "", d.qris.withoutReference ? `${d.qris.withoutReference} tanpa referensi` : "", pdfRp(d.qris.total), ""], empty: "Tidak ada pembayaran QRIS." },
+    d.qris.rows.map((row) => [pdfTime(row.at), row.orderNo, row.reference ?? "(tanpa referensi)", pdfRp(row.amount), ""]),
+    { totals: ["Total", "", d.qris.withoutReference ? `${d.qris.withoutReference} tanpa referensi` : "", pdfRp(d.qris.total), ""], empty: "Tidak ada pembayaran QRIS.", checkColumn: 4 },
   );
 
   w.section("L8. Pembanding hari & shift yang sama", "portrait", "Rata-rata shift di hari yang sama (jam buka +-2 jam) maks. 4 minggu sebelumnya; dari pembayaran lunas.");

@@ -259,7 +259,7 @@ export type ShiftRaw = {
   next: HandoverPeer | null;
   /** Buku kas laci shift (null = shift format lama). */
   ledger: Awaited<ReturnType<typeof getDrawerLedger>> | null;
-  /** Partner Hub: penjualan mitra di order shift (null/absen = tidak ada penjualan mitra). */
+  /** Partner Hub: null/absen = tidak tersedia; hasil kosong = dimuat tanpa baris. */
   partnerSales?: PartnerShiftSalesData | null;
 };
 
@@ -648,6 +648,7 @@ export function buildShiftAccountability(raw: ShiftRaw) {
     adjustments,
     incidents: raw.incidents,
     handover: { previous: raw.previous, next: raw.next },
+    partnerSalesAvailable: raw.partnerSales != null,
     partners: raw.partnerSales?.partners.length
       ? { partners: raw.partnerSales.partners, totals: raw.partnerSales.totals, payoutNote: partnerShiftPayoutNote(session.openedAt) }
       : null,
@@ -952,7 +953,7 @@ async function loadPartnerSales(orderIds: string[], outletId: string): Promise<P
   try {
     const { partnerSalesForOrders } = await import("@/lib/partner-hub-service");
     const result = await partnerSalesForOrders(orderIds, outletId);
-    return result.partners.length ? result : null;
+    return result;
   } catch (error) {
     console.error("[shift-report] penjualan mitra gagal dimuat", error);
     return null;

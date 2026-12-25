@@ -71,6 +71,14 @@ export function buildShiftReportV10(acc: ShiftAccountability, ctx: V10Context) {
   const paid = paidAll.filter((tx) => lastLiveSessionOf(tx) === session.id);
   const paidElsewhereIds = new Set(paidAll.filter((tx) => lastLiveSessionOf(tx) !== session.id).map((tx) => tx.id));
   const attributedNet = sum(paid.map((tx) => tx.total));
+  // Nilai baris produk order lunas pada shift yang sama. Pisahkan diskon/biaya dari penjualan produk.
+  // Jika rekap mitra gagal dimuat, klasifikasi tidak boleh dianggap seluruhnya Garage.
+  const partnerKeys = new Set(acc.products.filter((p) => p.partner).map((p) => `${p.name}\u0000${p.variant}`));
+  const paidItems = paid.flatMap((tx) => tx.items);
+  const itemTotal = sum(paidItems.map((item) => item.lineTotal));
+  const partnerLineTotal = acc.partnerSalesAvailable ? sum(paidItems.filter((item) => partnerKeys.has(`${item.itemName}\u0000${item.variantLabel}`)).map((item) => item.lineTotal)) : null;
+  const productBreakdown = { itemTotal, partnerLineTotal, garageLineTotal: partnerLineTotal === null ? null : itemTotal - partnerLineTotal, netDifference: attributedNet - itemTotal };
+
   const sales = {
     ...acc.sales,
     netSales: attributedNet,
@@ -382,6 +390,7 @@ export function buildShiftReportV10(acc: ShiftAccountability, ctx: V10Context) {
     products: acc.products,
     hpp: ctx.hpp,
     partners: acc.partners,
+    partnerSalesAvailable: acc.partnerSalesAvailable,
     notes: [
       session.openingHandoverNote ? { label: "Catatan serah-terima modal (buka)", text: session.openingHandoverNote } : null,
       session.closingNote ? { label: "Catatan kasir (tutup)", text: session.closingNote } : null,
@@ -396,6 +405,7 @@ export function buildShiftReportV10(acc: ShiftAccountability, ctx: V10Context) {
     controls,
     audit: { hash: auditHash, finalSummaryHash: session.finalSummaryHash ?? null, figures },
     sales,
+    productBreakdown,
     v101,
   };
 }

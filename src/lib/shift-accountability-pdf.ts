@@ -136,10 +136,11 @@ type PettyDay = {
 
 type Column = { label: string; width: number; align?: "left" | "right" | "center" };
 
-function loadLogo() {
+function loadLogo(transparent = false) {
+  const file = transparent ? "garage-coffee-logo.png" : "garage-coffee-logo-dark.png";
   for (const candidate of [
-    path.join(process.cwd(), "public/garage-brand/garage-coffee-logo-dark.png"),
-    path.join(process.cwd(), "../public/garage-brand/garage-coffee-logo-dark.png"),
+    path.join(process.cwd(), "public/garage-brand", file),
+    path.join(process.cwd(), "../public/garage-brand", file),
   ]) {
     try {
       // pdfkit standalone tidak menerima Buffer Node → kirim sebagai data URI.
@@ -156,7 +157,8 @@ class Writer {
   header: string;
   /** PRD §20.2: watermark DRAFT/PRELIMINARY sampai final Owner (null = tanpa watermark). */
   watermark: string | null = null;
-  constructor(header: string) {
+  private formStarted = false;
+  constructor(header: string, private readonly closingTheme = false) {
     this.header = header;
     this.doc = new PDFDocument({ size: "A4", margin: MARGIN, bufferPages: true, autoFirstPage: false });
     // Semua teks lewat pdfSafe (termasuk ukuran baris) supaya simbol aman.
@@ -180,7 +182,7 @@ class Writer {
     return this.doc.page.height - this.doc.page.margins.bottom - 14;
   }
   page(layout: "portrait" | "landscape" = "portrait") {
-    this.doc.addPage({ size: "A4", layout, margins: { top: MARGIN + 16, bottom: MARGIN, left: MARGIN, right: MARGIN } });
+    this.doc.addPage({ size: "A4", layout, margins: { top: this.closingTheme ? 102 : MARGIN + 16, bottom: MARGIN, left: MARGIN, right: MARGIN } });
   }
   ensure(height: number, layout: "portrait" | "landscape" = this.doc.page.layout as "portrait" | "landscape") {
     if (this.doc.y + height > this.bottom) this.page(layout);
@@ -209,19 +211,21 @@ class Writer {
     const { doc } = this;
     const gap = 6;
     const cardW = (this.width - gap * (perRow - 1)) / perRow;
-    const cardH = 38;
+    const cardH = this.closingTheme ? 57 : 38;
     for (let i = 0; i < items.length; i += perRow) {
       this.ensure(cardH + gap);
       const y = doc.y;
       items.slice(i, i + perRow).forEach(([label, value, tone], index) => {
         const x = this.left + index * (cardW + gap);
-        doc.roundedRect(x, y, cardW, cardH, 3).lineWidth(0.6).strokeColor(LINE).stroke();
-        doc.font("Helvetica").fontSize(7).fillColor(MUTED).text(label.toUpperCase(), x + 6, y + 5, { width: cardW - 12, lineBreak: false, ellipsis: true });
+        if (this.closingTheme) doc.roundedRect(x, y, cardW, cardH, 5).fill(tone === "bad" ? "#FCE8E8" : tone === "warn" ? "#FFF1D7" : "#EDEDEF");
+        else doc.roundedRect(x, y, cardW, cardH, 3).lineWidth(0.6).strokeColor(LINE).stroke();
+        // Wrap long labels/values in the V13 layout instead of truncating amounts.
+        doc.font("Helvetica").fontSize(7).fillColor(MUTED).text(label.toUpperCase(), x + 6, y + 5, { width: cardW - 12, ...(this.closingTheme ? {} : { lineBreak: false, ellipsis: true }) });
         doc
           .font("Helvetica-Bold")
-          .fontSize(11)
+          .fontSize(this.closingTheme ? 13 : 11)
           .fillColor(tone === "bad" ? RED : tone === "warn" ? AMBER : INK)
-          .text(value, x + 6, y + 18, { width: cardW - 12, lineBreak: false, ellipsis: true });
+          .text(value, x + 6, y + (this.closingTheme ? 25 : 18), { width: cardW - 12, ...(this.closingTheme ? {} : { lineBreak: false, ellipsis: true }) });
       });
       doc.y = y + cardH + gap;
     }
@@ -243,9 +247,9 @@ class Writer {
     }
     doc.moveDown(0.3);
   }
-  table(columns: Column[], rows: string[][], opts: { totals?: string[]; empty?: string; fontSize?: number } = {}) {
+  table(columns: Column[], rows: string[][], opts: { totals?: string[]; empty?: string; fontSize?: number; checkColumn?: number; rowTones?: Array<string | undefined> } = {}) {
     const { doc } = this;
-    const size = opts.fontSize ?? 7.5;
+    const size = opts.fontSize ?? (this.closingTheme ? 9 : 7.5);
     const total = columns.reduce((sum, col) => sum + col.width, 0);
     const widths = columns.map((col) => (col.width / total) * this.width);
     const drawHeader = () => {
@@ -279,9 +283,23 @@ class Writer {
       }
       const y = doc.y;
       if (bold) doc.rect(this.left, y, this.width, height).fill("#e4e4e7");
+      else if (opts.rowTones?.[index] === "bad") doc.rect(this.left, y, this.width, height).fill("#FCE8E8");
+      else if (opts.rowTones?.[index] === "warn") doc.rect(this.left, y, this.width, height).fill("#FFF1D7");
       else if (index % 2 === 1) doc.rect(this.left, y, this.width, height).fill(ZEBRA);
       let x = this.left;
       cells.forEach((cell, i) => {
+        if (!bold && opts.checkColumn === i) {
+          if (!this.formStarted) { doc.initForm(); this.formStarted = true; }
+          doc.rect(x + 4, y + 3, 10, 10).lineWidth(.6).strokeColor(LINE).stroke();
+          // PDFKit only creates the widget; explicit on/off appearances make it usable in PDF readers.
+          const off = doc.ref({ Type: "XObject", Subtype: "Form", FormType: 1, BBox: [0, 0, 10, 10], Resources: {} });
+          off.end("0.65 G 0.6 w 0.5 0.5 9 9 re S");
+          const on = doc.ref({ Type: "XObject", Subtype: "Form", FormType: 1, BBox: [0, 0, 10, 10], Resources: {} });
+          on.end("0.15 G 1.2 w 2 5 m 4 2.5 l 8 8 l S");
+          doc.formCheckbox(`qris-check-${index}`, x + 4, y + 3, 10, 10, { AS: "Off", AP: { N: { Off: off, Yes: on } } });
+          x += widths[i];
+          return;
+        }
         doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(size).fillColor(INK).text(cell || "-", x + 3, y + 3, {
           width: widths[i] - 6,
           align: columns[i]?.align ?? "left",
@@ -304,13 +322,26 @@ class Writer {
       doc.page.margins.bottom = 0;
       const left = doc.page.margins.left;
       const width = doc.page.width - left - doc.page.margins.right;
-      doc.font("Helvetica-Bold").fontSize(7.5).fillColor(MUTED).text("GARAGE COFFEE · Garage OS", left, 18, { width: width / 2, lineBreak: false });
-      doc.font("Helvetica").fontSize(7.5).fillColor(MUTED).text(this.header, left + width / 2, 18, { width: width / 2, align: "right", lineBreak: false, ellipsis: true });
+      if (this.closingTheme) {
+        doc.rect(0, 0, doc.page.width, 88).fill("#19191C");
+        doc.rect(0, 85, doc.page.width, 3).fill("#BF282D");
+        const logo = loadLogo(true);
+        if (logo) {
+          try { doc.image(logo, left, 13, { fit: [134, 31] }); }
+          catch { doc.font("Helvetica-Bold").fontSize(14).fillColor("#FFFFFF").text("GARAGE COFFEE", left, 18); }
+        } else doc.font("Helvetica-Bold").fontSize(14).fillColor("#FFFFFF").text("GARAGE COFFEE", left, 18);
+        doc.font("Helvetica-Bold").fontSize(19).fillColor("#FFFFFF").text("Closing Kasir", left, 48, { lineBreak: false });
+        doc.font("Helvetica-Bold").fontSize(8).fillColor(this.watermark ? "#FFB4B4" : "#FFFFFF").text(this.watermark ? "DRAF / BELUM DISAHKAN" : "FINAL OWNER", left + width / 2, 18, { width: width / 2, align: "right" });
+        doc.font("Helvetica").fontSize(8).fillColor("#D5D5DA").text(this.header, left + width / 2, 44, { width: width / 2, align: "right" });
+      } else {
+        doc.font("Helvetica-Bold").fontSize(7.5).fillColor(MUTED).text("GARAGE COFFEE · Garage OS", left, 18, { width: width / 2, lineBreak: false });
+        doc.font("Helvetica").fontSize(7.5).fillColor(MUTED).text(this.header, left + width / 2, 18, { width: width / 2, align: "right", lineBreak: false, ellipsis: true });
+      }
       const footerY = doc.page.height - marginBottom + 6;
       doc.moveTo(left, footerY - 4).lineTo(left + width, footerY - 4).lineWidth(0.5).strokeColor(LINE).stroke();
       doc.font("Helvetica").fontSize(7).fillColor(MUTED).text(`Dicetak ${printed} WIB · data dari database & audit trail Garage OS`, left, footerY, { width: (width * 2) / 3, lineBreak: false });
       doc.font("Helvetica").fontSize(7).fillColor(MUTED).text(`Halaman ${i - range.start + 1} dari ${range.count}`, left + width / 2, footerY, { width: width / 2, align: "right", lineBreak: false });
-      if (this.watermark) {
+      if (this.watermark && !this.closingTheme) {
         const cx = doc.page.width / 2;
         const cy = doc.page.height / 2;
         doc.save();

@@ -291,7 +291,12 @@ class Writer {
         if (!bold && opts.checkColumn === i) {
           if (!this.formStarted) { doc.initForm(); this.formStarted = true; }
           doc.rect(x + 4, y + 3, 10, 10).lineWidth(.6).strokeColor(LINE).stroke();
-          doc.formCheckbox(`qris-check-${index}`, x + 4, y + 3, 10, 10);
+          // PDFKit only creates the widget; explicit on/off appearances make it usable in PDF readers.
+          const off = doc.ref({ Type: "XObject", Subtype: "Form", FormType: 1, BBox: [0, 0, 10, 10], Resources: {} });
+          off.end("0.65 G 0.6 w 0.5 0.5 9 9 re S");
+          const on = doc.ref({ Type: "XObject", Subtype: "Form", FormType: 1, BBox: [0, 0, 10, 10], Resources: {} });
+          on.end("0.15 G 1.2 w 2 5 m 4 2.5 l 8 8 l S");
+          doc.formCheckbox(`qris-check-${index}`, x + 4, y + 3, 10, 10, { AS: "Off", AP: { N: { Off: off, Yes: on } } });
           x += widths[i];
           return;
         }

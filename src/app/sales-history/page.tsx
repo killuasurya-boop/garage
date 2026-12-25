@@ -1,3 +1,4 @@
+import { staffPageFailure } from "@/lib/staff-page-failure";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
@@ -15,7 +16,7 @@ export const dynamic = "force-dynamic";
 export default async function SalesHistoryPage() {
   const session = await requireGarageSession(["Owner", "Manajer", "Kasir", "Waiter"]);
   if (session.response) {
-    redirect("/login");
+    redirect(await staffPageFailure(session.response, "/sales-history"));
   }
 
   return (

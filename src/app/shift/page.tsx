@@ -1,3 +1,4 @@
+import { staffPageFailure } from "@/lib/staff-page-failure";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
@@ -21,7 +22,8 @@ export default async function ShiftPage({ searchParams }: { searchParams: Promis
   const { tab } = await searchParams;
   const session = await requireGarageSession(["Owner", "Manajer", "Kasir"]);
   if (session.response) {
-    redirect("/login");
+    const target = typeof tab === "string" ? "/shift?tab=" + encodeURIComponent(tab) : "/shift";
+    redirect(await staffPageFailure(session.response, target));
   }
   // Riwayat shift kas hanya untuk pemegang uang (kasir + Owner/Manajer);
   // barista/koki/helper diarahkan ke papan produksi.

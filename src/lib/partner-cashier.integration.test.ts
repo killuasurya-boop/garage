@@ -398,10 +398,14 @@ describe("Partner Hub kokoh (Owner 16 Nov 2026)", () => {
     expect(row).toMatchObject({ unsettledAmount: adjusted.totalPayable, openSettlementAmount: 0, oldestDays: 0, overdue: false });
     expect(aging.total).toBeGreaterThanOrEqual(adjusted.totalPayable);
     // Review #303: penyesuaian disetujui TANPA baris order tetap utang yang belum disetor (ikut rekap setoran berikutnya).
+    // Batas laporan eksklusif (createdAt < asOf). Gunakan satu jam uji untuk
+    // INSERT dan pembacaan agar presisi waktu DB dan JS tidak menentukan hasil.
+    const correctionAt = new Date(Date.now() + 1_000);
     await d.insert(t.schema.partnerAdjustments).values({
       partnerId: partner.id,
       outletId,
       orderLineId: null,
+      createdAt: correctionAt,
       kind: "correction",
       qty: 0,
       salesDelta: 0,
@@ -410,7 +414,11 @@ describe("Partner Hub kokoh (Owner 16 Nov 2026)", () => {
       status: "approved",
       sourceRef: `itest-adj-free-${Date.now()}`,
     } as never);
-    const withFree = await svc.partnerDebtAgingForOutlet(outletId);
+    const atBoundary = await svc.partnerDebtAgingForOutlet(outletId, correctionAt);
+    expect(atBoundary.rows.find((r) => r.partnerId === partner.id)).toMatchObject({
+      unsettledAmount: adjusted.totalPayable,
+    });
+    const withFree = await svc.partnerDebtAgingForOutlet(outletId, new Date(correctionAt.getTime() + 1));
     expect(withFree.rows.find((r) => r.partnerId === partner.id)).toMatchObject({ unsettledAmount: adjusted.totalPayable - 1_500 });
     // 8 hari kemudian tanpa setoran → terlambat.
     const later = await svc.partnerDebtAgingForOutlet(outletId, new Date(Date.now() + 8 * 86_400_000));

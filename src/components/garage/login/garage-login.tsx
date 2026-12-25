@@ -24,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { garageApi } from "@/lib/api-client";
 import type { HealthData } from "@/lib/garage-api-types";
 import type { Role } from "@/lib/garage-data";
+import { safeReturnTo } from "@/lib/staff-return";
 import { authClient } from "@/lib/auth-client";
 import { loginAccessMessage, loginErrorMessage } from "@/lib/login-messages";
 import { oauthContinueUrl, signedOAuthQuery } from "@/lib/oauth-login-continue";
@@ -233,6 +234,7 @@ export function GarageLogin({
       initialEmail={initialEmail}
       includeOwnerPreset={includeOwnerPreset}
       initialError={accessError}
+      returnTo={returnTo}
       onSignedIn={() => {
         window.location.replace(returnTo);
       }}
@@ -242,12 +244,14 @@ export function GarageLogin({
 
 export function LoginScreen({
   onSignedIn,
+  returnTo,
   initialError = null,
   variant = "os",
   initialEmail,
   includeOwnerPreset = false,
 }: {
   onSignedIn: () => void | Promise<void>;
+  returnTo?: string;
   initialError?: string | null;
   variant?: "os" | "pos";
   initialEmail?: string;
@@ -352,7 +356,8 @@ export function LoginScreen({
       // balikin twoFactorRedirect=true (session belum dibuat). Redirect ke
       // page TOTP challenge untuk complete login.
       if (result.data?.twoFactorRedirect) {
-        window.location.href = `/login/2fa${window.location.search}`;
+        const destination = safeReturnTo(returnTo ?? (window.location.pathname + window.location.search));
+        window.location.replace("/login/2fa?next=" + encodeURIComponent(destination));
         return;
       }
 

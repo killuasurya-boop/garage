@@ -1,3 +1,4 @@
+import { staffPageFailure } from "@/lib/staff-page-failure";
 import { redirect } from "next/navigation";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import type { ReactNode } from "react";
@@ -17,7 +18,7 @@ const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-wms-mono", d
 export default async function WarehouseLayout({ children }: { children: ReactNode }) {
   const session = await requireGarageSession();
   if (session.response) {
-    redirect("/login?next=/warehouse");
+    redirect(await staffPageFailure(session.response, "/warehouse"));
   }
   const role = session.data.profile.role;
   if (session.data.profile.passwordResetRequired) {

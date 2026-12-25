@@ -1,3 +1,4 @@
+import { safeReturnTo } from "@/lib/staff-return";
 import type { Metadata } from "next";
 
 import { TwoFactorChallenge } from "@/components/garage/admin/two-factor-challenge";
@@ -13,9 +14,7 @@ type Props = {
 
 export default async function TwoFactorChallengePage({ searchParams }: Props) {
   const params = await searchParams;
-  const nextRaw = Array.isArray(params.next) ? params.next[0] : params.next;
-  const next =
-    nextRaw && nextRaw.startsWith("/") && !nextRaw.startsWith("//") ? nextRaw : "/os";
+  const next = safeReturnTo(params.next);
 
   return <TwoFactorChallenge next={next} />;
 }

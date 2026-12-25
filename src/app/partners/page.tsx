@@ -1,3 +1,4 @@
+import { staffPageFailure } from "@/lib/staff-page-failure";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
@@ -17,11 +18,14 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
-export default async function PartnersPage() {
+export default async function PartnersPage({ searchParams }: {
+  searchParams: Promise<{ tab?: string | string[] }>;
+}) {
   const session = await requireGarageSession(["Owner", "Manajer", "Kasir", "Waiter"]);
   if (session.response) {
-    if (session.response.status === 401) redirect("/login?next=/partners");
-    redirect("/os");
+    const { tab } = await searchParams;
+    const target = typeof tab === "string" ? "/partners?tab=" + encodeURIComponent(tab) : "/partners";
+    redirect(await staffPageFailure(session.response, target));
   }
   const settings = await getAppSettings(session.data.profile.outlet.id);
   return (

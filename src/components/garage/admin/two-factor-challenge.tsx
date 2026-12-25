@@ -54,7 +54,7 @@ export function TwoFactorChallenge({ next }: { next: string }) {
       // navigasi kedua (membatalkan yang pertama).
       if (oauthContinueUrl(result.data)) return;
       // Sukses — session udah dibuat di server, redirect.
-      window.location.href = next;
+      window.location.replace(next);
     } catch {
       setError("Server tidak bisa dihubungi. Coba lagi.");
       setBusy(false);

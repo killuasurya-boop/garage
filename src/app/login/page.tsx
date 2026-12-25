@@ -1,3 +1,4 @@
+import { safeReturnTo } from "@/lib/staff-return";
 import type { Metadata } from "next";
 import { LazyGaragePosLogin } from "@/components/garage/garage-app-loader";
 
@@ -10,21 +11,6 @@ export const metadata: Metadata = {
 type LoginPageProps = {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 };
-
-const allowedReturnTargets = new Set(["/os", "/dashboard", "/pos", "/control", "/panitia"]);
-const allowedReturnPrefixes = ["/control/"];
-
-function safeReturnTo(value: string | string[] | undefined) {
-  const target = Array.isArray(value) ? value[0] : value;
-  if (!target || !target.startsWith("/") || target.startsWith("//")) {
-    return "/os";
-  }
-
-  const path = target.split("?")[0];
-  if (allowedReturnTargets.has(path)) return target;
-  if (allowedReturnPrefixes.some((p) => path.startsWith(p))) return target;
-  return "/os";
-}
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
   const params = await searchParams;

@@ -477,6 +477,35 @@ function GarageWorkspace({
   }, [activeModule]);
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  useEffect(() => {
+    if (!data?.me || activeModule === "pos") return;
+    let frame = 0;
+    const shortcut = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.repeat || event.altKey ||
+          !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "k") return;
+      if (document.querySelector('dialog[open], [role="alertdialog"], [role="dialog"]:not(.garage-pos-nav-sheet)')) return;
+      event.preventDefault();
+      const rail = window.matchMedia("(min-width: 1280px)").matches && !document.querySelector(".garage-pos-nav-sheet");
+      if (rail) setSidebarOpen(true);
+      else setMobileOpen(true);
+      let retries = 0;
+      const focus = () => {
+        const container = rail ? ".garage-os-sidebar" : ".garage-pos-nav-sheet";
+        const field = document.querySelector<HTMLInputElement>(container + ' [data-testid="module-nav-search"]');
+        if (field?.getClientRects().length) {
+          field.focus();
+          field.select();
+        } else if (++retries < 10) frame = requestAnimationFrame(focus);
+      };
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(focus);
+    };
+    window.addEventListener("keydown", shortcut);
+    return () => {
+      window.removeEventListener("keydown", shortcut);
+      cancelAnimationFrame(frame);
+    };
+  }, [activeModule, data?.me]);
   const [garageTheme] = useState<GarageThemeMode>("dark");
   const [cashierTheme, setCashierTheme] = useState<CashierThemeMode>(() => {
     if (typeof window === "undefined") {
@@ -1018,6 +1047,7 @@ function GarageWorkspace({
                   ? "md:w-[72px] xl:w-[264px] xl:px-3"
                   : "md:w-[72px]"
             }`}
+            inert={!showDesktopSidebar}
             aria-hidden={!showDesktopSidebar}
           >
             <div className={`mb-3 flex items-center gap-2 ${sidebarOpen ? "justify-center xl:justify-between" : "justify-center"}`}>
@@ -1129,18 +1159,19 @@ function GarageWorkspace({
                     <Button
                       variant="outline"
                       size="icon"
-                      className="garage-press h-11 w-11 shrink-0 border-[#4a4a54] bg-white/[0.08] md:hidden"
+                      className="garage-press h-11 w-11 shrink-0 border-[#4a4a54] bg-white/[0.08] xl:hidden"
                       aria-label="Buka navigasi Garage OS"
                     >
                       <Menu className="size-4" />
                     </Button>
                   </SheetTrigger>
-                  <SheetContent side="left" className="garage-scroll garage-side-panel garage-pos-nav-sheet w-[min(88vw,320px)] border-[#34343c] bg-[#0b0b0e] p-4">
+                  <SheetContent side="left" className="garage-scroll garage-side-panel garage-pos-nav-sheet w-[min(88vw,320px)] overflow-y-auto overscroll-contain border-[#34343c] bg-[#0b0b0e] p-4">
                     <SheetHeader className="text-left">
-                      <SheetTitle>Garage Command</SheetTitle>
+                      <SheetTitle>Menu Garage OS</SheetTitle>
                     </SheetHeader>
                     <div className="mt-4">
                       <BrandBlock compact />
+                      {canAccessModuleAs(data.me, "settings") && (
                       <button
                         type="button"
                         onClick={() => {
@@ -1152,6 +1183,7 @@ function GarageWorkspace({
                         <Settings className="size-3.5" />
                         Tema: {themeLabel}
                       </button>
+                      )}
                       <Separator className="my-4 bg-[#34343c]" />
                       <ModuleNav
                         activeModule={safeActiveModule}
@@ -1254,7 +1286,7 @@ function GarageWorkspace({
                       variant="outline"
                       size="icon"
                       className="garage-press border-[#4a4a54] bg-white/[0.08]"
-                      aria-label="Open actions"
+                      aria-label="Aksi cepat"
                     >
                       <MoreHorizontal className="size-4" />
                     </Button>
@@ -1275,12 +1307,12 @@ function GarageWorkspace({
                     )}
                     {canAccessModuleAs(data.me, "finance") && (
                       <DropdownMenuItem onClick={() => handleModuleChange("finance")}>
-                        Mulai tutup buku
+                        Buka keuangan
                       </DropdownMenuItem>
                     )}
                     {canAccessModuleAs(data.me, "approvals") && (
                       <DropdownMenuItem onClick={() => handleModuleChange("approvals")}>
-                        Tinjau approval
+                        Tinjau persetujuan
                       </DropdownMenuItem>
                     )}
                     {(data.me.role === "Owner" || data.me.role === "Manajer") && (

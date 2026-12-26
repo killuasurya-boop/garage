@@ -123,29 +123,31 @@ export function DeskOrders({
   // Koneksi putus / server gagal: kartu terakhir TETAP tampil (tidak dikosongkan) + banner "data belum diperbarui".
   // Aksi tetap dikirim ke server dan divalidasi di sana.
   const [sync, setSync] = useState<{ lastOkAt: number | null; failing: boolean }>({ lastOkAt: null, failing: false });
-  const loadedOnce = useRef(false);
-
+  const readVersion = useRef(0);
   const load = useCallback(async () => {
+    const version = ++readVersion.current;
     try {
-      setOrders(await api<PartnerOrder[]>(view === "done" ? "/api/pos/partner-orders?scope=today" : "/api/pos/partner-orders"));
-      loadedOnce.current = true;
+      const result = await api<PartnerOrder[]>(view === "done" ? "/api/pos/partner-orders?scope=today" : "/api/pos/partner-orders");
+      if (version !== readVersion.current) return;
+      if (!Array.isArray(result)) throw new Error("Data pesanan belum tersedia.");
+      setOrders(result);
       setSync({ lastOkAt: Date.now(), failing: false });
-    } catch (error) {
-      setSync((prev) => ({ ...prev, failing: true }));
-      // Belum pernah berhasil memuat → pesan + daftar kosong; sudah ada data → pertahankan kartu terakhir.
-      if (!loadedOnce.current) {
-        setMessage({ tone: "error", text: (error as Error).message });
-        setOrders([]);
-      }
+    } catch {
+      if (version === readVersion.current) setSync(prev => ({ ...prev, failing: true }));
     }
   }, [view]);
 
   useEffect(() => {
-    // Ambil data saat tampil (pola repo: fetch-on-mount).
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void load();
-    const id = window.setInterval(() => void load(), 8_000);
-    return () => window.clearInterval(id);
+    const check = () => { if (!document.hidden) void load(); };
+    const timer = window.setTimeout(check, 0);
+    const id = window.setInterval(check, 8_000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      ++readVersion.current;
+      window.clearTimeout(timer);
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", check);
+    };
   }, [load]);
 
   async function act(ticketNo: string, action: "claim" | "deliver") {
@@ -279,7 +281,7 @@ export function DeskOrders({
       <Notice message={message} />
       {sync.failing && sync.lastOkAt ? (
         <p role="alert" data-testid="partner-orders-stale" className="flex items-center gap-2 rounded-lg border border-[#f5a742]/60 bg-[#3a2a10] px-3 py-2 text-sm font-semibold text-[#fde68a]">
-          <WifiOff className="size-4 shrink-0" aria-hidden /> Koneksi terputus — data terakhir pukul {timeWib(new Date(sync.lastOkAt).toISOString())}. Mencoba lagi otomatis; tombol tetap dicek ulang oleh server.
+          <WifiOff className="size-4 shrink-0" aria-hidden /> Pembaruan gagal. Data terakhir pukul {timeWib(new Date(sync.lastOkAt).toISOString())}. Mencoba lagi otomatis.
         </p>
       ) : null}
       {readyPickup.length && viewer.canHandleMoney ? (
@@ -310,11 +312,15 @@ export function DeskOrders({
                 key={id}
                 type="button"
                 aria-pressed={view === id}
+                disabled={busy !== null}
                 onClick={() => {
+                  if (id === view) return;
+                  ++readVersion.current;
                   setOrders(null);
+                  setSync({ lastOkAt: null, failing: false });
                   setView(id);
                 }}
-                className={`min-h-10 rounded-md px-3 text-sm font-bold ${view === id ? "bg-[#d11a2a] text-white" : "text-[#e4e4e8] hover:bg-white/10"}`}
+                className={`min-h-11 rounded-md px-3 text-sm font-bold ${view === id ? "bg-[#d11a2a] text-white" : "text-[#e4e4e8] hover:bg-white/10"}`}
               >
                 {label}
               </button>
@@ -356,7 +362,11 @@ export function DeskOrders({
           </ul>
         </Card>
       ) : null}
-      {orders === null ? (
+      {orders === null && sync.failing ? (
+        <Card>
+          <p role="alert" className="text-sm text-amber-200">Pesanan belum dapat dimuat. Coba Muat ulang atau tunggu pemeriksaan otomatis.</p>
+        </Card>
+      ) : orders === null ? (
         <Card>
           <p className="text-sm text-[#b8b8bf]">Memuat pesanan mitra…</p>
         </Card>

@@ -3,7 +3,7 @@
 // Keuangan Mitra (papan 04) + Settlement (papan 01). Semua angka dari server (snapshot), bukan dihitung di layar.
 // Kasir: lihat, buat draft, ajukan, preview PDF. Owner: setujui. Owner/Manajer: catat & verifikasi transfer.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BadgeCheck, Eye, FileDown, MessageCircle, Send, Wallet } from "lucide-react";
 
 import { partnerFacingPayoutStatus, partnerSettlementWhatsapp, settlementPayoutState } from "@/lib/partner-hub-rules";
@@ -48,7 +48,7 @@ type PartnerFinance = {
 /** Untung hijau, rugi merah — angka negatif tidak boleh tampil seperti untung. */
 const profitTone = (value: number) => (value < 0 ? "text-[#ff8a94]" : "text-[#86efac]");
 
-type SettlementRow = { pendingAmount?: number; settlement: { id: string; settlementNo: string; status: string; liabilityTotal: number; paidAmount: number; grossSales: number; garageProfit: number | null; periodFrom: string; periodTo: string; lineCount: number }; partnerName: string; partnerCode: string };
+type SettlementRow = { pendingAmount?: number; settlement: { id: string; partnerId: string; settlementNo: string; status: string; liabilityTotal: number; paidAmount: number; grossSales: number; garageProfit: number | null; periodFrom: string; periodTo: string; lineCount: number }; partnerName: string; partnerCode: string };
 type SettlementDetail = {
   settlement: SettlementRow["settlement"] & { totalCost: number | null; salesAdjustments: number; liabilityAdjustments: number };
   partner?: { id: string; name: string; phone: string | null };
@@ -233,28 +233,73 @@ export function DeskFinance({ role, userId }: { role: string; userId: string }) 
   // Keputusan Owner 15 Nov 2026: semua peran keuangan (termasuk Kasir) melihat HPP mitra & profit Garage.
   const showCost = true;
 
+  const listVersion = useRef(0);
+  const detailVersion = useRef(0);
+  const [listError, setListError] = useState<string | null>(null);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const validDates = !!from && !!to && from <= to;
+
+  function clearSelection() {
+    ++detailVersion.current;
+    setSelected(null);
+    setDetail(null);
+    setDetailError(null);
+  }
+  function changePeriod(start: string, end: string) {
+    ++listVersion.current;
+    clearSelection();
+    setMessage(null);
+    setListError(null);
+    setFrom(start);
+    setTo(end);
+    setData(null);
+    setSettlements([]);
+    setPartnerFilter("all");
+  }
+
   const load = useCallback(async () => {
+    if (!validDates) return;
+    const version = ++listVersion.current;
+    setListError(null);
     try {
       const [finance, list] = await Promise.all([
         api<{ partners: PartnerFinance[] }>(`/api/pos/partner-finance?from=${from}&to=${to}`),
         api<SettlementRow[]>("/api/finance/partner-settlements"),
       ]);
+      if (version !== listVersion.current) return;
+      if (!Array.isArray(finance?.partners) || !Array.isArray(list)) throw new Error("Data mitra belum tersedia.");
       setData(finance);
       setSettlements(list);
     } catch (error) {
-      setMessage({ tone: "error", text: (error as Error).message });
+      if (version !== listVersion.current) return;
+      setData(null);
+      setSettlements([]);
+      setListError((error as Error).message || "Gagal memuat keuangan mitra.");
     }
-  }, [from, to]);
+  }, [from, to, validDates]);
 
   useEffect(() => {
-    // Ambil data saat tampil (pola repo: fetch-on-mount).
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void load();
+    const timer = window.setTimeout(() => void load(), 0);
+    return () => {
+      ++listVersion.current;
+      ++detailVersion.current;
+      window.clearTimeout(timer);
+    };
   }, [load]);
 
   const loadDetail = useCallback(async (id: string) => {
+    const version = ++detailVersion.current;
     setSelected(id);
-    setDetail(await api<SettlementDetail>(`/api/finance/partner-settlements/${id}`));
+    setDetail(null);
+    setDetailError(null);
+    try {
+      const result = await api<SettlementDetail>(`/api/finance/partner-settlements/${id}`);
+      if (version !== detailVersion.current) return;
+      if (result?.settlement?.id !== id) throw new Error("Detail tidak cocok dengan settlement yang dipilih.");
+      setDetail(result);
+    } catch (error) {
+      if (version === detailVersion.current) setDetailError((error as Error).message || "Detail belum tersedia.");
+    }
   }, []);
 
   async function run(key: string, fn: () => Promise<unknown>, ok: string) {
@@ -277,34 +322,34 @@ export function DeskFinance({ role, userId }: { role: string; userId: string }) 
     () => partners.reduce((acc, p) => ({ gross: acc.gross + p.netSales, cost: acc.cost + (p.totalCost ?? 0), profit: acc.profit + (p.garageProfit ?? 0), liability: acc.liability + p.liabilityTotal }), { gross: 0, cost: 0, profit: 0, liability: 0 }),
     [partners],
   );
-  // Kartu settlement ikut filter mitra (nama mitra = kunci yang tersedia di daftar settlement).
+  // Nama mitra dapat sama. Daftar, jumlah dan aksi harus mengacu ke ID yang sama.
   const filteredName = partnerFilter === "all" ? null : ((data?.partners ?? []).find((p) => p.partnerId === partnerFilter)?.partnerName ?? null);
-  const shownSettlements = filteredName ? settlements.filter((s) => s.partnerName === filteredName) : settlements;
+  const shownSettlements = partnerFilter === "all" ? settlements : settlements.filter(row => row.settlement.partnerId === partnerFilter);
   const unpaid = shownSettlements.filter((s) => ["approved", "partially_paid"].includes(s.settlement.status)).reduce((sum, s) => sum + s.settlement.liabilityTotal - s.settlement.paidAmount, 0);
   const paid = shownSettlements.reduce((sum, s) => sum + s.settlement.paidAmount, 0);
 
   return (
-    <div className="grid gap-4">
+    <div className="grid min-w-0 grid-cols-1 gap-4">
       <Notice message={message} />
       <Card>
         <div className="flex flex-wrap items-end gap-3">
           <Field label="Dari">
-            <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={inputCls} />
+            <input type="date" value={from} disabled={busy !== null} onChange={(e) => changePeriod(e.target.value, to)} className={inputCls} />
           </Field>
           <Field label="Sampai">
-            <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={inputCls} />
+            <input type="date" value={to} disabled={busy !== null} onChange={(e) => changePeriod(from, e.target.value)} className={inputCls} />
           </Field>
           <Field label="Mitra">
-            <select value={partnerFilter} onChange={(e) => setPartnerFilter(e.target.value)} className={inputCls}>
+            <select aria-label="Filter mitra" value={partnerFilter} disabled={!data || busy !== null} onChange={(e) => { clearSelection(); setPartnerFilter(e.target.value); }} className={inputCls}>
               <option value="all">Semua mitra</option>
               {(data?.partners ?? []).map((p) => (
                 <option key={p.partnerId} value={p.partnerId}>
-                  {p.partnerName}
+                  {p.partnerName} · {p.partnerCode}
                 </option>
               ))}
             </select>
           </Field>
-          {canPay ? (
+          {canPay && data ? (
             <a
               href={`/api/partners/finance-export?from=${from}&to=${to}${partnerFilter !== "all" ? `&partnerId=${partnerFilter}` : ""}`}
               className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#3a3a42] px-3 text-sm font-semibold text-[#e4e4e8] hover:bg-white/10"
@@ -315,11 +360,21 @@ export function DeskFinance({ role, userId }: { role: string; userId: string }) 
         </div>
       </Card>
 
-      {data === null ? (
+      {!validDates ? (
+        <p role="alert">Lengkapi periode. Tanggal awal tidak boleh setelah tanggal akhir.</p>
+      ) : listError ? (
         <Card>
-          <p className="text-sm text-[#b8b8bf]">Memuat keuangan mitra…</p>
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3">
+            <span>{listError}</span>
+            <Btn onClick={() => void load()}>Coba lagi</Btn>
+          </div>
         </Card>
-      ) : null}
+      ) : !data ? (
+        <Card>
+          <p role="status" className="text-sm text-[#b8b8bf]">Memuat keuangan mitra…</p>
+        </Card>
+      ) : (
+      <>
       <section aria-label="Ringkasan periode">
         <h3 className="mb-2 text-xs font-bold uppercase tracking-[0.14em] text-[#b8b8bf]">
           Periode {dateWib(`${from}T00:00:00+07:00`)}
@@ -335,7 +390,8 @@ export function DeskFinance({ role, userId }: { role: string; userId: string }) 
       <ShiftCoverageCard from={from} to={to} />
       {canPay ? <PartnerDebtAgingCard /> : null}
       <section aria-label="Ringkasan settlement">
-        <h3 className="mb-2 text-xs font-bold uppercase tracking-[0.14em] text-[#b8b8bf]">Semua settlement{filteredName ? ` · ${filteredName}` : " · semua mitra"} (tidak mengikuti periode)</h3>
+        <h3 className="mb-2 text-xs font-bold uppercase tracking-[0.14em] text-[#b8b8bf]">Settlement{partnerFilter === "all" ? " · semua mitra" : ` · ${filteredName ?? "mitra terpilih"}`} (semua periode)</h3>
+        {settlements.length >= 200 && <p role="status" className="mb-2 text-sm text-amber-200">Ringkasan dan daftar memakai 200 settlement terbaru outlet ini.</p>}
         <div className="grid grid-cols-2 gap-3">
           <Kpi label="Sudah dibayar ke mitra" value={rp(paid)} hint="pembayaran terverifikasi" />
           <Kpi label="Sisa yang harus dibayar" value={rp(unpaid)} tone={unpaid > 0 ? "red" : "default"} hint="settlement disetujui, belum lunas" />
@@ -486,16 +542,16 @@ export function DeskFinance({ role, userId }: { role: string; userId: string }) 
         <h3 className="flex items-center gap-2 text-base font-bold text-white">
           <Wallet className="size-4 text-[#ff5a66]" aria-hidden /> Settlement mitra
         </h3>
-        {settlements.length === 0 ? (
+        {shownSettlements.length === 0 ? (
           <p className="mt-2 text-sm text-[#b8b8bf]">Belum ada settlement.</p>
         ) : (
-          <ul className="mt-3 grid gap-2">
-            {settlements.map(({ settlement: s, partnerName, pendingAmount }) => {
+          <ul className="mt-3 grid grid-cols-1 gap-2">
+            {shownSettlements.map(({ settlement: s, partnerName, pendingAmount }) => {
               const due = settlementPayoutState({ status: s.status, periodFrom: s.periodFrom, liabilityTotal: s.liabilityTotal, paidAmount: s.paidAmount, pendingAmount }, new Date(now));
               return (
               <li key={s.id} className={`rounded-lg border p-3 ${selected === s.id ? "border-[#ff5a66]" : "border-[#3a3a42]"} bg-black/20`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <button type="button" aria-expanded={selected === s.id} onClick={() => void loadDetail(s.id)} className="min-h-10 min-w-0 break-words text-left font-semibold text-white underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70">
+                  <button type="button" aria-expanded={selected === s.id} disabled={busy !== null} onClick={() => selected === s.id ? clearSelection() : void loadDetail(s.id)} className="min-h-11 min-w-0 break-words text-left font-semibold text-white underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70">
                     {s.settlementNo} · {partnerName}
                   </button>
                   <Chip tone={s.status === "paid" ? "green" : s.status === "cancelled" ? "red" : s.status === "approved" || s.status === "partially_paid" ? "amber" : "default"}>{SETTLEMENT_LABEL[s.status] ?? s.status}</Chip>
@@ -523,8 +579,16 @@ export function DeskFinance({ role, userId }: { role: string; userId: string }) 
                     </div>
                   </div>
                 ) : null}
-                {selected === s.id && detail ? (
+                {selected === s.id && detailError ? (
+                  <div role="alert" className="mt-3 flex flex-wrap items-center gap-3">
+                    <span>{detailError}</span>
+                    <Btn onClick={() => void loadDetail(s.id)}>Coba lagi</Btn>
+                  </div>
+                ) : selected === s.id && !detail ? (
+                  <p role="status" className="mt-3 text-sm">Memuat detail settlement…</p>
+                ) : selected === s.id && detail?.settlement.id === s.id ? (
                   <SettlementActions
+                    key={s.id}
                     detail={detail}
                     isOwner={isOwner}
                     canPay={canPay}
@@ -539,6 +603,8 @@ export function DeskFinance({ role, userId }: { role: string; userId: string }) 
           </ul>
         )}
       </Card>
+      </>
+      )}
     </div>
   );
 }

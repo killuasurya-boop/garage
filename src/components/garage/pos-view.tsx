@@ -8195,7 +8195,7 @@ export function PosView({
             {/* Fase 4: status mode jual offline (tidak tampil saat online & antrean kosong). */}
             <PosOfflineBanner status={offlineStatus} context={saleOwner} />
             {recovered && !locked && (recovered.review || !cart.length) && (
-              <div role="status" className="flex shrink-0 flex-wrap items-center gap-2 rounded-lg border border-amber-500/50 bg-[#241b12] p-2 text-sm text-amber-100">
+              <div role="status" className="flex shrink-0 flex-wrap items-center gap-2 rounded-lg border border-[var(--pos-warning)] bg-[var(--pos-surface)] p-2 text-sm text-[var(--pos-text)]">
                 <span className="min-w-0 flex-1">
                   {recovered.review
                     ? "Transaksi sebelumnya perlu dicek. Periksa riwayat, Belum Bayar dan antrean offline sebelum menagih lagi."

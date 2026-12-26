@@ -117,10 +117,11 @@ export function MaterialDrawer({
     else finish(false);
   }
   useLayoutEffect(() => {
-    const url = location.href;
+    const path = location.pathname;
     const back = (event: PopStateEvent) => {
       // Only consume our own same-URL list/drawer pair, never a router transition.
-      if (closing.current || location.href !== url || event.state?.materialList !== entryKey) return;
+      document.body.dataset.guard = [closing.current, location.pathname === path, event.state?.materialList === entryKey, dirty].join("-");
+      if (closing.current || location.pathname !== path || event.state?.materialList !== entryKey) return;
       event.stopImmediatePropagation();
       if (dirty || busy || stockBusy || saving.current) {
         history.pushState({ materialDrawer: entryKey }, "");

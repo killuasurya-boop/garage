@@ -290,7 +290,7 @@ test("Gudang: filter lintas tab, draft saat Back dan satu permintaan simpan", as
   await expect(page).toHaveURL(/\/warehouse\/master$/);
   await expect(page.locator("#m-name")).toHaveValue("Draft sintetis");
   await expect.poll(() => page.evaluate(() => [
-    !!history.state?.materialDrawer, !!history.state?.materialList, document.body.dataset.pop,
+    !!history.state?.materialDrawer, !!history.state?.materialList, document.body.dataset.pop, document.body.dataset.guard,
     !!document.querySelector('[role="alertdialog"]'), !!document.querySelector("#m-name"),
   ].join("/"))).toMatch(/^true\//);
   const confirm = page.getByRole("alertdialog", { name: "Buang perubahan bahan?" });

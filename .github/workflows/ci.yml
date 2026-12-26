@@ -38,3 +38,19 @@ jobs:
         run: npx vitest run
         env:
           GARAGE_DB_DRIVER: pglite
+      - name: Cashier browser test (isolated PR checkout)
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 12
+        run: |
+          set -eu
+          test -x /opt/google/chrome/chrome
+          test -x node_modules/.bin/playwright
+          test -x node_modules/.bin/tsx
+          test -x node_modules/.bin/next
+          for name in .env .env.local .env.development .env.development.local; do test ! -e "$name"; done
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          status=0
+          env -i PATH="$PATH" HOME="$tmp" TMPDIR="$tmp" CI=1 LANG=C.UTF-8 npm_config_offline=true NEXT_TELEMETRY_DISABLED=1 GARAGE_DB_DRIVER=pglite E2E_BROWSER_CHANNEL=chrome node_modules/.bin/playwright test e2e/critical-flows.spec.ts --project=desktop-1366 --grep 'buka shift, jual tunai|tutup shift: hitung sekali' --trace off --reporter=line > "$tmp/result" 2>&1 || status=$?
+          grep -E '(^[[:space:]]*[0-9]+ (passed|failed|skipped)|TimeoutError|Test timeout|Error: expect|critical-flows.spec.ts:[0-9]+|Error: Process from config.webServer|Error: No tests found|Received:|SyntaxError|Error: page.goto|Error: locator|Cannot find module|Error: browserType.launch)' "$tmp/result" | cut -c1-200 | tail -30 || true
+          exit "$status"

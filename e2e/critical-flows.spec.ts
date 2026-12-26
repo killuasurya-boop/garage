@@ -45,10 +45,32 @@ test("2. POS: buka shift, jual tunai uang pas lalu QRIS", async ({ page }, info)
   const sale = page.getByRole("dialog");
   await sale.getByRole("button", { name: "Tambah Mineral" }).first().click();
   await sale.getByRole("button", { name: "Uang pas" }).click();
+  // Commit the real synthetic sale, then lose only the response on its way to the POS.
+  const replies: Array<{ key: string; order: string }> = [];
+  await page.route("**/api/orders", async route => {
+    if (route.request().method() !== "POST") return route.continue();
+    const response = await route.fetch({ timeout: 90000 });
+    const result = await response.json();
+    replies.push({ key: route.request().headers()["x-idempotency-key"], order: result.data?.orderNo });
+    if (replies.length === 1) return route.abort("connectionreset");
+    await route.fulfill({ response });
+  });
   await sale.getByRole("button", { name: /Terima uang pas/ }).click();
+  await expect(sale.getByText(/Status pembayaran belum pasti/)).toBeVisible({ timeout: 90000 });
+  await expect(sale.getByRole("button", { name: "Tambah Mineral" }).first()).toBeDisabled();
+  await expect(sale.getByLabel("Uang diterima", { exact: true })).toBeDisabled();
+  await sale.getByTestId("quick-retail-clear").click();
+  await expect(sale.getByText(/Periksa Riwayat Penjualan dulu/)).toBeVisible();
+  await sale.getByRole("button", { name: "Batal", exact: true }).click();
+  await sale.getByRole("button", { name: "Coba lagi dengan transaksi yang sama" }).click();
   // Panggilan API pertama di `next dev` meng-compile route dulu — beri waktu longgar (bukan lambat di produksi).
   await expect(sale.getByText("Kembalian untuk pelanggan", { exact: false })).toBeVisible({ timeout: 90_000 });
   await expect(sale.getByText(/POS-\d+/).first()).toBeVisible();
+
+  await page.unroute("**/api/orders");
+  expect(replies).toHaveLength(2);
+  expect(Boolean(replies[0].key && replies[0].order)).toBe(true);
+  expect(replies[0].key === replies[1].key && replies[0].order === replies[1].order).toBe(true);
 
   // Transaksi baru — QRIS.
   await sale.getByRole("button", { name: "Transaksi Baru" }).click();
@@ -156,4 +178,39 @@ test("5. Kelola Staff: dialog Tambah Staff bisa digulir sampai Simpan @mobile", 
   await save.click();
   expect((await response).status()).toBe(400);
   assertNoErrors();
+});
+
+test("Riwayat: filter dan fokus setelah Back di HP dan tablet", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-1366", "memakai transaksi sintetis dari tes kasir");
+  const check = failOnPageErrors(page);
+  await login(page, "owner@garage.id");
+  await page.goto("/sales-history");
+  const search = page.getByLabel("Cari penjualan");
+  const filter = page.getByTestId("history-filter-method");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await filter.click();
+  await page.getByRole("option", { name: "Tunai (Cash)" }).click();
+  await search.fill("POS-");
+  await search.press("Enter");
+  const detail = page.getByRole("button", { name: "Detail", exact: true }).first();
+  await expect(detail).toBeVisible({ timeout: 60000 });
+  await page.route("**/api/orders/*/receipt", route => route.fulfill({ status: 503, json: {} }));
+  for (const width of [390, 820]) {
+    await page.setViewportSize({ width, height: 844 });
+    await detail.click();
+    if (width === 390) {
+      const retry = page.getByRole("button", { name: "Coba lagi", exact: true });
+      await expect(retry).toBeVisible();
+      await page.unroute("**/api/orders/*/receipt");
+      await retry.click();
+    }
+    await expect(page.getByRole("button", { name: "Download PDF" })).toBeEnabled({ timeout: 60000 });
+    await expect(page).toHaveURL(/\/sales-history$/);
+    if (width === 390) await page.goBack();
+    else await page.locator("[data-pos-back]").click();
+    await expect(search).toHaveValue("POS-");
+    await expect(filter).toContainText("Tunai");
+    await expect(detail).toBeFocused();
+  }
+  check();
 });

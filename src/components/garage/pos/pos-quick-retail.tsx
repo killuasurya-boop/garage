@@ -143,7 +143,9 @@ export function PosQuickRetail({
   const cashValue = Number(cash || 0);
   const cashShort = tender === "Cash" && (cash === "" || cashValue < total);
   const referenceMissing = tender === "QRIS" && settings.qrisReferenceRequired && !normalizePaymentReference(reference);
-  const canPay = shiftOpen && cartLines.length > 0 && total > 0 && !busy && !cashShort && !referenceMissing &&
+  const submitting = useRef(false);
+  const locked = busy || !!attempt?.uncertain;
+  const canPay = lines.length === cartLines.length && shiftOpen && cartLines.length > 0 && total > 0 && !busy && !cashShort && !referenceMissing &&
     (tender === "Cash" ? cashAllowed : qrisImageReady);
 
   // Escape hides the dialog but keeps the sale alive. Protect it until cleared or paid.
@@ -168,6 +170,7 @@ export function PosQuickRetail({
   }
 
   function addLine(item: MenuItem, variantId: string) {
+    if (locked || submitting.current) return;
     const variant = item.variants.find((entry) => entry.id === variantId);
     if (!variant) return;
     if (item.stock === "sold_out") {
@@ -197,6 +200,7 @@ export function PosQuickRetail({
   // Des 2026: dulu dicocokkan dengan `line === target`, padahal yang diklik adalah salinan dari `cartLines` → −/hapus
   // dan + di keranjang tidak berfungsi. Sekarang dicocokkan lewat itemId + variantId.
   function changeQty(target: Line & { item?: MenuItem }, delta: number) {
+    if (locked || submitting.current) return;
     if (delta > 0 && target.item?.stock === "sold_out") {
       setNotice(`${target.item.name} sedang habis.`);
       return;
@@ -209,7 +213,7 @@ export function PosQuickRetail({
   function clearCart() {
     // Saat pembayaran sedang dikirim, keranjang tidak boleh dikosongkan: request /api/orders tidak bisa dibatalkan
     // dan kunci idempoten harus tetap sama untuk percobaan ulang (anti dobel).
-    if (busy) return;
+    if (busy || submitting.current) return;
     setLines([]);
     setCash("");
     setReference("");
@@ -237,10 +241,8 @@ export function PosQuickRetail({
   }
 
   async function pay() {
-    if (!canPay) return;
+    if (!canPay || submitting.current) return;
     setConfirmClear(false);
-    setBusy(true);
-    setError(null);
     const body = {
       orderType: "takeaway" as const,
       saleChannel: "quick_retail" as const,
@@ -249,7 +251,14 @@ export function PosQuickRetail({
       cashReceived: tender === "Cash" ? cashValue : undefined,
       items: cartLines.map((line) => ({ itemId: line.itemId, variantId: line.variantId, qty: line.qty })),
     };
+    if (attempt?.uncertain && attempt.fingerprint !== JSON.stringify(body)) {
+      setError("Data pembayaran berubah. Periksa Riwayat Penjualan sebelum melanjutkan.");
+      return;
+    }
     const current = idempotencyAttemptFor(attempt, body, makeKey);
+    submitting.current = true;
+    setBusy(true);
+    setError(null);
     setAttempt(current);
     let result: OrderCreateResponse;
     try {
@@ -257,8 +266,10 @@ export function PosQuickRetail({
         headers: { "X-Idempotency-Key": current.key },
       });
     } catch (caught) {
-      setAttempt(markAttemptAfterError(current, caught));
+      // A rejection on retry does not rule out an earlier successful commit.
+      setAttempt(current.uncertain ? current : markAttemptAfterError(current, caught));
       setError(submitErrorMessage(caught, "Pembayaran gagal. Status order dicek dari server — coba lagi."));
+      submitting.current = false;
       setBusy(false);
       return;
     }
@@ -272,6 +283,7 @@ export function PosQuickRetail({
     } catch {
       setNotice("Pembayaran tersimpan. Data layar belum ter-refresh — muat ulang bila perlu.");
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
@@ -375,7 +387,7 @@ export function PosQuickRetail({
                           >
                             <button
                               type="button"
-                              disabled={soldOut || !single}
+                              disabled={locked || soldOut || !single}
                               onClick={() => single && addLine(item, single.id)}
                               aria-label={single ? `Tambah ${item.name}` : item.name}
                               className="pos-v6-qr-photo garage-press relative block aspect-[4/3] w-full disabled:cursor-default"
@@ -404,7 +416,7 @@ export function PosQuickRetail({
                               {single ? (
                                 <button
                                   type="button"
-                                  disabled={soldOut}
+                                  disabled={locked || soldOut}
                                   onClick={() => addLine(item, single.id)}
                                   className="pos-v6-qr-add garage-press mt-auto flex min-h-11 items-center justify-between gap-1 rounded-lg pl-2.5 disabled:opacity-40"
                                 >
@@ -421,7 +433,7 @@ export function PosQuickRetail({
                                     <button
                                       key={variant.id}
                                       type="button"
-                                      disabled={soldOut}
+                                      disabled={locked || soldOut}
                                       onClick={() => addLine(item, variant.id)}
                                       className="pos-v6-qr-variant garage-press flex min-h-11 items-center justify-between gap-1 rounded-lg border px-2.5 text-sm disabled:opacity-40"
                                     >
@@ -451,7 +463,7 @@ export function PosQuickRetail({
                     <p className="pos-v6-qr-carthead flex min-w-0 flex-1 items-center gap-2 text-sm font-bold">
                       <ShoppingBag className="size-4" aria-hidden /> Pesanan ({cartLines.reduce((sum, line) => sum + line.qty, 0)})
                     </p>
-                    {cartLines.length > 0 && !confirmClear ? (
+                    {lines.length > 0 && !confirmClear ? (
                       <button
                         type="button"
                         onClick={() => setConfirmClear(true)}
@@ -464,9 +476,11 @@ export function PosQuickRetail({
                       </button>
                     ) : null}
                   </div>
-                  {confirmClear && cartLines.length > 0 && !busy ? (
+                  {confirmClear && lines.length > 0 && !busy ? (
                     <div role="alertdialog" aria-label="Kosongkan keranjang?" className="pos-v6-warn mb-2 space-y-2 rounded-lg border p-2.5 text-sm font-semibold" data-testid="quick-retail-clear-confirm">
-                      <p>Hapus semua barang di keranjang? Belum ada yang tercatat atau dibayar.</p>
+                      <p>{attempt?.uncertain
+                        ? "Periksa Riwayat Penjualan dulu. Mengosongkan keranjang tidak membatalkan pembayaran yang mungkin sudah tersimpan."
+                        : "Hapus semua barang di keranjang?"}</p>
                       <div className="grid grid-cols-2 gap-2">
                         <button
                           type="button"
@@ -482,7 +496,7 @@ export function PosQuickRetail({
                           data-testid="quick-retail-clear-yes"
                           className="pos-v6-qr-pay garage-press min-h-11 rounded-lg text-sm font-bold"
                         >
-                          Ya, kosongkan
+                          {attempt?.uncertain ? "Sudah saya periksa, kosongkan" : "Ya, kosongkan"}
                         </button>
                       </div>
                     </div>
@@ -513,7 +527,7 @@ export function PosQuickRetail({
                               type="button"
                               aria-label={line.qty === 1 ? `Hapus ${line.item.name}` : `Kurangi ${line.item.name}`}
                               onClick={() => changeQty(line, -1)}
-                              disabled={busy}
+                              disabled={locked}
                               className="pos-v6-qr-step garage-press flex size-11 items-center justify-center rounded-lg border disabled:opacity-40"
                             >
                               {line.qty === 1 ? <Trash2 className="size-4" /> : <Minus className="size-4" />}
@@ -523,7 +537,7 @@ export function PosQuickRetail({
                               type="button"
                               aria-label={`Tambah ${line.item.name}`}
                               onClick={() => changeQty(line, 1)}
-                              disabled={busy || line.qty >= QUICK_RETAIL_MAX_QTY}
+                              disabled={locked || line.qty >= QUICK_RETAIL_MAX_QTY}
                               className="pos-v6-qr-step garage-press flex size-11 items-center justify-center rounded-lg border disabled:opacity-40"
                             >
                               <Plus className="size-4" />
@@ -564,7 +578,7 @@ export function PosQuickRetail({
                       type="button"
                       role="radio"
                       aria-checked={tender === method}
-                      disabled={busy || (method === "QRIS" && !qrisImageReady) || (method === "Cash" && !cashAllowed)}
+                      disabled={locked || (method === "QRIS" && !qrisImageReady) || (method === "Cash" && !cashAllowed)}
                       title={method === "Cash" && !cashAllowed ? "Tunai butuh shift yang sedang buka" : undefined}
                       onClick={() => {
                         // Ganti metode sebelum bayar tidak mencatat apa pun (tender guard §09.2).
@@ -584,6 +598,7 @@ export function PosQuickRetail({
                   <div className="pos-v6-cash space-y-1.5 rounded-xl p-3">
                     <p className="pos-v6-cash-label text-[13px] font-bold">Uang Diterima</p>
                     <Input
+                      disabled={locked}
                       inputMode="numeric"
                       value={cash ? Number(cash).toLocaleString("id-ID") : ""}
                       onChange={(event) => setCash(event.target.value.replace(/[^\d]/g, "").slice(0, 10))}
@@ -597,6 +612,7 @@ export function PosQuickRetail({
                         <button
                           key={amount}
                           type="button"
+                          disabled={locked}
                           onClick={() => setCash(String(amount))}
                           data-selected={cashValue === amount}
                           className="pos-v6-quickcash garage-press h-11 rounded-lg border text-sm font-bold tabular-nums"
@@ -628,6 +644,7 @@ export function PosQuickRetail({
                       Pastikan status BERHASIL di notifikasi merchant/bank. Screenshot pelanggan saja tidak cukup.
                     </p>
                     <Input
+                      disabled={locked}
                       value={reference}
                       onChange={(event) => setReference(event.target.value.slice(0, 80))}
                       placeholder={settings.qrisReferenceRequired ? "No. Ref / RRN QRIS (wajib)" : "No. Ref / RRN QRIS (opsional)"}
@@ -652,7 +669,7 @@ export function PosQuickRetail({
                 >
                   {busy
                     ? "Memproses…"
-                    : tender === "Cash"
+                    : attempt?.uncertain ? "Coba lagi dengan transaksi yang sama" : tender === "Cash"
                       ? cashShort
                         ? "Isi uang diterima"
                         : cashConfirmLabel(cashValue, total)

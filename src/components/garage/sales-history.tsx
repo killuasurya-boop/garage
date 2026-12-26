@@ -2,7 +2,7 @@
 
 import { useStaffDetail } from "./use-staff-detail";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GARAGE_TAGS } from "@/lib/garage-cache";
 import { useGarageQuery } from "@/lib/use-garage-query";
 import {
@@ -260,10 +260,12 @@ export function SalesHistoryView({ canDeleteInvoice = false }: { canDeleteInvoic
     else refetch();
   };
 
+  const focusOrder = useRef<string | null>(null);
   const detail = useStaffDetail("/sales-history", setSelectedId);
   if (selectedId) {
     return (
       <OrderDetailView
+        key={selectedId}
         orderId={selectedId}
         isAdmin={isAdmin}
         onBack={detail.close}
@@ -546,7 +548,16 @@ export function SalesHistoryView({ canDeleteInvoice = false }: { canDeleteInvoic
                           <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => detail.open(r.id)}
+                            ref={(button) => {
+                              if (button && focusOrder.current === r.id) {
+                                focusOrder.current = null;
+                                button.focus({ preventScroll: true });
+                              }
+                            }}
+                            onClick={() => {
+                              focusOrder.current = r.id;
+                              detail.open(r.id);
+                            }}
                           >
                             <FileText className="h-3 w-3" />
                             Detail
@@ -603,16 +614,29 @@ function OrderDetailView({
   const [printResult, setPrintResult] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
+  const pending = useRef<AbortController | null>(null);
   const load = useCallback(async () => {
+    pending.current?.abort();
+    const request = new AbortController();
+    pending.current = request;
+    const timeout = window.setTimeout(() => request.abort(), 30000);
     setData(null);
     setLoading(true);
     setError(null);
     try {
       const res = await garageApi.get<OrderReceiptData>(
         `/api/orders/${orderId}/receipt`,
+        { signal: request.signal, cache: "no-store" },
       );
+      if (pending.current !== request) return;
+      if (res?.order?.id !== orderId) throw new Error("Detail tidak sesuai dengan penjualan yang dipilih. Coba lagi.");
       setData(res);
     } catch (err) {
+      if (pending.current !== request) return;
+      if (request.signal.aborted) {
+        setError("Waktu memuat detail habis. Periksa koneksi dan coba lagi.");
+        return;
+      }
       setError(
         err instanceof GarageApiError
           ? err.message
@@ -621,13 +645,21 @@ function OrderDetailView({
             : "Gagal memuat detail order.",
       );
     } finally {
-      setLoading(false);
+      window.clearTimeout(timeout);
+      if (pending.current === request) {
+        pending.current = null;
+        setLoading(false);
+      }
     }
   }, [orderId]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch detail on mount
     void load();
+    return () => {
+      pending.current?.abort();
+      pending.current = null;
+    };
   }, [load]);
 
   const pdfUrl = useMemo(
@@ -721,7 +753,7 @@ function OrderDetailView({
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      /* ignore */
+      setPrintResult("Gagal menyalin tautan invoice. Periksa izin papan klip browser.");
     }
   }
 

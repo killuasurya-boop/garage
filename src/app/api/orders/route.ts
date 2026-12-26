@@ -1,3 +1,4 @@
+import { saleContext } from "@/lib/pos-offline-rules";
 import { z } from "zod";
 
 import { fail, ok, readJson, serviceErrorResponse } from "@/lib/api-response";
@@ -113,6 +114,11 @@ export async function POST(request: Request) {
   const session = await requirePermission("orders:manage");
   if (session.response) {
     return session.response;
+  }
+
+  const expected = request.headers.get("x-garage-pos-context");
+  if (expected !== null && expected !== saleContext(session.data.user.id, session.data.profile.outlet.id)) {
+    return fail(409, "POS_CONTEXT_CHANGED", "Akun atau outlet berubah. Kembali ke akun dan outlet asal.");
   }
 
   const body = await readJson(request, orderSchema);

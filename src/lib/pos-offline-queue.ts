@@ -26,6 +26,7 @@ export type QueuedOrder = {
   id: string;
   /** Payload mentah untuk endpoint sesuai `kind` */
   payload: unknown;
+  context?: string;
   /** Default "order" (data lama tanpa field ini). */
   kind?: QueuedOrderKind;
   /** Nomor sementara di struk (OFF-…). */
@@ -107,11 +108,12 @@ export async function enqueueOrder(
   id: string,
   payload: unknown,
   summary?: QueuedOrder["summary"],
-  options: { kind?: QueuedOrderKind; offlineNo?: string } = {},
+  options: { context?: string; kind?: QueuedOrderKind; offlineNo?: string } = {},
 ): Promise<void> {
   const now = Date.now();
   await tx("readwrite", async (store) => {
     const existing = (await req(store.get(id))) as QueuedOrder | undefined;
+    if (existing && existing.context !== options.context) throw new Error("Konteks penjualan berbeda.");
     if (!existing) {
       const size = await req(store.count());
       if (size >= QUEUE_MAX_SIZE) {
@@ -121,6 +123,7 @@ export async function enqueueOrder(
     const item: QueuedOrder = {
       id,
       payload,
+      context: options.context,
       kind: options.kind ?? "order",
       offlineNo: options.offlineNo,
       status: "pending",
@@ -138,7 +141,8 @@ export async function resetStuckSyncing(): Promise<void> {
   await tx("readwrite", async (store) => {
     const rows = (await req(store.getAll())) as QueuedOrder[];
     for (const row of rows) {
-      if (row.status !== "syncing") continue;
+      // A second tab opening POS must not revoke an active upload.
+      if (row.status !== "syncing" || Date.now() - row.updatedAt < 120_000) continue;
       row.status = "pending";
       row.updatedAt = Date.now();
       await req(store.put(row));
@@ -172,27 +176,34 @@ export async function peekNext(): Promise<QueuedOrder | null> {
 }
 
 /** Tandai sedang di-sync (untuk cegah retry paralel ganda). */
-export async function markSyncing(id: string): Promise<void> {
-  await tx("readwrite", async (store) => {
+export async function markSyncing(id: string, expected?: QueuedOrder): Promise<boolean> {
+  return tx("readwrite", async (store) => {
     const row = (await req(store.get(id))) as QueuedOrder | undefined;
-    if (!row) return;
+    if (!row || row.permanent || (row.status !== "pending" && row.status !== "failed")) return false;
+    if (expected && (row.updatedAt !== expected.updatedAt || row.attempts !== expected.attempts ||
+        row.context !== expected.context || row.status !== expected.status)) return false;
     row.status = "syncing";
     row.attempts += 1;
     row.updatedAt = Date.now();
     await req(store.put(row));
+    return true;
   });
 }
 
 /** Sukses sync → hapus dari queue. */
-export async function markSynced(id: string): Promise<void> {
-  await tx("readwrite", (store) => req(store.delete(id)));
+export async function markSynced(id: string, attempt?: number): Promise<void> {
+  await tx("readwrite", async (store) => {
+    const row = (await req(store.get(id))) as QueuedOrder | undefined;
+    if (attempt !== undefined && (row?.attempts !== attempt || row.status !== "syncing")) return;
+    await req(store.delete(id));
+  });
 }
 
 /** Gagal sync → kembalikan ke pending dgn pesan error. */
-export async function markFailed(id: string, errorMessage: string, permanent = false): Promise<void> {
+export async function markFailed(id: string, errorMessage: string, permanent = false, attempt?: number): Promise<void> {
   await tx("readwrite", async (store) => {
     const row = (await req(store.get(id))) as QueuedOrder | undefined;
-    if (!row) return;
+    if (!row || (attempt !== undefined && (row.attempts !== attempt || row.status !== "syncing"))) return;
     row.status = "failed";
     row.permanent = permanent;
     row.errorMessage = errorMessage.slice(0, 240);

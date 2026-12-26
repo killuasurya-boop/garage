@@ -14,11 +14,13 @@ import { currency } from "@/lib/garage-data";
 import type { PosOfflineStatus } from "@/lib/pos-offline-status";
 import { triggerSyncNow } from "@/lib/pos-offline-sync";
 
-export function PosOfflineBanner({ status }: { status: PosOfflineStatus }) {
+export function PosOfflineBanner({ status, context }: { status: PosOfflineStatus; context?: string }) {
   const { online, pendingCount, queue, refresh } = status;
   const [showReview, setShowReview] = useState(false);
-  const needsReview = queue.filter((row) => row.status === "failed" && row.permanent);
-  const waiting = pendingCount - needsReview.length;
+  const own = queue.filter(row => !row.context || row.context === context);
+  const elsewhere = queue.length - own.length;
+  const needsReview = own.filter((row) => row.status === "failed" && row.permanent);
+  const waiting = pendingCount - needsReview.length - elsewhere;
 
   if (online && pendingCount === 0) return null;
 
@@ -37,8 +39,9 @@ export function PosOfflineBanner({ status }: { status: PosOfflineStatus }) {
           {online ? <Wifi className="size-4 shrink-0" aria-hidden /> : <CloudOff className="size-4 shrink-0" aria-hidden />}
           <span className="font-bold">{online ? "Online" : "Offline"}</span>
           <span>
+            {elsewhere > 0 && `${elsewhere} transaksi menunggu akun dan outlet asal. `}
             {online
-              ? `${waiting} penjualan offline sedang dikirim ke server.`
+              ? (waiting ? `${waiting} penjualan menunggu konfirmasi server. Jangan tagih ulang.` : "")
               : waiting > 0
                 ? `${waiting} penjualan tersimpan di perangkat. Jangan tutup/muat ulang halaman POS.`
                 : "Tetap bisa jual Tunai atau QRIS statis (cek mutasi nanti). Jangan muat ulang halaman."}

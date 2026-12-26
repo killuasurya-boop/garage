@@ -157,6 +157,7 @@ export function PosParkBillDialog({
 
 export function PosParkedBillsDialog({
   parkedListOpen,
+  legacyParking,
   setParkedListOpen,
   parkedOrders,
   parkedListNowTick,
@@ -165,6 +166,7 @@ export function PosParkedBillsDialog({
   deleteParkedOrder,
 }: {
   parkedListOpen: boolean;
+  legacyParking?: boolean;
   setParkedListOpen: Dispatch<SetStateAction<boolean>>;
   parkedOrders: ParkedOrder[];
   parkedListNowTick: number;
@@ -181,7 +183,13 @@ export function PosParkedBillsDialog({
             Parked Orders ({parkedOrders.length})
           </DialogTitle>
           <DialogDescription>
-            Bill yang sedang ditahan. Klik Lanjutkan untuk meneruskan transaksi.
+            Bill parkir akun dan outlet ini di perangkat ini. Klik Lanjutkan untuk meneruskan transaksi.
+            {legacyParking && (
+              <span className="mt-2 block text-amber-300">
+                Ada data parkir versi lama tanpa identitas akun dan outlet. Data tetap tersimpan.
+                Hubungi pemilik untuk rekonsiliasi sebelum membuat ulang pesanan.
+              </span>
+            )}
           </DialogDescription>
         </DialogHeader>
         {parkedOrders.length === 0 ? (

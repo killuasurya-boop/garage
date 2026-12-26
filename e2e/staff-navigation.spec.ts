@@ -47,11 +47,14 @@ test("Manajer: akses menu dan tab mitra dengan keyboard", async ({ page }) => {
   check();
 });
 
-test("Waiter: tautan finance tidak menampilkan tab keuangan", async ({ page }) => {
-  await login(page, "waiter@garage.id");
+test("Waiter: tautan finance tidak menampilkan tab keuangan", async ({ page: loginTab, context }) => {
+  await login(loginTab, "waiter@garage.id");
+  const page = await context.newPage();
+  const check = failOnPageErrors(page);
   await page.goto("/partners?tab=finance");
   await expect(page.getByRole("tab", { name: "Ambil dari Mitra" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("tab", { name: /Keuangan|Kelola|Pendaftar/ })).toHaveCount(0);
+  check();
 });
 
 test("Mitra: nama sama dan respons detail terlambat", async ({ page }) => {

@@ -32,7 +32,10 @@ test("Manajer: akses menu dan tab mitra dengan keyboard", async ({ page }) => {
   await page.goto("/os");
   await expect(page.locator('[data-module-nav-item="partners"]')).toBeVisible({ timeout: 60000 });
   await expect(page.locator('[data-module-nav-item="company-control"]')).toHaveCount(0);
+  // The tab markup is server-rendered. Wait for DeskManage's mount effect before keyboard input.
+  const mounted = page.waitForRequest("**/api/partners/product-submissions", { timeout: 60000 });
   await page.locator('[data-module-nav-item="partners"]').click();
+  await mounted;
   await expect(page.getByRole("tab", { name: "Kelola Mitra" })).toHaveAttribute("aria-selected", "true");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("tab", { name: "Kelola Mitra" }).press("Home");

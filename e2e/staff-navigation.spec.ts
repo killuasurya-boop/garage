@@ -278,7 +278,13 @@ test("Gudang: filter lintas tab, draft saat Back dan satu permintaan simpan", as
   await page.getByRole("button", { name: "Tambah Bahan" }).click();
   const name = page.locator("#m-name");
   await name.fill("Draft sintetis");
+  await expect(name).toHaveValue("Draft sintetis");
+  await expect(page).toHaveURL(/\/warehouse\/master$/);
+  expect(await page.evaluate(() => Boolean(history.state?.materialDrawer))).toBe(true);
   await page.goBack();
+  await expect(page).toHaveURL(/\/warehouse\/master$/);
+  await expect(page.locator("#m-name")).toHaveValue("Draft sintetis");
+  await expect.poll(() => page.evaluate(() => Boolean(history.state?.materialDrawer))).toBe(true);
   const confirm = page.getByRole("alertdialog", { name: "Buang perubahan bahan?" });
   await expect(confirm).toBeVisible();
   await confirm.getByRole("button", { name: "Batal" }).click();

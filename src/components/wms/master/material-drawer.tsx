@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { Calculator, History, ImageOff, Lock, Printer, Upload, X } from "lucide-react";
 
@@ -116,13 +116,13 @@ export function MaterialDrawer({
     if (dirty) setDiscard(true);
     else finish(false);
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
     const url = location.href;
     const back = () => {
       if (closing.current || location.href !== url || history.state?.materialDrawer === entryKey) return;
       if (dirty || busy || stockBusy || saving.current) {
         history.pushState({ materialDrawer: entryKey }, "");
-        if (!busy && !stockBusy && !saving.current && !document.querySelector('[role="alertdialog"]')) setDiscard(true);
+        if (!busy && !stockBusy && !saving.current && !document.querySelector('[data-slot="alert-dialog-content"][data-state="open"]')) setDiscard(true);
         return;
       }
       closing.current = true;

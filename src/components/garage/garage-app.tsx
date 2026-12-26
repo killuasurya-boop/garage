@@ -470,10 +470,19 @@ function GarageWorkspace({
       node.scrollTop = top;
       if (Math.abs(node.scrollTop - top) < 1) observer.disconnect();
     }
+    // Late content must not move the user back after they start scrolling.
+    const stop = () => observer.disconnect();
+    node.addEventListener("wheel", stop, { passive: true });
+    node.addEventListener("touchstart", stop, { passive: true });
     observer.observe(node, { childList: true, subtree: true });
     restore();
-    const timer = window.setTimeout(() => observer.disconnect(), 2000);
-    return () => { observer.disconnect(); window.clearTimeout(timer); };
+    const timer = window.setTimeout(stop, 2000);
+    return () => {
+      stop();
+      window.clearTimeout(timer);
+      node.removeEventListener("wheel", stop);
+      node.removeEventListener("touchstart", stop);
+    };
   }, [activeModule]);
 
   const [sidebarOpen, setSidebarOpen] = useState(false);

@@ -1,5 +1,6 @@
 "use client";
 
+import { changeParking, createActionGate, parkedSnapshot, parkingKey } from "@/lib/pos-cart-safety";
 import { posExitMessage } from "@/lib/staff-history";
 import { OpeningHandoverNote } from "@/components/garage/opening-handover-note";
 import { usePartnerAttention } from "@/components/garage/partner-hub/use-partner-attention";
@@ -126,12 +127,10 @@ generateTemporaryMemberPin,
 initialsForProfile,
 isWaiterRole,
 loadCashierPosSettings,
-loadParkedOrders,
 loadReceiptHistory,
 paymentBrandConfig,
 paymentMethods,
 persistCashierPosSettings,
-persistParkedOrders,
 persistReceiptHistory,
 persistSoldOutIds,
 tableAvailabilityLabel,
@@ -421,7 +420,18 @@ export function PosView({
   const [cart, setCart] = useState<CartLine[]>(cartSeed);
   // Parked orders — disimpan ke localStorage. Kasir bisa "Park" cart aktif,
   // layanin customer lain, lalu "Resume" untuk balik ke bill yang di-park.
-  const [parkedOrders, setParkedOrders] = useState<ParkedOrder[]>([]);
+  const [runPosAction] = useState(() => createActionGate());
+  const storageKey = parkingKey(me.user.id, me.outlet.id);
+  const [parking, setParking] = useState<{ key: string; orders: ParkedOrder[] } | null>(null);
+  const parkedOrders = parking?.key === storageKey ? parking.orders : [];
+  const lastCart = useRef(cart);
+  const activeParking = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    lastCart.current = cart;
+    activeParking.current = storageKey;
+    return () => { activeParking.current = null; };
+  }, [cart, storageKey]);
+  const [legacyParking, setLegacyParking] = useState(false);
   const [parkedListOpen, setParkedListOpen] = useState(false);
   const [parkDialogOpen, setParkDialogOpen] = useState(false);
   const [parkLabel, setParkLabel] = useState("");
@@ -2858,17 +2868,29 @@ export function PosView({
     );
   }
 
-  // Load parked orders sekali di mount, persist tiap kali berubah
-  const parkedInitializedRef = useRef(false);
+  const readParking = useCallback(() => {
+    try {
+      setParking({ key: storageKey, orders: parkedSnapshot(storageKey) });
+      // Pre-v2 drafts have no reliable staff or outlet identity. Never import them silently.
+      const legacy = localStorage.getItem("garage:pos:parked-orders");
+      setLegacyParking(!!legacy && legacy !== "[]");
+    } catch {
+      setParking(null);
+      setPosNotice("Daftar parkir tidak bisa dibaca. Data lama tidak ditimpa.");
+    }
+  }, [storageKey]);
+
   useEffect(() => {
-    if (parkedInitializedRef.current) return;
-    parkedInitializedRef.current = true;
-    setParkedOrders(loadParkedOrders());
-  }, []);
-  useEffect(() => {
-    if (!parkedInitializedRef.current) return;
-    persistParkedOrders(parkedOrders);
-  }, [parkedOrders]);
+    const timer = window.setTimeout(readParking, 0);
+    const sync = (event: StorageEvent) => {
+      if (event.key === storageKey || event.key === null) readParking();
+    };
+    window.addEventListener("storage", sync);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("storage", sync);
+    };
+  }, [readParking, storageKey]);
 
   // Sold-out menu digital: DB is the source of truth so QR customer and POS stay synced.
   const soldOutInitializedRef = useRef(false);
@@ -2905,8 +2927,7 @@ export function PosView({
     }, 0);
   }
 
-  function parkCurrentOrder(customLabel?: string) {
-    if (!cart.length) return;
+  function buildParkedOrder(customLabel?: string): ParkedOrder {
     const label =
       customLabel?.trim() ||
       (orderType === "dine-in" && selectedTableNumber
@@ -2935,48 +2956,90 @@ export function PosView({
       parkedAt: new Date().toISOString(),
     };
 
-    setParkedOrders((current) => [parked, ...current].slice(0, 20));
+    return parked;
+  }
 
-    // Reset cart aktif supaya kasir bisa layani customer next
-    setCart([]);
-    setSelectedTableNumber("");
-    setGuestName("");
-    setGuestPhone("");
-    setMemberPhone("");
-    setSelectedMember(null);
-    setPosVoucherCode("");
-    setPosVoucherResult(null);
+  function parkingFailure(message: string) {
     setParkDialogOpen(false);
-    setParkLabel("");
+    setParkedListOpen(false);
+    setPosNotice(message);
+  }
+
+  async function updateParking(remove: string | null, add: ParkedOrder | null, apply: () => void) {
+    const error = await changeParking(storageKey, parkedOrders, remove, add,
+      () => activeParking.current === storageKey && lastCart.current === cart,
+      (orders) => {
+        setParking({ key: storageKey, orders });
+        apply();
+      });
+    if (error && activeParking.current === storageKey) {
+      readParking();
+      parkingFailure(error);
+    }
+  }
+
+  function canSwapCart() {
+    if (orderAttemptRef.current?.uncertain || paymentPending || finalizePending) {
+      parkingFailure("Cek status pembayaran di riwayat sebelum mengganti keranjang.");
+      return false;
+    }
+    if (manualDiscount || pointsToUse > 0) {
+      parkingFailure("Hapus diskon manual atau poin sebelum memarkir keranjang.");
+      return false;
+    }
+    return true;
+  }
+
+  function clearParkedCustomer() {
+    resetPaymentDialog();
+    setMemberRedeemAuth(null);
+    setPosPointsState({ memberId: null, points: 0 });
+    orderAttemptRef.current = null;
+  }
+
+  function parkCurrentOrder(customLabel?: string) {
+    void runPosAction(async () => {
+      if (!cart.length || !canSwapCart()) return;
+      await updateParking(null, buildParkedOrder(customLabel), () => {
+        clearParkedCustomer();
+        setCart([]);
+        setParkDialogOpen(false);
+        setParkLabel("");
+      });
+    });
   }
 
   async function resumeParkedOrder(parked: ParkedOrder) {
-    if (cart.length) {
-      const confirm = await askConfirm({
+    await runPosAction(async () => {
+      if (!canSwapCart()) return;
+      if (!parked.cart.every(line => menuItemsById.get(line.itemId)?.variants.some(v => v.id === line.variantId))) {
+        parkingFailure("Menu atau varian berubah. Bill tetap terparkir. Periksa menu terlebih dahulu.");
+        return;
+      }
+      if (cart.length && !(await askConfirm({
         title: "Parkir keranjang aktif dulu?",
         message: `Keranjang aktif berisi ${cart.length} item. Parkir dulu sebelum melanjutkan "${parked.label}"?`,
         confirmLabel: "Parkir & lanjutkan",
+      }))) return;
+      const replacement = cart.length ? buildParkedOrder("Auto-parked saat resume") : null;
+      await updateParking(parked.id, replacement, () => {
+        clearParkedCustomer();
+        setCart(parked.cart);
+        setOrderType(parked.orderType);
+        setSelectedTableNumber(parked.selectedTableNumber);
+        setPosCustomerMode(parked.posCustomerMode);
+        setGuestName(parked.guestName);
+        setGuestPhone(parked.guestPhone);
+        setMemberPhone(parked.memberPhone);
+        setPosVoucherCode(parked.voucherCode);
+        setParkedListOpen(false);
+        setPosNotice("Bill dipulihkan. Periksa harga, meja, member dan voucher sebelum bayar.");
       });
-      if (confirm) {
-        parkCurrentOrder("Auto-parked saat resume");
-      } else {
-        return;
-      }
-    }
-    setCart(parked.cart);
-    setOrderType(parked.orderType);
-    setSelectedTableNumber(parked.selectedTableNumber);
-    setPosCustomerMode(parked.posCustomerMode);
-    setGuestName(parked.guestName);
-    setGuestPhone(parked.guestPhone);
-    setMemberPhone(parked.memberPhone);
-    setPosVoucherCode(parked.voucherCode);
-    setParkedOrders((current) => current.filter((p) => p.id !== parked.id));
-    setParkedListOpen(false);
+    });
   }
 
   function deleteParkedOrder(id: string) {
-    setParkedOrders((current) => current.filter((p) => p.id !== id));
+    void runPosAction(() => updateParking(id, null, () => {}));
   }
 
   // ─── Diskon manual helpers ───
@@ -3923,7 +3986,9 @@ export function PosView({
         headers: { "X-Idempotency-Key": attempt.key },
       });
       saved = true;
+      // A receipt/voice failure must not leave a paid basket ready to resubmit.
       orderAttemptRef.current = null;
+      setCart([]);
       // Bill buatan kasir sendiri bukan "order QR baru" → tanpa suara/toast.
       previousCustomerOrderIdsRef.current.add(result.orderId);
       setOpenBillSaved({ ...result, customerName: openBillName || null });
@@ -3944,7 +4009,6 @@ export function PosView({
         })),
       });
       setPaymentStep("done");
-      setCart([]);
       setSelectedTableNumber("");
       setSelectedMember(null);
       setMemberPhone("");
@@ -4095,6 +4159,9 @@ export function PosView({
       setPaymentError(error instanceof Error ? error.message : "Penjualan offline gagal disimpan di perangkat.");
       return false;
     }
+    // IndexedDB has committed. Do not submit the same basket again if printing fails.
+    orderAttemptRef.current = null;
+    setCart([]);
     offlineStatus.refresh();
     // Struk sementara dari data lokal (dicetak tanpa server: printer langsung / agent lokal).
     const receipt: OrderReceipt = {
@@ -4168,9 +4235,7 @@ export function PosView({
         : `${offlineNo} disimpan offline. Terkirim otomatis saat online.`,
     );
     setPosNotice(`Penjualan offline ${offlineNo} disimpan di perangkat — terkirim otomatis saat online.`);
-    orderAttemptRef.current = null;
     setPaymentStep("done");
-    setCart([]);
     setSelectedTableNumber("");
     setGuestName("");
     setGuestPhone("");
@@ -4182,6 +4247,7 @@ export function PosView({
     paymentMethod: PaymentMethod,
     overrides: { orderType?: OrderType; cashReceived?: number } = {},
   ) {
+    if (paymentPending || !cartLines.length) return;
     const effectiveOrderType = overrides.orderType ?? orderType;
     const effectiveCash = overrides.cashReceived ?? cashReceivedValue;
     if (effectiveOrderType === "dine-in" && !selectedTableNumber) {
@@ -4279,7 +4345,9 @@ export function PosView({
         headers: { "X-Idempotency-Key": attempt.key },
       });
       saved = true;
+      // A receipt/voice failure must not leave a paid basket ready to resubmit.
       orderAttemptRef.current = null;
+      setCart([]);
 
       const kdsTicketLabel =
         result.ticketNos.length > 1 ? result.ticketNos.join(", ") : result.ticketNo;
@@ -4351,7 +4419,6 @@ export function PosView({
         })),
       });
       setPaymentStep("done");
-      setCart([]);
       setSelectedTableNumber("");
       setSelectedMember(null);
       setMemberPhone("");
@@ -5551,7 +5618,7 @@ export function PosView({
         verificationNote={finalizeVerificationNote}
         setVerificationNote={setFinalizeVerificationNote}
         handoverNote={finalizeHandoverNote}
-        onConfirm={() => void confirmFinalizeOrder()}
+        onConfirm={() => void runPosAction(confirmFinalizeOrder)}
         pending={finalizePending}
         error={finalizeError ?? (finalizeOrderTarget ? customerOrderError : null)}
         cashAllowed={shiftOpen}
@@ -8615,7 +8682,7 @@ export function PosView({
                       setOrderType("takeaway");
                       setSelectedPaymentMethod("Cash");
                       setPaymentOpen(true);
-                      void submitOrder("Cash", { orderType: "takeaway", cashReceived: totalDue });
+                      void runPosAction(() => submitOrder("Cash", { orderType: "takeaway", cashReceived: totalDue }));
                     }}
                   >
                     <span className="flex min-w-0 flex-col items-center leading-4">
@@ -9075,7 +9142,7 @@ export function PosView({
                               data-testid="pos-open-bill"
                               className="garage-press h-11 border-[#f5a742]/70 bg-[#f5a742]/10 text-base font-semibold text-[#ffd08a] hover:bg-[#f5a742]/20 sm:min-w-44"
                               disabled={paymentPending || !cartLines.length}
-                              onClick={() => void submitOpenBill()}
+                              onClick={() => void runPosAction(submitOpenBill)}
                             >
                               <Clock aria-hidden className="size-4" />
                               Bayar nanti
@@ -9086,7 +9153,7 @@ export function PosView({
                             <Button
                               className="garage-press h-11 text-base font-semibold sm:min-w-44"
                               disabled={paymentPending || !cartLines.length || !checkoutReady}
-                              onClick={() => void submitOrder(selectedPaymentMethod)}
+                              onClick={() => void runPosAction(() => submitOrder(selectedPaymentMethod))}
                             >
                               {paymentPending
                                 ? "Mencatat..."
@@ -9183,6 +9250,7 @@ export function PosView({
       <PosParkedBillsDialog
         parkedListOpen={parkedListOpen}
         setParkedListOpen={setParkedListOpen}
+        legacyParking={legacyParking}
         parkedOrders={parkedOrders}
         parkedListNowTick={parkedListNowTick}
         resumeParkedOrder={resumeParkedOrder}

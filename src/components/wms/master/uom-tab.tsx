@@ -1,42 +1,24 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { AlertTriangle, Pencil, Search } from "lucide-react";
 
-import { garageApi } from "@/lib/api-client";
+import { useMaterialRows, openMaterialEntry } from "./use-material-rows";
 import { cn } from "@/lib/utils";
 import { currency, unitCostCurrency } from "@/lib/garage-data";
 import { conversionWarning, packNameFromLabel } from "@/lib/wms-master-form";
 import type { WmsProductRow } from "@/lib/wms-types";
 import { MaterialDrawer } from "./material-drawer";
-import { EmptyRow, errorText, ui, type MasterCategory, type MasterSupplier } from "./master-shared";
+import { EmptyRow, ui, type MasterCategory, type MasterSupplier } from "./master-shared";
 
 const qty = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 3 });
 
 /** Ringkasan konversi kemasan per bahan + peringatan konversi yang belum/aneh. */
 export function UomTab({ categories, suppliers, canEdit }: { categories: MasterCategory[]; suppliers: MasterSupplier[]; canEdit: boolean }) {
-  const [rows, setRows] = useState<WmsProductRow[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const { rows, loading, loadError: error, load } = useMaterialRows(false);
   const [q, setQ] = useState("");
   const [onlyIssues, setOnlyIssues] = useState(false);
-  const [editing, setEditing] = useState<{ product: WmsProductRow; key: number } | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      setRows(await garageApi.get<WmsProductRow[]>("/api/wms/products?warehouse=all"));
-      setError(null);
-    } catch (e) {
-      setError(errorText(e, "Gagal memuat bahan."));
-    }
-  }, []);
-  useEffect(() => {
-    let alive = true;
-    garageApi
-      .get<WmsProductRow[]>("/api/wms/products?warehouse=all")
-      .then((r) => { if (alive) setRows(r); })
-      .catch((e) => { if (alive) setError(errorText(e, "Gagal memuat bahan.")); });
-    return () => { alive = false; };
-  }, []);
+  const [editing, setEditing] = useState<{ product: WmsProductRow; key: string } | null>(null);
 
   const enriched = useMemo(
     () =>
@@ -63,10 +45,12 @@ export function UomTab({ categories, suppliers, canEdit }: { categories: MasterC
         </div>
         <label className="flex h-10 cursor-pointer items-center gap-1.5 rounded-md border border-[#D9DCE1] bg-white px-3 text-[13px] font-semibold text-[#374151]">
           <input type="checkbox" checked={onlyIssues} onChange={(e) => setOnlyIssues(e.target.checked)} className="size-4 accent-[#C8102E]" />
-          Perlu dicek ({issueCount})
+          Perlu dicek ({loading || error ? "–" : issueCount})
         </label>
       </div>
-      {error && <p role="alert" className="text-[13px] text-[#B91C1C]">{error}</p>}
+      {loading ? <p role="status">Memuat bahan…</p> : error && (
+        <p role="alert" className="text-[13px] text-[#B91C1C]">{error} <button type="button" onClick={load} className="min-h-11 font-bold underline">Coba lagi</button></p>
+      )}
       <div className={cn(ui.card, `max-h-[calc(100vh-320px)] min-h-[240px] overflow-auto`)}>
         <table className="w-full min-w-[860px] border-collapse">
           <thead className="sticky top-0 z-[1] bg-[#F3F4F6]">
@@ -82,8 +66,8 @@ export function UomTab({ categories, suppliers, canEdit }: { categories: MasterC
             </tr>
           </thead>
           <tbody className="divide-y divide-[#EEF0F3]">
-            {shown.length === 0 && <EmptyRow colSpan={8}>Tidak ada bahan.</EmptyRow>}
-            {shown.map(({ r, packName, issue }) => (
+            {!loading && !error && shown.length === 0 && <EmptyRow colSpan={8}>Tidak ada bahan.</EmptyRow>}
+            {!loading && !error && shown.map(({ r, packName, issue }) => (
               <tr key={r.id} className="hover:bg-[#FAFAFB]">
                 <td className={cn(ui.td, `font-mono text-[12.5px] font-bold text-[#C8102E]`)}>{r.sku}</td>
                 <td className={ui.td}>{r.name}</td>
@@ -105,7 +89,7 @@ export function UomTab({ categories, suppliers, canEdit }: { categories: MasterC
                 <td className={cn(ui.td, `whitespace-nowrap text-right font-mono font-semibold tabular-nums`)}>{unitCostCurrency.format(r.hpp)}/{r.unit}</td>
                 <td className={ui.td}>
                   {canEdit && (
-                    <button type="button" className={ui.iconBtn} aria-label={`Atur kemasan ${r.name}`} onClick={() => setEditing((e) => ({ product: r, key: (e?.key ?? 0) + 1 }))}>
+                    <button type="button" className={ui.iconBtn} aria-label={`Atur kemasan ${r.name}`} onClick={() => setEditing({ product: r, key: openMaterialEntry() })}>
                       <Pencil className="size-4" />
                     </button>
                   )}
@@ -118,6 +102,8 @@ export function UomTab({ categories, suppliers, canEdit }: { categories: MasterC
       {editing && (
         <MaterialDrawer
           key={editing.key}
+          entryKey={editing.key}
+          onStockSaved={load}
           open
           product={editing.product}
           categories={categories}

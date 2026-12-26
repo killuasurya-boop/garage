@@ -161,8 +161,8 @@ test("Owner: sinyal tab kedua, koneksi putus, 503, pemulihan dan akun berubah", 
   await page.route("**/api/me", async route => {
     if (phase === "offline") return route.abort("internetdisconnected");
     if (phase === "unavailable") return route.fulfill({ status: 503, json: {} });
-    if (phase === "recovered") return route.continue();
     const response = await route.fetch();
+    if (phase === "recovered") return route.fulfill({ response });
     const body = await response.json();
     body.data.user.id = "different-test-user";
     await route.fulfill({ json: body });
@@ -257,4 +257,78 @@ test("Event: alamat pemeriksaan kesehatan merespons HTML tanpa pengalihan", asyn
   const canonical = await request.get(path, { maxRedirects: 0 });
   expect(canonical.status()).toBe(200);
   expect(canonical.headers()["content-type"]).toContain("text/html");
+});
+
+test("Gudang: filter lintas tab, draft saat Back dan satu permintaan simpan", async ({ page }) => {
+  const check = failOnPageErrors(page);
+  await login(page, "owner@garage.id");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mounted = page.waitForResponse("**/api/wms/products?warehouse=all", { timeout: 60000 });
+  await page.goto("/warehouse/master");
+  expect((await mounted).status()).toBe(200);
+  const search = page.getByRole("searchbox", { name: "Cari bahan" });
+  const area = page.getByLabel("Filter area", { exact: true });
+  await search.fill("uji-filter");
+  await area.selectOption("bar");
+  await page.getByRole("tab", { name: "Kategori", exact: true }).click();
+  await expect(page).toHaveURL(/tab=kategori/);
+  await page.getByRole("tab", { name: "Bahan Baku", exact: true }).click();
+  await expect(search).toHaveValue("uji-filter");
+  await expect(area).toHaveValue("bar");
+  await page.getByRole("button", { name: "Tambah Bahan" }).click();
+  const name = page.locator("#m-name");
+  await name.fill("Draft sintetis");
+  await expect(name).toHaveValue("Draft sintetis");
+  await expect(page).toHaveURL(/\/warehouse\/master$/);
+  expect(await page.evaluate(() => Boolean(history.state?.materialDrawer))).toBe(true);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/warehouse\/master$/);
+  await expect(page.locator("#m-name")).toHaveValue("Draft sintetis");
+  await expect.poll(() => page.evaluate(() => Boolean(history.state?.materialDrawer))).toBe(true);
+  const confirm = page.getByRole("alertdialog", { name: "Buang perubahan bahan?" });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: "Batal" }).click();
+  await expect(name).toHaveValue("Draft sintetis");
+  await expect(page).toHaveURL(/\/warehouse\/master$/);
+  await page.setViewportSize({ width: 820, height: 900 });
+  const category = page.locator("#m-cat");
+  await expect(category.locator("option").last()).toBeAttached();
+  if (!await category.inputValue()) await category.selectOption({ index: 1 });
+  let attempts = 0;
+  await page.route("**/api/wms/products", async route => {
+    if (route.request().method() !== "POST") return route.continue();
+    attempts++;
+    await route.fulfill({ status: 503, json: { error: { message: "Gangguan uji bahan" } } });
+  });
+  await page.getByRole("button", { name: "Simpan bahan" }).evaluate(button => {
+    const form = button.closest("form")!;
+    form.requestSubmit();
+    form.requestSubmit();
+  });
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText("Gangguan uji bahan");
+  expect(attempts).toBe(1);
+  await expect(name).toHaveValue("Draft sintetis");
+  await page.keyboard.press("Escape");
+  await confirm.getByRole("button", { name: "Buang perubahan" }).click();
+  await expect(name).toHaveCount(0);
+  await expect(search).toHaveValue("uji-filter");
+  await expect(area).toHaveValue("bar");
+  check();
+});
+
+test("Gudang: gangguan arsip tidak menampilkan daftar aktif atau status kosong", async ({ page }) => {
+  await login(page, "owner@garage.id");
+  await page.goto("/warehouse/master");
+  const archive = page.getByRole("checkbox", { name: "Lihat arsip" });
+  await page.route("**/api/wms/products?warehouse=all&archived=1", route =>
+    route.fulfill({ status: 503, json: { error: { message: "Arsip gagal dimuat" } } }));
+  await archive.check();
+  const error = page.getByRole("alert").filter({ hasText: "Arsip gagal dimuat" });
+  await expect(error).toBeVisible();
+  await expect(page.getByText("Tidak ada bahan terarsip.")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Pulihkan" })).toHaveCount(0);
+  await page.unroute("**/api/wms/products?warehouse=all&archived=1");
+  await error.getByRole("button", { name: "Coba lagi" }).click();
+  await expect(page.getByText(/dari .*bahan terarsip/)).toBeVisible();
+  await expect(archive).toBeChecked();
 });

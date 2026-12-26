@@ -8,7 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { garageApi } from "@/lib/api-client";
 import { CategoryTab } from "./category-tab";
 import { ImportExportTab } from "./import-export-tab";
-import { MaterialTab } from "./material-tab";
+import { MaterialTab, useMaterialFilters } from "./material-tab";
 import { SupplierTab } from "./supplier-tab";
 import { UomTab } from "./uom-tab";
 import { errorText, type MasterCategory, type MasterSupplier } from "./master-shared";
@@ -24,6 +24,7 @@ type TabId = (typeof TABS)[number]["id"];
 
 /** Master Data WMS: satu halaman bertab untuk bahan baku Bar & Dapur, kategori, supplier, satuan, impor/ekspor. */
 export function WmsMasterData({ canEdit }: { canEdit: boolean }) {
+  const filters = useMaterialFilters();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -96,7 +97,7 @@ export function WmsMasterData({ canEdit }: { canEdit: boolean }) {
         </TabsList>
 
         <TabsContent value="bahan">
-          <MaterialTab key={importTick} categories={activeCategories} suppliers={activeSuppliers} canEdit={canEdit} />
+          <MaterialTab filters={filters} key={importTick} categories={activeCategories} suppliers={activeSuppliers} canEdit={canEdit} />
         </TabsContent>
         <TabsContent value="kategori">
           <CategoryTab categories={categories} canEdit={canEdit} reload={loadCategories} />

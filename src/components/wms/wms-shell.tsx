@@ -1,5 +1,6 @@
 "use client";
 
+import { announceStaffChange } from "@/lib/staff-context";
 import { previousStaffEntry } from "@/lib/staff-history";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -132,6 +133,7 @@ export function WmsShell({
   const [notifCount, setNotifCount] = useState(0);
   const [summary, setSummary] = useState<Record<string, WmsWarehouseSummary>>({});
   const [signingOut, setSigningOut] = useState(false);
+  const [logoutFailed, setLogoutFailed] = useState(false);
   // Absen kelas satu juga di shell WMS (NAV_ACTION_AUDIT §1.3) untuk role staff gudang.
   const canAbsen = canAccessModule(user.role as Role, "absensi-v2");
   // Kasir/Barista/Koki: menu yang hanya bisa dipakai Owner/Manajer disembunyikan
@@ -144,14 +146,18 @@ export function WmsShell({
 
   async function handleSignOut() {
     if (signingOut) return;
+    setLogoutFailed(false);
     setSigningOut(true);
     try {
       // V2: lepas push perangkat ini selagi sesi masih sah (perangkat bersama).
       await releasePushSubscriptionOnSignOut();
-      await authClient.signOut();
-      window.location.assign("/login");
+      const result = await authClient.signOut();
+      if (result.error) throw new Error("Logout failed");
+      announceStaffChange();
+      window.location.replace("/login");
     } catch {
       setSigningOut(false);
+      setLogoutFailed(true);
     }
   }
 
@@ -500,6 +506,12 @@ export function WmsShell({
             </button>
           </div>
         </header>
+
+        {logoutFailed && (
+          <p role="alert" className="bg-[#FDECEC] px-4 py-2 text-sm text-[#991B1B]">
+            Keluar belum terkonfirmasi. Periksa koneksi dan coba lagi sebelum menyerahkan perangkat.
+          </p>
+        )}
 
         {/* Content — wms-scope: scrollbar modern 2026 (light) untuk seluruh area konten */}
         <div className="wms-scope relative min-h-0 min-w-0 flex-1 overflow-y-auto">

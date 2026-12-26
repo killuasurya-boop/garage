@@ -1,6 +1,6 @@
 // Positive lists only. Never forward the original query, free text or fragments.
 const paths = new Set([
-  "/os", "/dashboard", "/pos", "/partners", "/warehouse", "/shift", "/sales-history",
+  "/os", "/dashboard", "/pos", "/partners", "/warehouse", "/warehouse/master", "/shift", "/sales-history",
   "/panitia", "/control",
   "/control/2fa",
   "/control/access-approval",

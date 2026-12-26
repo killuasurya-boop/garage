@@ -69,6 +69,8 @@ export function MaterialDrawer({
   categories,
   suppliers,
   subcategoryHints,
+  entryKey,
+  onStockSaved,
   onClose,
   onSaved,
 }: {
@@ -77,12 +79,21 @@ export function MaterialDrawer({
   categories: MasterCategory[];
   suppliers: MasterSupplier[];
   subcategoryHints: string[];
+  entryKey: string;
+  onStockSaved: () => void;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const toast = useGarageToast();
   const editing = Boolean(product);
-  const [d, setD] = useState<Draft>(() => draftFrom(product, categories));
+  const [initial] = useState<Draft>(() => draftFrom(product, categories));
+  const [d, setD] = useState(initial);
+  const [discard, setDiscard] = useState(false);
+  const [stockDirty, setStockDirty] = useState(false);
+  const [stockBusy, setStockBusy] = useState(false);
+  const [stockRecorded, setStockRecorded] = useState(false);
+  const saving = useRef(false);
+  const closing = useRef(false);
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -92,6 +103,43 @@ export function MaterialDrawer({
   const [photoPreview, setPhotoPreview] = useState<string | null>(product?.imageUrl ?? null);
   const [confirmHpp, setConfirmHpp] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const dirty = stockDirty || !!photo || JSON.stringify(initial) !== JSON.stringify(d);
+  function finish(saved: boolean) {
+    if (closing.current) return;
+    closing.current = true;
+    if (history.state?.materialDrawer === entryKey) history.back();
+    if (saved) onSaved();
+    else onClose();
+  }
+  function requestClose() {
+    if (busy || stockBusy || saving.current || closing.current) return;
+    if (dirty) setDiscard(true);
+    else finish(false);
+  }
+  useEffect(() => {
+    const url = location.href;
+    const back = () => {
+      if (closing.current || location.href !== url || history.state?.materialDrawer === entryKey) return;
+      if (dirty || busy || stockBusy || saving.current) {
+        history.pushState({ materialDrawer: entryKey }, "");
+        if (!busy && !stockBusy && !saving.current && !document.querySelector('[role="alertdialog"]')) setDiscard(true);
+        return;
+      }
+      closing.current = true;
+      onClose();
+    };
+    const warn = (event: BeforeUnloadEvent) => {
+      if (closing.current) return;
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("popstate", back);
+    if (dirty || busy || stockBusy) window.addEventListener("beforeunload", warn);
+    return () => {
+      window.removeEventListener("popstate", back);
+      window.removeEventListener("beforeunload", warn);
+    };
+  }, [busy, dirty, entryKey, onClose, stockBusy]);
 
   // Muat pemakaian (kunci satuan) + riwayat perubahan saat edit.
   useEffect(() => {
@@ -181,12 +229,17 @@ export function MaterialDrawer({
   async function save() {
     setSubmitted(true);
     setServerError(null);
-    if (firstError || busy) return;
+    if (firstError || busy || stockBusy || saving.current || closing.current) return;
+    if (stockDirty) {
+      setServerError("Catat stok awal atau kosongkan jumlah dan tanggalnya sebelum menyimpan bahan.");
+      return;
+    }
     if (hppChanges && !confirmHpp) {
       setConfirmHpp(true);
       return;
     }
     setConfirmHpp(false);
+    saving.current = true;
     setBusy(true);
     try {
       const body = buildBody();
@@ -199,12 +252,13 @@ export function MaterialDrawer({
         toast.push({ tone: "error", title: "Foto gagal diunggah", body: errorText(e, "Coba unggah ulang dari Edit.") });
       }
       toast.push({ tone: "success", title: product ? "Perubahan disimpan" : "Bahan baru ditambahkan", body: `${saved.sku} · ${d.name.trim()}` });
-      onSaved();
+      finish(true);
     } catch (e) {
       const msg = errorText(e, "Gagal menyimpan bahan.");
       setServerError(msg);
       toast.push({ tone: "error", title: "Gagal menyimpan", body: msg });
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   }
@@ -228,7 +282,10 @@ export function MaterialDrawer({
   function printQr() {
     if (!qr || !product) return;
     const w = window.open("", "_blank", "width=360,height=420");
-    if (!w) return;
+    if (!w) {
+      setServerError("Jendela cetak diblokir. Izinkan pop-up untuk mencetak QR bahan.");
+      return;
+    }
     const doc = w.document;
     doc.title = `QR ${product.sku}`;
     const img = doc.createElement("img");
@@ -248,7 +305,7 @@ export function MaterialDrawer({
   const usage = detail?.usage;
 
   return (
-    <Sheet open={open} onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
+    <Sheet open={open} onOpenChange={(o) => { if (!o) requestClose(); }}>
       <SheetContent
         side="right"
         showCloseButton={false}
@@ -265,7 +322,7 @@ export function MaterialDrawer({
                 Mengubah master tidak mengubah stok. Stok hanya berubah lewat Receiving, Transfer, Opname, Waste, dan penjualan.
               </SheetDescription>
             </div>
-            <button type="button" aria-label="Tutup" onClick={onClose} disabled={busy} className={ui.iconBtn}><X className="size-5" /></button>
+            <button type="button" aria-label="Tutup" onClick={requestClose} disabled={busy || stockBusy} className={ui.iconBtn}><X className="size-5" /></button>
           </div>
         </SheetHeader>
 
@@ -276,7 +333,7 @@ export function MaterialDrawer({
             void save();
           }}
         >
-          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
+          <div inert={busy || stockBusy} className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
             {serverError && (
               <p role="alert" className="rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] px-3 py-2 text-[13px] font-medium text-[#991B1B]">{serverError}</p>
             )}
@@ -479,13 +536,18 @@ export function MaterialDrawer({
             {product && (
               <section className="space-y-3">
                 <WmsProductPackSection productId={product.id} unit={product.unit} canEdit />
-                {usage && !usage.hasLedger && usage.onHand === 0 && (
+                {!stockRecorded && usage && !usage.hasLedger && usage.onHand === 0 && (
                   <OpeningStockBox
                     product={product}
-                    onDone={async () => {
-                      const r = await garageApi.get<Detail>(`/api/wms/products/${product.id}`);
-                      setDetail(r);
-                      onSaved();
+                    onDirty={setStockDirty}
+                    onBusy={setStockBusy}
+                    onDone={() => {
+                      setStockRecorded(true);
+                      setStockDirty(false);
+                      onStockSaved();
+                      void garageApi.get<Detail>(`/api/wms/products/${product.id}`)
+                        .then(setDetail)
+                        .catch(() => setServerError("Stok awal sudah dicatat. Muat ulang untuk melihat jumlah terbaru."));
                     }}
                   />
                 )}
@@ -526,14 +588,24 @@ export function MaterialDrawer({
 
           <div className="flex items-center justify-between gap-2 border-t border-[#E8E8E8] bg-white px-5 py-3">
             <p className="min-w-0 text-[12px] text-[#6B7280]">
-              {submitted && firstError ? <span className="font-semibold text-[#B91C1C]">Periksa isian yang ditandai.</span> : <span><span className="text-[#C8102E]">*</span> wajib diisi</span>}
+              {stockDirty ? <span>Catat atau kosongkan stok awal terlebih dahulu.</span> : submitted && firstError ? <span className="font-semibold text-[#B91C1C]">Periksa isian yang ditandai.</span> : <span><span className="text-[#C8102E]">*</span> wajib diisi</span>}
             </p>
             <div className="flex shrink-0 gap-2">
-              <button type="button" onClick={onClose} disabled={busy} className={ui.secondary}>Batal</button>
-              <button type="submit" disabled={busy} className={ui.primary}>{busy ? "Menyimpan…" : product ? "Simpan perubahan" : "Simpan bahan"}</button>
+              <button type="button" onClick={requestClose} disabled={busy || stockBusy} className={ui.secondary}>Batal</button>
+              <button type="submit" disabled={busy || stockBusy || stockDirty} className={ui.primary}>{busy ? "Menyimpan…" : product ? "Simpan perubahan" : "Simpan bahan"}</button>
             </div>
           </div>
         </form>
+
+        <ConfirmDialog
+          open={discard}
+          title="Buang perubahan bahan?"
+          body={<p>Isian yang belum disimpan akan hilang. Pilih Batal untuk melanjutkan pengisian.</p>}
+          confirmLabel="Buang perubahan"
+          danger
+          onCancel={() => setDiscard(false)}
+          onConfirm={() => finish(false)}
+        />
 
         <ConfirmDialog
           open={confirmHpp}
@@ -565,7 +637,13 @@ export function MaterialDrawer({
  * sesuai area kategori dengan HPP saat ini (bukan pembelian). Server menolak bila sudah ada
  * riwayat (`onlyIfEmpty`) — koreksi berikutnya lewat Stock Opname.
  */
-function OpeningStockBox({ product, onDone }: { product: WmsProductRow; onDone: () => Promise<void> }) {
+function OpeningStockBox({ product, onDone, onDirty, onBusy }: {
+  product: WmsProductRow;
+  onDone: () => void;
+  onDirty: (value: boolean) => void;
+  onBusy: (value: boolean) => void;
+}) {
+  const posting = useRef(false);
   const toast = useGarageToast();
   const packName = product.packQty > 1 ? packNameFromLabel(product.packageLabel) || "kemasan" : null;
   const [inPacks, setInPacks] = useState(Boolean(packName));
@@ -577,17 +655,21 @@ function OpeningStockBox({ product, onDone }: { product: WmsProductRow; onDone: 
   const baseQty = Number.isFinite(n) && n > 0 ? Math.round(n * (inPacks && packName ? product.packQty : 1) * 10_000) / 10_000 : 0;
 
   async function save() {
-    if (busy || baseQty <= 0) return;
+    if (posting.current || busy || baseQty <= 0) return;
+    posting.current = true;
+    onBusy(true);
     setBusy(true);
     try {
       await garageApi.post("/api/wms/products/opening-stock", { sku: product.sku, qty: baseQty, expiredAt: expiry || null, onlyIfEmpty: true });
       toast.push({ tone: "success", title: "Stok awal dicatat", body: `${product.sku} · ${qty.format(baseQty)} ${product.unit}` });
       setConfirming(false);
       setAmount("");
-      await onDone();
+      onDone();
     } catch (e) {
       toast.push({ tone: "error", title: "Gagal mencatat stok awal", body: errorText(e, ""), ttl: 8000 });
     } finally {
+      posting.current = false;
+      onBusy(false);
       setBusy(false);
     }
   }
@@ -597,7 +679,7 @@ function OpeningStockBox({ product, onDone }: { product: WmsProductRow; onDone: 
       <p className="text-[13px] font-bold text-[#111111]">Stok awal (hitung fisik)</p>
       <p className="mb-2 text-[12px] text-[#4B5563]">Bahan ini belum punya riwayat stok. Isi jumlah yang ada sekarang — hanya sekali; koreksi berikutnya lewat Stock Opname. Bukan pembelian (belanja tetap lewat Receiving).</p>
       <div className="grid gap-2 sm:grid-cols-[1fr_auto_150px]">
-        <input aria-label="Jumlah stok awal" value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="Jumlah" className={cn(ui.input, "text-right tabular-nums")} />
+        <input aria-label="Jumlah stok awal" value={amount} onChange={(e) => { setAmount(e.target.value); onDirty(Boolean(e.target.value || expiry)); }} inputMode="decimal" placeholder="Jumlah" className={cn(ui.input, "text-right tabular-nums")} />
         {packName ? (
           <select aria-label="Satuan stok awal" value={inPacks ? "pack" : "base"} onChange={(e) => setInPacks(e.target.value === "pack")} className={ui.input}>
             <option value="pack">{packName} ({qty.format(product.packQty)} {product.unit})</option>
@@ -606,7 +688,7 @@ function OpeningStockBox({ product, onDone }: { product: WmsProductRow; onDone: 
         ) : (
           <span className="self-center text-[13px] font-semibold text-[#374151]">{product.unit}</span>
         )}
-        <input aria-label="Tanggal kedaluwarsa (opsional)" type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} className={ui.input} title="Kedaluwarsa (opsional)" />
+        <input aria-label="Tanggal kedaluwarsa (opsional)" type="date" value={expiry} onChange={(e) => { setExpiry(e.target.value); onDirty(Boolean(e.target.value || amount)); }} className={ui.input} title="Kedaluwarsa (opsional)" />
       </div>
       <div className="mt-2 flex items-center justify-between gap-2">
         <p className="text-[12px] text-[#374151]" aria-live="polite">{baseQty > 0 ? <>= <b className="tabular-nums">{qty.format(baseQty)} {product.unit}</b></> : " "}</p>

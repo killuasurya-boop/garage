@@ -789,7 +789,7 @@ export function WaiterView({ me }: Props) {
               event.preventDefault();
               tabs[next].focus();
               tabs[next].click();
-            }
+            }}
             onClick={() => setActiveBoard(item.key)}
             className={`flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-md px-1 text-[13px] font-bold leading-tight transition ${
               activeBoard === item.key ? "bg-white/12 text-white ring-1 ring-white/25" : "text-garage-dim hover:bg-white/[0.05] hover:text-white"

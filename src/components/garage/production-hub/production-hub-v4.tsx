@@ -1027,7 +1027,7 @@ export function ProductionHubV4({
                     event.preventDefault();
                     changeQuery("");
                   }
-                }
+                }}
                 placeholder="Cari order / meja / antrean…"
                 aria-label="Cari order, meja, atau nomor antrean"
                 autoComplete="off"

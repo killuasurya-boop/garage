@@ -184,10 +184,13 @@ test("Riwayat: filter dan fokus setelah Back di HP dan tablet", async ({ page },
   test.skip(info.project.name !== "desktop-1366", "memakai transaksi sintetis dari tes kasir");
   const check = failOnPageErrors(page);
   await login(page, "owner@garage.id");
+  const mounted = page.waitForRequest("**/api/orders/history?*", { timeout: 60000 });
   await page.goto("/sales-history");
+  await mounted;
   const search = page.getByLabel("Cari penjualan");
   const filter = page.getByTestId("history-filter-method");
   await page.setViewportSize({ width: 390, height: 844 });
+  await expect(filter).toHaveCount(1);
   await filter.click();
   await page.getByRole("option", { name: "Tunai (Cash)" }).click();
   await search.fill("POS-");

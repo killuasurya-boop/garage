@@ -277,11 +277,6 @@ test("Gudang: filter lintas tab, draft saat Back dan satu permintaan simpan", as
   await expect(area).toHaveValue("bar");
   await page.getByRole("button", { name: "Tambah Bahan" }).click();
   const name = page.locator("#m-name");
-  await page.evaluate(() => {
-    window.addEventListener("popstate", event => {
-      document.body.dataset.pop = String(!!event.state?.materialList);
-    }, true);
-  });
   await name.fill("Draft sintetis");
   await expect(name).toHaveValue("Draft sintetis");
   await expect(page).toHaveURL(/\/warehouse\/master$/);
@@ -289,10 +284,7 @@ test("Gudang: filter lintas tab, draft saat Back dan satu permintaan simpan", as
   await page.goBack();
   await expect(page).toHaveURL(/\/warehouse\/master$/);
   await expect(page.locator("#m-name")).toHaveValue("Draft sintetis");
-  await expect.poll(() => page.evaluate(() => [
-    !!history.state?.materialDrawer, !!history.state?.materialList, document.body.dataset.pop, document.body.dataset.guard,
-    !!document.querySelector('[role="alertdialog"]'), !!document.querySelector("#m-name"),
-  ].join("/"))).toMatch(/^true\//);
+  await expect.poll(() => page.evaluate(() => Boolean(history.state?.materialDrawer))).toBe(true);
   const confirm = page.getByRole("alertdialog", { name: "Buang perubahan bahan?" });
   await expect(confirm).toBeVisible();
   await confirm.getByRole("button", { name: "Batal" }).click();

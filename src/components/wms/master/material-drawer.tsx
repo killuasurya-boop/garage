@@ -116,12 +116,12 @@ export function MaterialDrawer({
     if (dirty) setDiscard(true);
     else finish(false);
   }
+  const handleBack = useRef<(event: PopStateEvent) => void>(() => {});
   useLayoutEffect(() => {
-    const path = location.pathname;
-    const back = (event: PopStateEvent) => {
+    const url = location.href;
+    handleBack.current = (event: PopStateEvent) => {
       // Only consume our own same-URL list/drawer pair, never a router transition.
-      document.body.dataset.guard = [closing.current, location.pathname === path, event.state?.materialList === entryKey, dirty].join("-");
-      if (closing.current || location.pathname !== path || event.state?.materialList !== entryKey) return;
+      if (closing.current || location.href !== url || event.state?.materialList !== entryKey) return;
       event.stopImmediatePropagation();
       if (dirty || busy || stockBusy || saving.current) {
         history.pushState({ materialDrawer: entryKey }, "");
@@ -131,18 +131,25 @@ export function MaterialDrawer({
       closing.current = true;
       onClose();
     };
+  });
+  // A router render during popstate can replace inline callbacks. Keep the
+  // listener mounted throughout dispatch and read the latest committed draft.
+  useLayoutEffect(() => {
+    const back = (event: PopStateEvent) => handleBack.current(event);
+    window.addEventListener("popstate", back, true);
+    return () => window.removeEventListener("popstate", back, true);
+  }, []);
+  useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
       if (closing.current) return;
       event.preventDefault();
       event.returnValue = true;
     };
-    window.addEventListener("popstate", back, true);
     if (dirty || busy || stockBusy) window.addEventListener("beforeunload", warn);
     return () => {
-      window.removeEventListener("popstate", back, true);
       window.removeEventListener("beforeunload", warn);
     };
-  }, [busy, dirty, entryKey, onClose, stockBusy]);
+  }, [busy, dirty, stockBusy]);
 
   // Muat pemakaian (kunci satuan) + riwayat perubahan saat edit.
   useEffect(() => {

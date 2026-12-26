@@ -1,5 +1,6 @@
 "use client";
 
+import { restoreReportPosition } from "@/lib/pos-panel-navigation";
 import { useEffect, useRef } from "react";
 
 export function useStaffPageContext(path: string) {
@@ -24,9 +25,9 @@ export function useStaffDetail(
 ) {
   useStaffPageContext(path);
   const cancelRestore = useRef<(() => void) | null>(null);
-  const opened = useRef<{ key: string; id: string; top: number } | null>(null);
+  const opened = useRef<{ key: string; id: string; top: number; left: number; panel: HTMLElement | null } | null>(null);
   useEffect(() => {
-    if (location.pathname !== path) return;
+    if (location.pathname !== path) return () => cancelRestore.current?.();
     const onPop = () => {
       cancelRestore.current?.();
       const item = opened.current;
@@ -36,19 +37,7 @@ export function useStaffDetail(
       } else {
         select(null);
         afterClose?.();
-        const restore = () => {
-          window.scrollTo(0, item.top);
-          if (Math.abs(window.scrollY - item.top) < 1) observer.disconnect();
-        };
-        const observer = new MutationObserver(restore);
-        observer.observe(document.body, { childList: true, subtree: true });
-        const timer = window.setTimeout(() => observer.disconnect(), 2000);
-        const frame = requestAnimationFrame(restore);
-        cancelRestore.current = () => {
-          cancelAnimationFrame(frame);
-          observer.disconnect();
-          window.clearTimeout(timer);
-        };
+        cancelRestore.current = restoreReportPosition(null, item.top, item.left);
       }
     };
     window.addEventListener("popstate", onPop);
@@ -60,20 +49,24 @@ export function useStaffDetail(
 
   function open(id: string) {
     cancelRestore.current?.();
-    if (location.pathname === path) {
-      const key = crypto.randomUUID();
-      opened.current = { key, id, top: window.scrollY };
-      history.pushState({ garageDetail: key }, "");
-    }
+    const standalone = location.pathname === path;
+    const panel = standalone ? null : document.querySelector<HTMLElement>("[data-pos-report-scroll]");
+    const left = (panel ?? document).querySelector<HTMLElement>("[data-sales-scroll]")?.scrollLeft ?? 0;
+    const key = standalone ? crypto.randomUUID() : "";
+    opened.current = { key, id, top: panel?.scrollTop ?? window.scrollY, left, panel };
+    if (standalone) history.pushState({ garageDetail: key }, "");
+    if (panel) panel.scrollTop = 0;
     select(id);
   }
 
   function close() {
-    if (opened.current && history.state?.garageDetail === opened.current.key) {
+    if (opened.current?.key && history.state?.garageDetail === opened.current.key) {
       history.back();
     } else {
       select(null);
       afterClose?.();
+      const item = opened.current;
+      if (item?.panel) cancelRestore.current = restoreReportPosition(item.panel, item.top, item.left);
     }
   }
   return { open, close };

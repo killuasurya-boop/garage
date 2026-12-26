@@ -278,7 +278,8 @@ import { isPosGlobalShortcut, POS_SHORTCUTS } from "@/lib/pos-shortcuts";
 import { keepIfEqual } from "@/lib/stable-state";
 import { useMountAfterFirstOpen } from "@/lib/use-mount-after-open";
 import type { BestsellerRow } from "@/lib/pos-insights";
-import { enqueueOrder } from "@/lib/pos-offline-queue";
+import { stepBackInKiosk } from "@/lib/pos-panel-navigation";
+import { countPending, enqueueOrder } from "@/lib/pos-offline-queue";
 import { takeReload, saveForReload, type Recovery } from "@/lib/pos-recovery";
 import { saleContext, confirmedSale, makeOfflineNo, OFFLINE_RECEIPT_NOTE, offlineSaleBlockReason } from "@/lib/pos-offline-rules";
 import { usePosOfflineStatus } from "@/lib/pos-offline-status";
@@ -613,6 +614,7 @@ export function PosView({
   // Kunci ulang form tutup shift setiap dialog dibuka (state form di dalamnya).
   const [closeFormKey, setCloseFormKey] = useState(0);
   const [shiftDialogOpen, setShiftDialogOpen] = useState(false);
+  const shiftInFlight = useRef(false);
   const [shiftPending, setShiftPending] = useState(false);
   const [shiftError, setShiftError] = useState<string | null>(null);
   const [posNotice, setPosNotice] = useState<string | null>(null);
@@ -678,6 +680,8 @@ export function PosView({
   const [shiftReportError, setShiftReportError] = useState<string | null>(null);
   const [customerOrders, setCustomerOrders] = useState<CustomerOrder[]>([]);
   const [customerOrdersLoading, setCustomerOrdersLoading] = useState(false);
+  const qrRead = useRef(0);
+  const [qrReadError, setQrReadError] = useState<string | null>(null);
   const [customerOrderError, setCustomerOrderError] = useState<string | null>(null);
   const [customerOrderActionId, setCustomerOrderActionId] = useState<string | null>(null);
   const [selectedCustomerOrderId, setSelectedCustomerOrderId] = useState<string | null>(null);
@@ -1846,14 +1850,20 @@ export function PosView({
   }
 
   const loadCustomerOrders = useCallback(async (options: { silent?: boolean } = {}) => {
+    const request = ++qrRead.current;
     if (!options.silent) {
       setCustomerOrdersLoading(true);
     }
-    setCustomerOrderError(null);
+    if (!options.silent) {
+      setQrReadError(null);
+      setCustomerOrderError(null);
+    }
     try {
       const orders = await garageApi.get<CustomerOrder[]>("/api/customer/orders", {
         cache: "no-store",
       });
+      if (request !== qrRead.current) return;
+      setQrReadError(null);
       const nextOrderIds = new Set(orders.map((order) => order.id));
       const nextNoticeKey = orders.map((order) => order.id).sort().join("|");
       const customerOrdersWerePrimed = customerOrdersPrimedRef.current;
@@ -1906,11 +1916,12 @@ export function PosView({
         setQrNoticePulseKey(null);
       }
     } catch (error) {
-      setCustomerOrderError(
+      if (request !== qrRead.current) return;
+      setQrReadError(
         error instanceof Error ? error.message : "Order QR pelanggan gagal dimuat.",
       );
     } finally {
-      if (!options.silent) {
+      if (request === qrRead.current) {
         setCustomerOrdersLoading(false);
       }
     }
@@ -2371,17 +2382,21 @@ export function PosView({
       setPosNotice("POS Kasir dikunci. Gunakan shortcut kiosk untuk kunci layar penuh.");
     };
 
-    keepCashierOnPos();
-    window.addEventListener("popstate", keepCashierOnPos);
+    const onKioskBack = () => {
+      keepCashierOnPos();
+      if (!locked && !shiftInFlight.current) stepBackInKiosk();
+    };
+    if (!window.history.state?.garagePosLocked || window.location.pathname !== posUrl) keepCashierOnPos();
+    window.addEventListener("popstate", onKioskBack);
     window.addEventListener("beforeunload", blockPageExit);
     window.addEventListener("keydown", blockNavigationKeys, true);
 
     return () => {
-      window.removeEventListener("popstate", keepCashierOnPos);
+      window.removeEventListener("popstate", onKioskBack);
       window.removeEventListener("beforeunload", blockPageExit);
       window.removeEventListener("keydown", blockNavigationKeys, true);
     };
-  }, [isCashierKiosk]);
+  }, [isCashierKiosk, locked]);
 
   const syncFullscreenState = useCallback(() => {
     const nextIsFullscreen = Boolean(document.fullscreenElement);
@@ -3692,6 +3707,8 @@ export function PosView({
       return;
     }
 
+    if (shiftInFlight.current) return;
+    shiftInFlight.current = true;
     setShiftPending(true);
     setShiftError(null);
     try {
@@ -3715,6 +3732,7 @@ export function PosView({
       // Status Shift 1/2 bisa berubah (kasir lain baru buka/tutup) → muat ulang.
       setShiftStatusRefresh((value) => value + 1);
     } finally {
+      shiftInFlight.current = false;
       setShiftPending(false);
     }
   }
@@ -3728,16 +3746,26 @@ export function PosView({
   }
 
   async function closeShift(payload: CloseShiftPayload) {
-    // Fase 4: penjualan offline di perangkat ini harus terkirim dulu — uangnya milik shift ini.
-    if (offlineStatus.pendingCount > 0) {
-      setShiftError(
-        `${offlineStatus.pendingCount} penjualan offline di perangkat ini belum terkirim. Sambungkan internet & sinkron dulu (atau tinjau yang ditolak) sebelum tutup shift.`,
-      );
+    if (shiftInFlight.current) return;
+    if (paymentPending || finalizePending || shiftHandoverPending) {
+      setShiftError("Tunggu sampai pembayaran atau serah terima selesai.");
       return;
     }
+    shiftInFlight.current = true;
     setShiftPending(true);
     setShiftError(null);
     try {
+      // Re-read IndexedDB at confirmation time. The badge can be five seconds old.
+      const pending = await countPending().catch(() => null);
+      if (pending === null) {
+        setShiftError("Antrean offline belum bisa diperiksa. Periksa penyimpanan perangkat lalu coba lagi.");
+        return;
+      }
+      if (pending > 0) {
+        offlineStatus.refresh();
+        setShiftError(`${pending} penjualan offline belum terkirim. Sinkronkan atau tinjau penjualan sebelum tutup shift.`);
+        return;
+      }
       const closedSession = await garageApi.patch<CashSession>(
         `/api/finance/cash-sessions/${cashSession.id}/close`,
         payload,
@@ -3772,6 +3800,7 @@ export function PosView({
       }
       setShiftError(error instanceof Error ? error.message : "Tutup shift gagal.");
     } finally {
+      shiftInFlight.current = false;
       setShiftPending(false);
     }
   }
@@ -4587,7 +4616,7 @@ export function PosView({
   if (!posVisible) {
     return (
       <section className="flex h-full min-h-0 items-center justify-center p-3">
-        <Dialog open={shiftDialogOpen} onOpenChange={setShiftDialogOpen}>
+        <Dialog open={shiftDialogOpen} onOpenChange={(open) => { if (!shiftInFlight.current) setShiftDialogOpen(open); }}>
           <DialogContent data-cashier-theme-scope={isCashierKiosk ? cashierTheme : undefined} className="max-h-[90vh] overflow-y-auto border-[#34343c] bg-[#111116] sm:max-w-lg">
             <DialogHeader>
               <DialogTitle>Mulai Shift Kasir</DialogTitle>
@@ -6151,7 +6180,7 @@ export function PosView({
         </Alert>
       )}
 
-      <Dialog open={shiftDialogOpen} onOpenChange={setShiftDialogOpen}>
+      <Dialog open={shiftDialogOpen} onOpenChange={(open) => { if (!shiftInFlight.current) setShiftDialogOpen(open); }}>
         <DialogContent data-cashier-theme-scope={isCashierKiosk ? cashierTheme : undefined} className="max-h-[90vh] overflow-y-auto border-[#34343c] bg-[#111116] sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>
@@ -6177,6 +6206,7 @@ export function PosView({
                 variant="outline"
                 className="garage-press mt-2 h-10 border-[#f5a742]/60 bg-transparent text-sm"
                 onClick={() => {
+                  if (shiftInFlight.current) return;
                   setShiftDialogOpen(false);
                   openPendingBills();
                 }}
@@ -6753,11 +6783,11 @@ export function PosView({
           </div>
           ) : null}
 
-          {customerOrderError ? (
+          {customerOrderError || qrReadError ? (
             <Alert className="mt-2 border-[#d11a2a]/45 bg-[#d11a2a]/12 text-[#f4f4f5]">
               <AlertTriangle className="size-4" />
               <AlertTitle>Order QR gagal dimuat</AlertTitle>
-              <AlertDescription>{customerOrderError}</AlertDescription>
+              <AlertDescription>{customerOrderError ?? qrReadError}</AlertDescription>
             </Alert>
           ) : null}
 
@@ -7442,11 +7472,11 @@ export function PosView({
                   </Button>
                 </div>
 
-                {customerOrderError ? (
+                {customerOrderError || qrReadError ? (
                   <Alert className="border-[#d11a2a]/45 bg-[#d11a2a]/12 text-[#f4f4f5]">
                     <AlertTriangle className="size-4 text-[#ff8a95]" />
                     <AlertTitle>QR Orders gagal sync</AlertTitle>
-                    <AlertDescription>{customerOrderError}</AlertDescription>
+                    <AlertDescription>{customerOrderError ?? qrReadError}</AlertDescription>
                   </Alert>
                 ) : null}
 
@@ -8224,8 +8254,13 @@ export function PosView({
                         return;
                       }
                       // Enter = pesan menu teratas hasil cari / kode singkat. `3*cl` = 3× hasil teratas.
-                      if (event.key !== "Enter" || !query.trim()) return;
+                      if (event.key !== "Enter" || event.nativeEvent.isComposing || event.repeat || !query.trim()) return;
                       const { qty: typedQty, term: scanned } = parseQuantityQuery(query);
+                      if (!scanned || /^\d{1,3}\s*[*x×]$/i.test(scanned)) {
+                        event.preventDefault();
+                        setPosNotice("Isi nama atau kode menu setelah jumlah.");
+                        return;
+                      }
                       // Scanner barcode: kode SKU/barcode persis (produk atau varian, termasuk produk mitra)
                       // langsung masuk keranjang dengan varian yang discan.
                       for (const item of menuItems) {
@@ -8734,6 +8769,7 @@ export function PosView({
               <Dialog
                 open={paymentOpen}
                 onOpenChange={(open) => {
+                  if (paymentPending) return;
                   setPaymentOpen(open);
                   if (open) {
                     resetPaymentDialog();
@@ -8794,6 +8830,7 @@ export function PosView({
                   </Button>
                 </div>
                 <DialogContent
+                  aria-busy={paymentPending}
                   data-cashier-theme-scope={isCashierKiosk ? cashierTheme : undefined}
                   className="flex max-h-[92svh] flex-col overflow-hidden sm:max-w-3xl"
                 >
@@ -9160,7 +9197,7 @@ export function PosView({
                         {paymentError && (
                           <Alert className="border-[#d11a2a]/45 bg-[#d11a2a]/12 text-[#f4f4f5]">
                             <AlertTriangle className="size-4" />
-                            <AlertTitle>Pembayaran gagal</AlertTitle>
+                            <AlertTitle>Periksa pembayaran</AlertTitle>
                             <AlertDescription>{paymentError}</AlertDescription>
                           </Alert>
                         )}
@@ -9179,6 +9216,7 @@ export function PosView({
                             variant="outline"
                             className="garage-press h-11 border-[#4a4a54]"
                             disabled={paymentPending}
+                            data-pos-back
                             onClick={() => {
                               // Langkah pertama: tombol menutup dialog (dulu berlabel "Ringkasan" dan tidak berbuat apa-apa, U12).
                               if (paymentStep === "summary") {

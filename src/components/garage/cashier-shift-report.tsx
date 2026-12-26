@@ -484,7 +484,7 @@ export function CashierShiftReport({
                 Memuat sesi aktif…
               </CardContent>
             </Card>
-          ) : !active ? (
+          ) : listError ? null : !active ? (
             <Card className="border-zinc-700 bg-zinc-900/40">
               <CardContent className="p-6 text-center text-sm text-zinc-400">
                 Belum ada shift terbuka. Buka shift dari layar POS.
@@ -507,7 +507,7 @@ export function CashierShiftReport({
                 Memuat riwayat…
               </CardContent>
             </Card>
-          ) : history.length === 0 ? (
+          ) : listError ? null : history.length === 0 ? (
             <Card className="border-zinc-700 bg-zinc-900/40">
               <CardContent className="p-6 text-center text-sm text-zinc-400">
                 Belum ada riwayat sesi.
@@ -635,6 +635,8 @@ function ShiftDetailView({
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    setSummary(null);
+    setTransactions(null);
     setLoading(true);
     setError(null);
     try {
@@ -674,7 +676,7 @@ function ShiftDetailView({
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <Button variant="outline" size="sm" onClick={onBack} className="mr-auto">
+        <Button variant="outline" size="sm" data-pos-back onClick={onBack} className="mr-auto">
           <ArrowLeft className="h-4 w-4" />
           Kembali
         </Button>
@@ -710,18 +712,21 @@ function ShiftDetailView({
 
       {error && (
         <Card className="border-rose-600/40 bg-rose-950/20">
-          <CardContent className="p-4 text-sm text-rose-200">{error}</CardContent>
+          <CardContent role="alert" className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm text-rose-200">
+            <span>{error}</span>
+            <Button type="button" variant="outline" onClick={() => void load()} disabled={loading}>Coba lagi</Button>
+          </CardContent>
         </Card>
       )}
 
-      {loading || !summary ? (
+      {loading ? (
         <Card className="border-zinc-700 bg-zinc-900/40">
           <CardContent className="flex items-center gap-2 p-6 text-zinc-400">
             <Loader2 className="h-4 w-4 animate-spin" />
             Memuat detail sesi…
           </CardContent>
         </Card>
-      ) : (
+      ) : !summary || error ? null : (
         <>
           <Card className="border-zinc-700 bg-zinc-900/40">
             <CardHeader>

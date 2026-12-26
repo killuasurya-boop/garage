@@ -161,8 +161,8 @@ test("Owner: sinyal tab kedua, koneksi putus, 503, pemulihan dan akun berubah", 
   await page.route("**/api/me", async route => {
     if (phase === "offline") return route.abort("internetdisconnected");
     if (phase === "unavailable") return route.fulfill({ status: 503, json: {} });
-    if (phase === "recovered") return route.continue();
     const response = await route.fetch();
+    if (phase === "recovered") return route.fulfill({ response });
     const body = await response.json();
     body.data.user.id = "different-test-user";
     await route.fulfill({ json: body });

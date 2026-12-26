@@ -7,6 +7,7 @@ import { errorText } from "./master-shared";
 
 export function openMaterialEntry() {
   const key = crypto.randomUUID();
+  history.replaceState({ materialList: key }, "");
   history.pushState({ materialDrawer: key }, "");
   return key;
 }

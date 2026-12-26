@@ -118,8 +118,10 @@ export function MaterialDrawer({
   }
   useLayoutEffect(() => {
     const url = location.href;
-    const back = () => {
-      if (closing.current || location.href !== url || history.state?.materialDrawer === entryKey) return;
+    const back = (event: PopStateEvent) => {
+      // Only consume our own same-URL list/drawer pair, never a router transition.
+      if (closing.current || location.href !== url || event.state?.materialList !== entryKey) return;
+      event.stopImmediatePropagation();
       if (dirty || busy || stockBusy || saving.current) {
         history.pushState({ materialDrawer: entryKey }, "");
         if (!busy && !stockBusy && !saving.current && !document.querySelector('[data-slot="alert-dialog-content"][data-state="open"]')) setDiscard(true);
@@ -133,10 +135,10 @@ export function MaterialDrawer({
       event.preventDefault();
       event.returnValue = true;
     };
-    window.addEventListener("popstate", back);
+    window.addEventListener("popstate", back, true);
     if (dirty || busy || stockBusy) window.addEventListener("beforeunload", warn);
     return () => {
-      window.removeEventListener("popstate", back);
+      window.removeEventListener("popstate", back, true);
       window.removeEventListener("beforeunload", warn);
     };
   }, [busy, dirty, entryKey, onClose, stockBusy]);

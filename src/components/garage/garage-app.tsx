@@ -86,6 +86,8 @@ SheetHeader,
 SheetTitle,
 SheetTrigger,
 } from "@/components/ui/sheet";
+import { announceStaffChange, contextIssue, matchesContext } from "@/lib/staff-context";
+import { StaffContextGate, useStaffContextGuard } from "./staff-context-gate";
 import { garageApi } from "@/lib/api-client";
 import { GARAGE_TAGS, subscribeGarageCache } from "@/lib/garage-cache";
 import { authClient } from "@/lib/auth-client";
@@ -362,19 +364,35 @@ import { CompanyControlBridge } from "@/components/garage/shell/company-control-
 function AuthenticatedGarageApp({ initialModule }: { initialModule: ModuleId }) {
   const session = authClient.useSession();
 
-  if (session.isPending) {
+  // Keep an already mounted workspace behind a blocking dialog during a
+  // transient auth fetch failure. Never bootstrap a workspace from this id.
+  const [lastUser, setLastUser] = useState<string | null>(null);
+  const confirmed = session.data?.user?.id ?? null;
+  const expired = session.error?.status === 401 && !session.isPending;
+  const uncertain = (!!session.error && !expired) || session.isPending;
+  const userId = expired ? null : uncertain ? lastUser : confirmed;
+  if (userId !== lastUser) setLastUser(userId);
+  if (!userId && session.error && !expired) {
+    return <GarageErrorScreen title="Sesi belum dapat diperiksa"
+      detail="Periksa koneksi dan coba lagi. Jika akses ditolak, muat ulang halaman."
+      onRetry={() => void session.refetch()} />;
+  }
+
+  if (!userId && session.isPending) {
     return <GarageLoading title="Memeriksa sesi" detail="Memuat akun Anda." />;
   }
 
-  if (!session.data?.user) {
+  if (!userId) {
     return <LoginScreen onSignedIn={() => void session.refetch()} />;
   }
 
   return (
       <GarageWorkspace
-        key={session.data.user.id}
+        key={userId}
+        userId={userId}
+        sessionUncertain={uncertain}
         initialModule={initialModule}
-        onSignOut={async () => {
+        refetchSession={async () => {
           await Promise.resolve(session.refetch());
         }}
     />
@@ -382,14 +400,20 @@ function AuthenticatedGarageApp({ initialModule }: { initialModule: ModuleId }) 
 }
 
 function GarageWorkspace({
+  userId,
+  sessionUncertain,
   initialModule,
-  onSignOut,
+  refetchSession,
 }: {
+  userId: string;
+  sessionUncertain: boolean;
   initialModule: ModuleId;
-  onSignOut: () => Promise<void> | void;
+  refetchSession: () => Promise<void> | void;
 }) {
   const { theme: activeOsTheme, setPreset: setOsThemePreset } = useGarageTheme();
   const [data, setData] = useState<GarageBootstrapData | null>(null);
+  const { issue, block, verify } = useStaffContextGuard(data?.me);
+  const bootstrapVersion = useRef(0);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloading, setReloading] = useState(false);
   // Voice low-stock tracking — announce hanya saat SKU baru transition jadi "low",
@@ -534,14 +558,20 @@ function GarageWorkspace({
     };
   }, [data?.me]);
 
-  async function loadBootstrap() {
+  const loadBootstrap = useCallback(async () => {
+    const version = ++bootstrapVersion.current;
     setReloading(true);
     setLoadError(null);
-
     try {
       const nextData = await garageApi.get<GarageBootstrapData>("/api/bootstrap", {
         cache: "no-store",
       });
+      if (version !== bootstrapVersion.current) return;
+      if (nextData?.me?.user?.id !== userId || !nextData.me.outlet?.id ||
+          (data?.me && !matchesContext(nextData.me, data.me))) {
+        block({ message: "Konteks staf berubah. Muat ulang untuk melanjutkan.", target: location.pathname === "/pos" ? "/pos" : "/os" });
+        return;
+      }
       setData(nextData);
       setActiveModule((current) =>
         canAccessModuleAs(nextData.me, current)
@@ -549,11 +579,14 @@ function GarageWorkspace({
           : homeModuleFor(nextData.me.role, nextData.me.workstation),
       );
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : "Unable to load Garage data.");
+      if (version !== bootstrapVersion.current) return;
+      const problem = contextIssue(error, location.pathname + location.search);
+      if (problem.target) block(problem);
+      else setLoadError(problem.message);
     } finally {
-      setReloading(false);
+      if (version === bootstrapVersion.current) setReloading(false);
     }
-  }
+  }, [block, data?.me, userId]);
 
   // Snapshot tiket untuk modul lain (dashboard, notifikasi). Production Hub
   // mem-poll papannya sendiri via /api/production.
@@ -657,32 +690,13 @@ function GarageWorkspace({
     : false;
 
   useEffect(() => {
-    let mounted = true;
-
-    garageApi
-      .get<GarageBootstrapData>("/api/bootstrap", { cache: "no-store" })
-      .then((payload) => {
-        if (mounted) {
-          setData(payload);
-          setActiveModule((current) =>
-            canAccessModuleAs(payload.me, current)
-              ? current
-              : homeModuleFor(payload.me.role, payload.me.workstation),
-          );
-        }
-      })
-      .catch((error) => {
-        if (mounted) {
-          setLoadError(
-            error instanceof Error ? error.message : "Unable to load Garage data.",
-          );
-        }
-      });
-
+    if (data || sessionUncertain) return;
+    const timer = window.setTimeout(() => void loadBootstrap(), 0);
     return () => {
-      mounted = false;
+      window.clearTimeout(timer);
+      bootstrapVersion.current++;
     };
-  }, []);
+  }, [data, loadBootstrap, sessionUncertain]);
 
   useEffect(() => {
     const preset = data?.settings.garageOsThemePreset;
@@ -835,13 +849,15 @@ function GarageWorkspace({
         throw new Error("Fallback sign-out failed.");
       }
 
-      await Promise.resolve(onSignOut());
+      await Promise.resolve(refetchSession());
 
       const sessionCheck = await fetchAuthSessionCheck();
       if (hasActiveAuthSession(sessionCheck)) {
         throw new Error("Session still active.");
       }
 
+      navigation.clear();
+      announceStaffChange();
       redirected = true;
       // Tablet POS kembali ke login POS; OS/dashboard ke login Garage OS.
       window.location.replace(
@@ -932,6 +948,12 @@ function GarageWorkspace({
     return () => window.removeEventListener("garage:navigate-module", onNavigate);
   }, []);
 
+  const gate = sessionUncertain ? (
+    <StaffContextGate issue={{ message: "Sesi belum dapat diperiksa. Periksa koneksi Anda." }}
+      retry={() => void refetchSession()} />
+  ) : issue ? <StaffContextGate issue={issue} retry={verify} /> : null;
+  if (!data && gate) return gate;
+
   if (!data && !loadError) {
     return <GarageLoading title="Loading Garage OS" detail="Mengambil data outlet dari API." />;
   }
@@ -984,6 +1006,7 @@ function GarageWorkspace({
       data-garage-preset={activeOsTheme.presetId}
       style={osThemeVars}
     >
+      {gate}
       <div className="garage-os-frame flex h-full min-h-0">
         {!isCashierPosMode ? (
           <aside
@@ -1040,7 +1063,12 @@ function GarageWorkspace({
                 <OutletSwitcher
                   activeOutlet={data.me.outlet}
                   role={data.me.role}
-                  onSwitched={() => loadBootstrap()}
+                  onSwitched={() => {
+                    navigation.clear();
+                    announceStaffChange();
+                    block({ message: "Memuat outlet baru…", target: "/os" });
+                    window.location.reload();
+                  }}
                 />
                 <div className="garage-theme-card mt-3 rounded-xl border border-[#34343c] bg-white/[0.055] p-2">
                   <div className="mb-2 flex items-center justify-between gap-2 px-1">

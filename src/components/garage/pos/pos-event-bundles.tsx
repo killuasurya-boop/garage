@@ -38,11 +38,12 @@ type RegularCartItem = { itemId: string; variantId: string; qty: number; note?: 
  * lalu tagihan disimpan lewat jalur Bayar nanti (`/api/orders/open-bill` + eventItems) dan langsung
  * dilanjutkan ke Final Bayar. Harga, kuota, dan pemecahan komponen dihitung ulang di server.
  */
-export function PosEventBundles({ shiftOpen, regularCart, regularCartTotal, makeKey, onSaved }: {
+export function PosEventBundles({ shiftOpen, regularCart, regularCartTotal, makeKey, onCartSubmit, onSaved }: {
   shiftOpen: boolean;
   regularCart: RegularCartItem[];
   regularCartTotal: number;
   makeKey: () => string;
+  onCartSubmit?: () => void;
   onSaved: (saved: PosBundleSaved, includedRegularCart: boolean) => Promise<void> | void;
 }) {
   const [menu, setMenu] = useState<PosEventMenu | null>(null);
@@ -136,6 +137,7 @@ export function PosEventBundles({ shiftOpen, regularCart, regularCartTotal, make
     };
     const attempt = idempotencyAttemptFor(attemptRef.current, body, makeKey);
     attemptRef.current = attempt;
+    if (withCart) onCartSubmit?.();
     let stored = false;
     try {
       const result = await garageApi.post<{ orderId: string; orderNo: string; total: number; tableLabel: string | null }>(

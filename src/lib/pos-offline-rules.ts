@@ -64,3 +64,15 @@ export function makeOfflineNo(deviceLabel: string | null | undefined, sequence: 
 
 /** Baris catatan di struk sementara. */
 export const OFFLINE_RECEIPT_NOTE = "STRUK SEMENTARA — dijual saat offline. Nomor resmi menyusul setelah sinkron.";
+
+// An additional consistency check, never a substitute for server authorization.
+export function saleContext(userId: string, outletId: string) {
+  return encodeURIComponent(JSON.stringify([userId, outletId]));
+}
+
+export function confirmedSale(body: unknown) {
+  const response = body as { error?: unknown; data?: { orderId?: unknown; orderNo?: unknown } } | null;
+  return !response?.error && typeof response?.data?.orderId === "string" &&
+    response.data.orderId.trim() !== "" && typeof response.data.orderNo === "string" &&
+    response.data.orderNo.trim() !== "";
+}

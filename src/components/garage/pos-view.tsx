@@ -279,7 +279,8 @@ import { keepIfEqual } from "@/lib/stable-state";
 import { useMountAfterFirstOpen } from "@/lib/use-mount-after-open";
 import type { BestsellerRow } from "@/lib/pos-insights";
 import { enqueueOrder } from "@/lib/pos-offline-queue";
-import { makeOfflineNo, OFFLINE_RECEIPT_NOTE, offlineSaleBlockReason } from "@/lib/pos-offline-rules";
+import { takeReload, saveForReload, type Recovery } from "@/lib/pos-recovery";
+import { saleContext, confirmedSale, makeOfflineNo, OFFLINE_RECEIPT_NOTE, offlineSaleBlockReason } from "@/lib/pos-offline-rules";
 import { usePosOfflineStatus } from "@/lib/pos-offline-status";
 import { setPosSyncListener, startSyncWorker, stopSyncWorker } from "@/lib/pos-offline-sync";
 import { PosOfflineBanner } from "@/components/garage/pos-offline-banner";
@@ -421,6 +422,11 @@ export function PosView({
   // Parked orders — disimpan ke localStorage. Kasir bisa "Park" cart aktif,
   // layanin customer lain, lalu "Resume" untuk balik ke bill yang di-park.
   const [runPosAction] = useState(() => createActionGate());
+  const saleOwner = saleContext(me.user.id, me.outlet.id);
+  const reloadScope = cashSession.id && cashSession.status === "open"
+    ? JSON.stringify([saleOwner, cashSession.id]) : "";
+  const [recovery, setRecovery] = useState<{ scope: string; value: Recovery } | null>(null);
+  const otherCheckout = useRef(false);
   const storageKey = parkingKey(me.user.id, me.outlet.id);
   const [parking, setParking] = useState<{ key: string; orders: ParkedOrder[] } | null>(null);
   const parkedOrders = parking?.key === storageKey ? parking.orders : [];
@@ -778,6 +784,7 @@ export function PosView({
   const confirmResolveRef = useRef<((value: string | boolean) => void) | null>(null);
   // Percobaan submit order terakhir yang belum sukses — lihat idempotencyAttemptFor.
   const orderAttemptRef = useRef<IdempotencyAttempt | null>(null);
+  const attemptedEndpoint = useRef<"bill" | "order" | null>(null);
   const [tableMapFilter, setTableMapFilter] = useState<
     "all" | "empty" | "occupied" | "cleaning"
   >("all");
@@ -1907,7 +1914,7 @@ export function PosView({
         setCustomerOrdersLoading(false);
       }
     }
-  }, [cashierPosSettings.qrSoundMode, playQrOrderNotificationSound, settings.qrSoundOn]);
+  }, [cashierPosSettings.qrSoundMode, playQrOrderNotificationSound, settings.qrSoundOn, setSelectedCustomerOrderId]);
 
   // Tagihan Belum Bayar: dimuat berkala (60 dtk) + saat antrean QR berubah, supaya badge & pengingat akurat.
   useEffect(() => {
@@ -2277,6 +2284,53 @@ export function PosView({
       window.removeEventListener("beforeunload", warn);
     };
   }, [canLeavePos, exitMessage, isCashierKiosk, registerExitGuard]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const value = takeReload(reloadScope);
+      setRecovery(value ? { scope: reloadScope, value } : null);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [reloadScope]);
+
+  useLayoutEffect(() => {
+    if (!cart.length) otherCheckout.current = false;
+    const hide = (event: PageTransitionEvent) => {
+      if (event.persisted || signOutPending || shiftPending || shiftHandoverPending) return;
+      const review = paymentPending || finalizePending || cartSplitOpen ||
+        otherCheckout.current || !!orderAttemptRef.current;
+      saveForReload(reloadScope, cart, review);
+    };
+    window.addEventListener("pagehide", hide);
+    return () => window.removeEventListener("pagehide", hide);
+  }, [cart, reloadScope, signOutPending, shiftPending, shiftHandoverPending, paymentPending, finalizePending, cartSplitOpen]);
+
+  // Once the cashier starts another sale the old offer must never reappear.
+  useEffect(() => {
+    if (!cart.length || !recovery || recovery.value.review) return;
+    const timer = window.setTimeout(() => setRecovery(null), 0);
+    return () => window.clearTimeout(timer);
+  }, [cart.length, recovery]);
+  const recovered = recovery?.scope === reloadScope ? recovery.value : null;
+  function inspectRecovery() {
+    if (!recovered) return;
+    if (recovered.review) {
+      openModulePath("/sales-history");
+      return;
+    }
+    if (cart.length || paymentOpen || paymentPending || finalizePending || orderAttemptRef.current) {
+      setPosNotice("Draft tidak ditambahkan ke transaksi yang sudah aktif.");
+      return;
+    }
+    if (!recovered.items.every(line => menuItemsById.get(line.itemId)?.variants.some(v => v.id === line.variantId))) {
+      setPosNotice("Ada menu atau varian yang tidak tersedia. Masukkan ulang pesanan.");
+      return;
+    }
+    clearParkedCustomer();
+    setCart(recovered.items);
+    setRecovery(null);
+    setPosNotice("Periksa harga, catatan, meja dan pelanggan sebelum membayar.");
+  }
 
   const fullscreenNeedsAttention = fullscreenGuardActive && !isFullscreen;
   const fullscreenActionLabel = fullscreenStarted
@@ -3934,6 +3988,10 @@ export function PosView({
   // tetap terbuka dan dilunasi lewat Final Bayar. Wajib meja (dine-in) atau
   // nama pelanggan (take away). Voucher/poin/diskon manual dipakai saat Final Bayar.
   async function submitOpenBill() {
+    if (cart.length && orderAttemptRef.current?.uncertain && attemptedEndpoint.current === "order") {
+      setPaymentError("Status pembayaran belum pasti. Cek riwayat sebelum membuat tagihan.");
+      return;
+    }
     if (paymentPending || !cartLines.length) return;
     if (posOffline) {
       setPaymentError("Bayar nanti butuh koneksi. Saat offline pakai Tunai atau QRIS statis.");
@@ -3978,13 +4036,15 @@ export function PosView({
       })),
     };
     const attempt = idempotencyAttemptFor(orderAttemptRef.current, body, makeIdempotencyKey);
+    attemptedEndpoint.current = "bill";
     orderAttemptRef.current = attempt;
     // K10: setelah server menyimpan, error kerja lanjutan (cetak/refresh) bukan "gagal simpan".
     let saved = false;
     try {
       const result = await garageApi.post<OpenBillSaved>("/api/orders/open-bill", body, {
-        headers: { "X-Idempotency-Key": attempt.key },
+        headers: { "X-Idempotency-Key": attempt.key, "X-Garage-POS-Context": saleOwner },
       });
+      if (!confirmedSale({ data: result })) throw new Error("Belum ada konfirmasi order.");
       saved = true;
       // A receipt/voice failure must not leave a paid basket ready to resubmit.
       orderAttemptRef.current = null;
@@ -4154,7 +4214,7 @@ export function PosView({
             offline,
           };
     try {
-      await enqueueOrder(input.key, payload, { total: totalDue, customerName: customerName ?? undefined, itemCount: cartItemCount }, { kind, offlineNo });
+      await enqueueOrder(input.key, payload, { total: totalDue, customerName: customerName ?? undefined, itemCount: cartItemCount }, { kind, offlineNo, context: saleOwner });
     } catch (error) {
       setPaymentError(error instanceof Error ? error.message : "Penjualan offline gagal disimpan di perangkat.");
       return false;
@@ -4247,6 +4307,10 @@ export function PosView({
     paymentMethod: PaymentMethod,
     overrides: { orderType?: OrderType; cashReceived?: number } = {},
   ) {
+    if (cart.length && orderAttemptRef.current?.uncertain && attemptedEndpoint.current === "bill") {
+      setPaymentError("Status Bayar nanti belum pasti. Periksa Belum Bayar sebelum menagih.");
+      return;
+    }
     if (paymentPending || !cartLines.length) return;
     const effectiveOrderType = overrides.orderType ?? orderType;
     const effectiveCash = overrides.cashReceived ?? cashReceivedValue;
@@ -4327,6 +4391,7 @@ export function PosView({
     // Anti double-submit: key dipakai ulang selama isi order sama, jadi retry
     // setelah respons hilang mengembalikan order yang sudah tersimpan.
     const attempt = idempotencyAttemptFor(orderAttemptRef.current, orderBody, makeIdempotencyKey);
+    attemptedEndpoint.current = "order";
     orderAttemptRef.current = attempt;
 
     if (posOffline) {
@@ -4342,8 +4407,9 @@ export function PosView({
     let saved = false;
     try {
       const result = await garageApi.post<OrderCreateResponse>("/api/orders", orderBody, {
-        headers: { "X-Idempotency-Key": attempt.key },
+        headers: { "X-Idempotency-Key": attempt.key, "X-Garage-POS-Context": saleOwner },
       });
+      if (!confirmedSale({ data: result })) throw new Error("Belum ada konfirmasi order.");
       saved = true;
       // A receipt/voice failure must not leave a paid basket ready to resubmit.
       orderAttemptRef.current = null;
@@ -4479,13 +4545,13 @@ export function PosView({
     };
   });
   useEffect(() => {
-    startSyncWorker();
+    startSyncWorker(saleOwner);
     setPosSyncListener((count) => offlineSyncedRef.current(count));
     return () => {
       setPosSyncListener(null);
       stopSyncWorker();
     };
-  }, []);
+  }, [saleOwner]);
 
   // POS V6 shortcut kasir (papan 01/05): F1 Kasir · F2 Pesanan QR · F3 Meja · F4 Riwayat · F9 Bayar.
   // Hanya membuka panel/dialog yang sama dengan tombolnya; tidak pernah menyelesaikan pembayaran.
@@ -8127,7 +8193,22 @@ export function PosView({
         <div className="pos-main-layout grid min-h-0 flex-1 gap-2 md:grid-cols-[minmax(0,1fr)_286px] md:items-stretch lg:grid-cols-[minmax(0,1fr)_330px] min-[1200px]:grid-cols-[minmax(0,1fr)_360px]">
           <div className="flex min-h-0 min-w-0 flex-col gap-2">
             {/* Fase 4: status mode jual offline (tidak tampil saat online & antrean kosong). */}
-            <PosOfflineBanner status={offlineStatus} />
+            <PosOfflineBanner status={offlineStatus} context={saleOwner} />
+            {recovered && !locked && (recovered.review || !cart.length) && (
+              <div role="status" className="flex shrink-0 flex-wrap items-center gap-2 rounded-lg border border-[var(--pos-warning)] bg-[var(--pos-surface)] p-2 text-sm text-[var(--pos-text)]">
+                <span className="min-w-0 flex-1">
+                  {recovered.review
+                    ? "Transaksi sebelumnya perlu dicek. Periksa riwayat, Belum Bayar dan antrean offline sebelum menagih lagi."
+                    : "Ada draft sebelum layar dimuat ulang. Hanya produk, varian dan jumlah yang dapat dipulihkan."}
+                </span>
+                <Button type="button" className="min-h-11" onClick={inspectRecovery}>
+                  {recovered.review ? "Cek riwayat" : "Pulihkan"}
+                </Button>
+                <Button type="button" variant="ghost" className="min-h-11" onClick={() => setRecovery(null)}>
+                  {recovered.review ? "Sudah dicek" : "Abaikan"}
+                </Button>
+              </div>
+            )}
             <div className="garage-panel garage-animate-in flex shrink-0 flex-col gap-2 rounded-md p-2">
               <div className="flex flex-col gap-2 md:flex-row md:items-center">
                 <div className="relative min-w-0 flex-1">
@@ -8208,6 +8289,7 @@ export function PosView({
                   regularCart={cart.map((line) => ({ itemId: line.itemId, variantId: line.variantId, qty: line.qty, note: line.note || undefined }))}
                   regularCartTotal={subtotal}
                   makeKey={makeIdempotencyKey}
+                  onCartSubmit={() => { otherCheckout.current = true; }}
                   onSaved={handleEventBundleSaved}
                 />
                 <PosQuickRetail
@@ -8882,6 +8964,7 @@ export function PosView({
                                   type="button"
                                   onClick={() => {
                                     setPaymentOpen(false);
+                                    otherCheckout.current = true;
                                     setCartSplitOpen(true);
                                   }}
                                   disabled={cartItemCount < 2}
@@ -8996,6 +9079,7 @@ export function PosView({
                                 type="button"
                                 onClick={() => {
                                   setPaymentOpen(false);
+                                  otherCheckout.current = true;
                                   setCartSplitOpen(true);
                                 }}
                                 disabled={paymentPending}

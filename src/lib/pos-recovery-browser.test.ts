@@ -1,0 +1,61 @@
+import { existsSync, readFileSync } from "node:fs";
+import { expect, it } from "vitest";
+
+const executablePath = ["/usr/bin/google-chrome", "/opt/google/chrome/chrome"].find(p => existsSync(p));
+it.skipIf(!executablePath)("Chrome POS reload and offline replay across two tabs with intercepted orders", async () => {
+  const { chromium } = await import("@playwright/test");
+  const ts = await import("typescript");
+  const modules = new Map<string, string>();
+  for (const name of ["pos-offline-queue", "pos-offline-sync", "pos-offline-rules", "pos-recovery"]) {
+    const source = readFileSync("src/lib/" + name + ".ts", "utf8");
+    modules.set("/" + name, ts.transpileModule(source, {
+      compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+    }).outputText.replaceAll("@/lib/", "/"));
+  }
+  const browser = await chromium.launch({ headless: true, executablePath });
+  try {
+    const context = await browser.newContext({ serviceWorkers: "block" });
+    const keys: string[] = [];
+    await context.route("**/*", async route => {
+      const url = new URL(route.request().url());
+      if (url.origin !== "https://garage.test") return route.abort();
+      if (modules.has(url.pathname)) return route.fulfill({ contentType: "text/javascript", body: modules.get(url.pathname) });
+      if (url.pathname === "/api/orders") {
+        keys.push(route.request().headers()["x-idempotency-key"]);
+        if (keys.length === 1) return route.fulfill({ status: 200, contentType: "text/html", body: "<p>login</p>" });
+        return route.fulfill({ status: 201, json: { data: { orderId: "order1", orderNo: "TEST-1" } } });
+      }
+      if (url.pathname !== "/") return route.abort();
+      return route.fulfill({ contentType: "text/html", body: `<main></main><script type="module">
+        import * as queue from "/pos-offline-queue";
+        import * as sync from "/pos-offline-sync";
+        import { saveForReload, takeReload } from "/pos-recovery";
+        const item = {itemId:"coffee",variantId:"hot",qty:1};
+        document.title = JSON.stringify(takeReload("scope"));
+        window.addEventListener("pagehide", () => saveForReload("scope", [item], window.review === true));
+        window.seed = () => queue.enqueueOrder("same-attempt", { items:[item] }, {}, {context:"owner"});
+        window.start = () => sync.startSyncWorker("owner");
+        window.statusOfSale = async () => (await queue.listQueue())[0]?.status || "empty";
+        window.advance = () => { const base = Date.now(); Date.now = () => base + 61000; sync.triggerSyncNow(); };
+      </script>` });
+    });
+    const a = await context.newPage();
+    const b = await context.newPage();
+    await a.goto("https://garage.test/");
+    await b.goto("https://garage.test/");
+    await a.reload();
+    expect(JSON.parse(await a.title())).toEqual({ review: false, items: [{ itemId: "coffee", variantId: "hot", qty: 1 }] });
+    await a.evaluate("window.review = true");
+    await a.reload();
+    expect(JSON.parse(await a.title())).toEqual({ review: true });
+    await a.evaluate("window.seed()");
+    await Promise.all([a.evaluate("window.start()"), b.evaluate("window.start()")]);
+    await expect.poll(() => a.evaluate("window.statusOfSale()"), { timeout: 5000 }).toBe("failed");
+    expect(keys).toEqual(["same-attempt"]);
+    await Promise.all([a.evaluate("window.advance()"), b.evaluate("window.advance()")]);
+    await expect.poll(() => a.evaluate("window.statusOfSale()"), { timeout: 5000 }).toBe("empty");
+    expect(keys).toEqual(["same-attempt", "same-attempt"]);
+  } finally {
+    await browser.close();
+  }
+}, 45000);

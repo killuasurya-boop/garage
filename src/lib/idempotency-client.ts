@@ -34,7 +34,8 @@ export function idempotencyAttemptFor(
  */
 export function isUncertainSubmitError(error: unknown) {
   const status = typeof (error as { status?: unknown })?.status === "number" ? (error as { status: number }).status : 0;
-  if (status === 0) return true;
+  // A client-side envelope/JSON error on a successful HTTP status can follow a commit.
+  if (status < 400) return true;
   if (status === 408 || status === 409 || status === 429) return true;
   return status >= 500;
 }
@@ -54,7 +55,8 @@ export const UNCERTAIN_SUBMIT_MESSAGE =
  * Kunci tetap ditandai tidak pasti agar tekan ulang tidak pernah membuat order kedua diam-diam.
  */
 export function submitErrorMessage(error: unknown, fallback: string) {
-  if ((error as { code?: unknown } | null)?.code === "IDEMPOTENCY_MISMATCH" && error instanceof Error) return error.message;
+  if (error instanceof Error && "code" in error &&
+      (error.code === "IDEMPOTENCY_MISMATCH" || error.code === "POS_CONTEXT_CHANGED")) return error.message;
   if (isUncertainSubmitError(error)) return UNCERTAIN_SUBMIT_MESSAGE;
   return error instanceof Error ? error.message : fallback;
 }

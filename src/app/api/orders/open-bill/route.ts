@@ -1,3 +1,4 @@
+import { saleContext } from "@/lib/pos-offline-rules";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
@@ -63,6 +64,11 @@ type OpenBillResult = { orderId: string; orderNo: string; total: number; tableLa
 export async function POST(request: Request) {
   const session = await requireCashierSession();
   if (session.response) return session.response;
+
+  const expected = request.headers.get("x-garage-pos-context");
+  if (expected !== null && expected !== saleContext(session.data.user.id, session.data.profile.outlet.id)) {
+    return fail(409, "POS_CONTEXT_CHANGED", "Akun atau outlet berubah. Kembali ke akun dan outlet asal.");
+  }
 
   const body = await readJson(request, openBillSchema);
   if (body.error) return body.error;

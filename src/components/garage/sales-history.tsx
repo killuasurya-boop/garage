@@ -1,5 +1,7 @@
 "use client";
 
+import { useStaffDetail } from "./use-staff-detail";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { GARAGE_TAGS } from "@/lib/garage-cache";
 import { useGarageQuery } from "@/lib/use-garage-query";
@@ -245,12 +247,13 @@ export function SalesHistoryView({ canDeleteInvoice = false }: { canDeleteInvoic
   const rows = data?.rows ?? [];
   const total = data?.total ?? 0;
 
+  const detail = useStaffDetail("/sales-history", setSelectedId);
   if (selectedId) {
     return (
       <OrderDetailView
         orderId={selectedId}
         isAdmin={isAdmin}
-        onBack={() => setSelectedId(null)}
+        onBack={detail.close}
       />
     );
   }
@@ -530,7 +533,7 @@ export function SalesHistoryView({ canDeleteInvoice = false }: { canDeleteInvoic
                           <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => setSelectedId(r.id)}
+                            onClick={() => detail.open(r.id)}
                           >
                             <FileText className="h-3 w-3" />
                             Detail

@@ -78,7 +78,7 @@ const modules = new Set([
 ]);
 const tabs: Record<string, string[]> = {
   "/partners": ["orders", "pickup", "finance", "manage", "applications"],
-  "/shift": ["active", "history", "sales", "full", "petty", "incident"],
+  "/shift": ["active", "history", "sales", "full", "petty", "incident", "daily"],
 };
 
 export function safeReturnTo(value?: string | string[]) {

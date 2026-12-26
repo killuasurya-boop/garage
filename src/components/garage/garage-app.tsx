@@ -4,7 +4,7 @@ import "@/components/crystal/crystal.css";
 import {
 Activity,
 AlertTriangle,
-Home,
+ArrowLeft,
 ArrowUp,
 BadgeCheck,
 Fingerprint,
@@ -22,6 +22,7 @@ ShieldCheck,
 Signal,
 Trash2
 } from "lucide-react";
+import { createShellHistory, shellTarget } from "@/lib/staff-history";
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
@@ -371,6 +372,7 @@ function AuthenticatedGarageApp({ initialModule }: { initialModule: ModuleId }) 
 
   return (
       <GarageWorkspace
+        key={session.data.user.id}
         initialModule={initialModule}
         onSignOut={async () => {
           await Promise.resolve(session.refetch());
@@ -402,6 +404,54 @@ function GarageWorkspace({
   const [activeModule, setActiveModule] = useState<ModuleId>(initialModule);
   const currentRole = data?.me.role;
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [navigation] = useState(() => createShellHistory());
+  const mainRef = useRef<HTMLElement>(null);
+  const restoreTop = useRef<number | null>(null);
+  const posGuard = useRef<(() => boolean) | null>(null);
+  const registerExitGuard = useCallback((guard: (() => boolean) | null) => {
+    posGuard.current = guard;
+  }, []);
+  useEffect(() => () => navigation.clear(), [navigation, data?.me.outlet.code]);
+
+  useEffect(() => {
+    if (!data?.me) return;
+    const profile = data.me;
+    const onPop = () => {
+      // Kiosk owns popstate while its POS is mounted.
+      if (profile.role === "Kasir" && activeModule === "pos") return;
+      const moduleId = shellTarget(location.pathname, location.search) as ModuleId | null;
+      if (!moduleId) return;
+      if (moduleId !== "pos" && posGuard.current?.() === false) {
+        navigation.push("pos", mainRef.current?.scrollTop ?? 0);
+        return;
+      }
+      restoreTop.current = navigation.pop(mainRef.current?.scrollTop ?? 0);
+      setActiveModule(canAccessModuleAs(profile, moduleId)
+        ? moduleId : homeModuleFor(profile.role, profile.workstation));
+      setMobileOpen(false);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [activeModule, data?.me, navigation]);
+
+  useEffect(() => {
+    const node = mainRef.current;
+    const top = restoreTop.current;
+    if (!node || top === null) return;
+    restoreTop.current = null;
+    // Lazy modules can still be showing a placeholder on the first frame.
+    const observer = new MutationObserver(restore);
+    function restore() {
+      if (!node || top === null) return;
+      node.scrollTop = top;
+      if (Math.abs(node.scrollTop - top) < 1) observer.disconnect();
+    }
+    observer.observe(node, { childList: true, subtree: true });
+    restore();
+    const timer = window.setTimeout(() => observer.disconnect(), 2000);
+    return () => { observer.disconnect(); window.clearTimeout(timer); };
+  }, [activeModule]);
+
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [garageTheme] = useState<GarageThemeMode>("dark");
   const [cashierTheme, setCashierTheme] = useState<CashierThemeMode>(() => {
@@ -814,17 +864,17 @@ function GarageWorkspace({
       const raw = (event as CustomEvent<string>).detail;
       if (!raw) return;
       const url = new URL(raw, window.location.origin);
+      if (url.origin !== window.location.origin) return;
       // Tautan ke halaman lain (mis. /control/lineup, /partners, /warehouse/…) → pindah halaman.
       // /os, /dashboard, /pos = shell yang sama; ditangani di sini lewat ?module=.
       const inShell = ["/os", "/dashboard", "/pos", window.location.pathname].includes(url.pathname);
-      if (url.origin === window.location.origin && !inShell) {
-        window.location.assign(`${url.pathname}${url.search}`);
+      if (!inShell) {
+        if (posGuard.current?.() !== false) window.location.assign(url.href);
         return;
       }
-      const target = url.searchParams.get("module") as ModuleId | null;
+      const target = shellTarget(url.pathname, url.search) as ModuleId | null;
       if (target && canAccessModuleAs(data?.me ?? { role: "Kasir" }, target)) {
-        setActiveModule(target);
-        setMobileOpen(false);
+        handleModuleChangeRef.current(target);
       }
       if (url.searchParams.get("qr") === "1") {
         window.setTimeout(() => window.dispatchEvent(new CustomEvent("garage:open-qr")), 300);
@@ -841,17 +891,28 @@ function GarageWorkspace({
       params.delete("qr");
       params.delete("chat");
       const rest = params.toString();
-      window.history.replaceState(null, "", `${window.location.pathname}${rest ? `?${rest}` : ""}`);
+      window.history.replaceState({ garageEntry: history.state?.garageEntry }, "", `${window.location.pathname}${rest ? `?${rest}` : ""}`);
     }
     return () => window.removeEventListener("garage:navigate", onNavigate);
   }, [data?.me]);
 
   function handleModuleChange(module: ModuleId) {
-    if (!canAccessModuleAs(data?.me ?? { role: "Kasir" }, module)) {
+    if (!data?.me || !canAccessModuleAs(data.me, module)) {
       return;
     }
 
-    setActiveModule(module);
+    if (module !== activeModule) {
+      if (posGuard.current?.() === false) return;
+      if (module === "inventory" || module === "partners") {
+        window.location.assign(module === "inventory" ? "/warehouse" : "/partners?tab=manage");
+        return;
+      }
+      if (data?.me.role !== "Kasir") {
+        navigation.push(module, mainRef.current?.scrollTop ?? 0);
+        restoreTop.current = 0;
+      }
+      setActiveModule(module);
+    }
     setMobileOpen(false);
   }
 
@@ -901,8 +962,14 @@ function GarageWorkspace({
   const showDesktopSidebar = !isPosMode;
   const themeLabel = getPreset(activeOsTheme.presetId).label;
   const canGoBackToRoleHome = safeActiveModule !== roleHomeModule;
-  const roleHomeLabel =
-    modules.find((item) => item.id === roleHomeModule)?.label ?? "Beranda";
+  function goBack() {
+    if (currentRole === "Kasir") {
+      handleModuleChange(roleHomeModule);
+      return;
+    }
+    if (posGuard.current?.() === false) return;
+    if (!navigation.back()) window.location.replace("/os?module=" + roleHomeModule);
+  }
 
   return (
     <div
@@ -1108,12 +1175,12 @@ function GarageWorkspace({
                     type="button"
                     variant="outline"
                     className="garage-press h-11 shrink-0 gap-2 border-[#4a4a54] bg-white/[0.08] px-3 text-xs text-[#d4d4d8] hover:bg-white/[0.11]"
-                    onClick={() => handleModuleChange(roleHomeModule)}
-                    aria-label={`Kembali ke ${roleHomeLabel}`}
-                    title={`Kembali ke ${roleHomeLabel}`}
+                    onClick={goBack}
+                    aria-label="Kembali ke halaman sebelumnya"
+                    title="Kembali ke halaman sebelumnya"
                   >
-                    <Home className="size-4" />
-                    <span className="hidden sm:inline">{roleHomeLabel}</span>
+                    <ArrowLeft className="size-4" />
+                    <span className="hidden sm:inline">Kembali</span>
                   </Button>
                 )}
 
@@ -1312,6 +1379,8 @@ function GarageWorkspace({
           )}
 
           <main
+            ref={mainRef}
+            key={data.me.outlet.code}
             className={`garage-scroll garage-os-content flex-1 overflow-x-hidden ${
               isPosMode
                 ? "p-1.5 sm:p-2"
@@ -1366,6 +1435,8 @@ function GarageWorkspace({
                   cashSession={data.posCashSession ?? data.cashSession}
                   settings={data.settings}
                   onCashSessionOpened={() => loadBootstrap()}
+                  onBack={goBack}
+                  registerExitGuard={registerExitGuard}
                   onExit={() => handleModuleChange("dashboard")}
                   onOpenEarnings={() => handleModuleChange("earnings")}
                   // Order baru: refresh KDS saja. CashSession internal counters

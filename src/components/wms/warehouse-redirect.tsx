@@ -6,7 +6,7 @@ import { useEffect } from "react";
 // sendiri). Saat modul inventory dibuka di Garage OS, arahkan ke WMS.
 export function WarehouseRedirect() {
   useEffect(() => {
-    window.location.assign("/warehouse");
+    window.location.replace("/warehouse");
   }, []);
   return (
     <div className="flex min-h-[40vh] flex-col items-center justify-center gap-3 text-center">
@@ -22,7 +22,7 @@ export function WarehouseRedirect() {
 // Partner Hub punya halaman sendiri (/partners). Dibuka dari sidebar Garage OS.
 export function PartnerHubRedirect() {
   useEffect(() => {
-    window.location.assign("/partners?tab=manage");
+    window.location.replace("/partners?tab=manage");
   }, []);
   return (
     <div className="flex min-h-[40vh] flex-col items-center justify-center gap-3 text-center">

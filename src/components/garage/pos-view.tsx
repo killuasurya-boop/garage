@@ -1,5 +1,6 @@
 "use client";
 
+import { posExitMessage } from "@/lib/staff-history";
 import { OpeningHandoverNote } from "@/components/garage/opening-handover-note";
 import { usePartnerAttention } from "@/components/garage/partner-hub/use-partner-attention";
 import { statusClass, type QrWorkTab } from "@/components/garage/pos/pos-status";
@@ -91,6 +92,7 @@ ComponentType,
 FormEvent,
 Fragment,
 useCallback,
+useLayoutEffect,
 useDeferredValue,
 useEffect,
 useMemo,
@@ -363,6 +365,8 @@ export function PosView({
   settings,
   onCashSessionOpened,
   onExit,
+  onBack,
+  registerExitGuard,
   onOpenEarnings,
   onOrderCreated,
   onMenuChanged,
@@ -384,6 +388,8 @@ export function PosView({
   settings: AppSettings;
   onCashSessionOpened: () => Promise<void> | void;
   onExit: () => void;
+  onBack?: () => void;
+  registerExitGuard?: (guard: (() => boolean) | null) => void;
   onOpenEarnings: () => void;
   onOrderCreated: () => Promise<void> | void;
   /** Refetch data MENU (mis. setelah upload/hapus foto atau ubah stok) supaya
@@ -2239,6 +2245,29 @@ export function PosView({
     };
   }, []);
 
+  const exitMessage = posExitMessage(
+    paymentPending || finalizePending || shiftPending || shiftHandoverPending,
+    paymentOpen, cart.length,
+  );
+  const canLeavePos = useCallback(() => {
+    if (!exitMessage) return true;
+    setPosNotice(exitMessage);
+    return false;
+  }, [exitMessage]);
+
+  useLayoutEffect(() => {
+    registerExitGuard?.(canLeavePos);
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    if (exitMessage && !isCashierKiosk) window.addEventListener("beforeunload", warn);
+    return () => {
+      registerExitGuard?.(null);
+      window.removeEventListener("beforeunload", warn);
+    };
+  }, [canLeavePos, exitMessage, isCashierKiosk, registerExitGuard]);
+
   const fullscreenNeedsAttention = fullscreenGuardActive && !isFullscreen;
   const fullscreenActionLabel = fullscreenStarted
     ? "Masuk Layar Penuh Lagi"
@@ -3662,9 +3691,11 @@ export function PosView({
     }
   }
 
-  async function exitPosToDashboard() {
+  async function leavePos(back = false) {
+    if (!canLeavePos()) return;
     await releasePosFullscreenGuard({ exitFullscreen: true });
-    onExit();
+    if (back && onBack) onBack();
+    else onExit();
   }
 
   async function signOutFromPos() {
@@ -4648,7 +4679,7 @@ export function PosView({
               type="button"
               variant="outline"
               className="garage-press h-10 border-[#4a4a54] bg-white/[0.055]"
-              onClick={() => void exitPosToDashboard()}
+              onClick={() => void leavePos()}
             >
               <BarChart3 className="mr-2 size-4" />
               Dashboard
@@ -5675,7 +5706,7 @@ export function PosView({
             className="hidden xl:inline-flex"
           />
           {!isCashierKiosk && (
-            <PosV6TopbarButton icon={ArrowLeft} label="Kembali" onClick={() => void exitPosToDashboard()} ariaLabel="Kembali ke dashboard" />
+            <PosV6TopbarButton icon={ArrowLeft} label="Kembali" onClick={() => void leavePos(true)} ariaLabel="Kembali ke halaman sebelumnya" />
           )}
           <PosV6TopbarButton
             icon={Menu}
@@ -5874,7 +5905,7 @@ export function PosView({
                 {themeButtonLabel}
               </DropdownMenuItem>
               {!isCashierKiosk && (
-                <DropdownMenuItem onClick={() => void exitPosToDashboard()}>
+                <DropdownMenuItem onClick={() => void leavePos()}>
                   <BarChart3 className="mr-2 size-4" />
                   Dashboard
                 </DropdownMenuItem>
@@ -5911,7 +5942,7 @@ export function PosView({
             type="button"
             variant="outline"
             className="garage-press hidden h-9 border-[#4a4a54] px-3 text-xs min-[1200px]:inline-flex"
-            onClick={() => void exitPosToDashboard()}
+            onClick={() => void leavePos()}
           >
             <BarChart3 className="mr-2 size-3.5" />
             Dashboard

@@ -27,9 +27,11 @@ export default async function PartnersPage({ searchParams }: {
     const target = typeof tab === "string" ? "/partners?tab=" + encodeURIComponent(tab) : "/partners";
     redirect(await staffPageFailure(session.response, target));
   }
+  const { tab } = await searchParams;
   const settings = await getAppSettings(session.data.profile.outlet.id);
   return (
     <PartnerHubDesk
+      initialTab={typeof tab === "string" ? tab : undefined}
       role={session.data.profile.role}
       userId={session.data.user.id}
       userName={session.data.user.name}

@@ -414,20 +414,6 @@ export function ModuleNav({
       /* localStorage tidak tersedia */
     }
   }, []);
-  useEffect(() => {
-    if (!desktopRail) return;
-    const onKey = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
-        const input = searchRef.current;
-        if (!input || input.offsetParent === null) return;
-        event.preventDefault();
-        input.focus();
-        input.select();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [desktopRail]);
   function toggleGroup(title: string) {
     setCollapsedGroups((current) => {
       const next = current.includes(title) ? current.filter((value) => value !== title) : [...current, title];
@@ -472,6 +458,7 @@ export function ModuleNav({
 
   // Payroll V2 modules navigasi ke halaman terpisah (bukan internal state).
   const activateModule = (id: ModuleId) => {
+    setQuery("");
     const externalRoute = PAYROLL_V2_ROUTES[id];
     if (externalRoute) window.location.assign(externalRoute);
     else onChange(id);
@@ -542,10 +529,18 @@ export function ModuleNav({
     );
   };
 
+  const aliases: Partial<Record<ModuleId, string>> = {
+    pos: "kasir pembayaran keranjang", kitchen: "produksi barista koki",
+    partners: "pesanan mitra setoran konsinyasi", inventory: "stok persediaan",
+    finance: "keuangan tutup buku laporan penjualan", crm: "pelanggan konsumen",
+    approvals: "persetujuan otorisasi", marketing: "pemasaran promosi",
+    "team-management": "pegawai staf karyawan", recruitment: "rekrutmen pelamar",
+    training: "pelatihan panduan", dashboard: "beranda ringkasan",
+  };
   const normalizedQuery = query.trim().toLowerCase();
   const searchResults = normalizedQuery
     ? accessibleModules.filter((module) =>
-        `${module.label} ${module.description ?? ""}`.toLowerCase().includes(normalizedQuery),
+        normalizedQuery.split(/\s+/).every(word => `${module.label} ${module.description} ${aliases[module.id] ?? ""}`.toLowerCase().includes(word)),
       )
     : null;
 
@@ -559,11 +554,15 @@ export function ModuleNav({
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === "Escape") setQuery("");
+              if (event.nativeEvent.isComposing || event.repeat) return;
+              if (event.key === "Escape" && query) {
+                event.preventDefault();
+                event.stopPropagation();
+                setQuery("");
+              }
               if (event.key === "Enter" && searchResults?.[0]) {
                 event.preventDefault();
                 const first = searchResults[0];
-                setQuery("");
                 activateModule(first.id);
               }
             }}
@@ -573,11 +572,12 @@ export function ModuleNav({
             data-testid="module-nav-search"
             className="h-10 w-full rounded-xl border border-white/12 bg-white/[0.04] pl-9 pr-12 text-[13px] text-white placeholder:text-[#9a9aa4] focus:border-[#ff2638]/60 focus:outline-none"
           />
-          <kbd className="pointer-events-none absolute right-2.5 rounded-md border border-white/15 px-1.5 py-0.5 font-mono text-[10px] text-[#b8b8be]">⌘K</kbd>
+          <kbd className="pointer-events-none absolute right-2.5 rounded-md border border-white/15 px-1.5 py-0.5 font-mono text-[10px] text-[#b8b8be]">Ctrl K</kbd>
         </label>
       ) : null}
       {searchResults ? (
         <div className="grid min-w-0 gap-1.5" data-testid="module-nav-search-results">
+          <p role="status" className="sr-only">{searchResults.length} menu ditemukan</p>
           {searchResults.length ? (
             searchResults.map(renderModuleButton)
           ) : (
@@ -588,12 +588,13 @@ export function ModuleNav({
         grouped.map((group) => {
           const hasActive = group.items.some((module) => module.id === activeModule);
           const collapsed = showLabels && collapsedGroups.includes(group.title) && !hasActive;
-          const groupId = `nav-group-${group.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}`;
+          const groupId = `nav-group-${desktopRail ? "rail" : "sheet"}-${group.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}`;
           return (
             <div key={group.title} className={`grid min-w-0 gap-1 ${compact ? "border-b border-[#34343c] pb-2 last:border-0" : desktopRail ? "border-b border-[#34343c] pb-2 xl:border-0 xl:pb-0" : ""}`}>
               {showLabels ? (
                 <button
                   type="button"
+                  disabled={hasActive}
                   onClick={() => toggleGroup(group.title)}
                   aria-expanded={!collapsed}
                   aria-controls={groupId}
@@ -603,7 +604,7 @@ export function ModuleNav({
                     <span className="size-1.5 rounded-full bg-[#ff2638] shadow-[0_0_8px_rgba(255,38,56,0.8)]" aria-hidden />
                     <span className="garage-mono text-[10px] uppercase tracking-[0.18em] text-[#a1a1aa] group-hover/nav-head:text-white">{group.title}</span>
                   </span>
-                  <ChevronDown className={`size-3.5 text-[#a1a1aa] transition-transform duration-200 motion-reduce:transition-none ${collapsed ? "-rotate-90" : ""}`} aria-hidden />
+                  <ChevronDown className={`${hasActive ? "invisible" : ""} size-3.5 text-[#a1a1aa] transition-transform duration-200 motion-reduce:transition-none ${collapsed ? "-rotate-90" : ""}`} aria-hidden />
                 </button>
               ) : (
                 <p className="sr-only">{group.title}</p>

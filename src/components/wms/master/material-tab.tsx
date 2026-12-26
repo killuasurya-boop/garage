@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Archive, ArchiveRestore, ImageOff, Pencil, Plus, RefreshCw, Search } from "lucide-react";
 
 import { useGarageToast } from "@/components/garage/garage-toast";
@@ -8,6 +8,7 @@ import { garageApi } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { currency, unitCostCurrency } from "@/lib/garage-data";
 import { WMS_STATUS_COLOR, type StockStatus, type WmsProductRow } from "@/lib/wms-types";
+import { useMaterialRows, openMaterialEntry } from "./use-material-rows";
 import { MaterialDrawer } from "./material-drawer";
 import { AREA_LABEL, AreaBadge, ConfirmDialog, EmptyRow, errorText, ui, type MasterArea, type MasterCategory, type MasterSupplier } from "./master-shared";
 
@@ -51,39 +52,13 @@ export function MaterialTab({
   canEdit: boolean;
 }) {
   const toast = useGarageToast();
-  const [rows, setRows] = useState<WmsProductRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
   const { q, setQ, area, setArea, cat, setCat, sup, setSup, status, setStatus, archived, setArchived } = filters;
   const [drawer, setDrawer] = useState<{ open: boolean; product: WmsProductRow | null; key: string }>({ open: false, product: null, key: "" });
   const [toArchive, setToArchive] = useState<WmsProductRow | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const [revision, setRevision] = useState(0);
   const mutation = useRef(false);
-  function load() {
-    setLoading(true);
-    setRevision((v) => v + 1);
-  }
-  useEffect(() => {
-    const request = new AbortController();
-    const timer = window.setTimeout(() => request.abort(), 30000);
-    let alive = true;
-    void garageApi.get<WmsProductRow[]>(`/api/wms/products?warehouse=all${archived ? "&archived=1" : ""}`, {
-      cache: "no-store", signal: request.signal,
-    }).then((result) => {
-      if (!alive) return;
-      if (!Array.isArray(result)) throw new Error("Daftar bahan belum tersedia.");
-      setRows(result);
-      setLoadError(null);
-    }).catch((e) => {
-      if (alive) setLoadError(request.signal.aborted ? "Waktu memuat bahan habis." : errorText(e, "Gagal memuat bahan."));
-    }).finally(() => {
-      window.clearTimeout(timer);
-      if (alive) setLoading(false);
-    });
-    return () => { alive = false; window.clearTimeout(timer); request.abort(); };
-  }, [archived, revision]);
+  const { rows, loadError, loading, setLoading, load } = useMaterialRows(archived);
 
   const filtered = useMemo(() => {
     if (loading || loadError) return [];
@@ -104,8 +79,7 @@ export function MaterialTab({
 
   function openDrawer(product: WmsProductRow | null) {
     if (drawer.open) return;
-    const key = crypto.randomUUID();
-    history.pushState({ materialDrawer: key }, "");
+    const key = openMaterialEntry();
     setDrawer({ open: true, product, key });
   }
 

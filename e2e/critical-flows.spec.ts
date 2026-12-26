@@ -30,6 +30,16 @@ test("2. POS: buka shift, jual tunai uang pas lalu QRIS", async ({ page }, info)
   await openDialog.getByRole("button", { name: "Mulai Shift & Buka POS" }).click();
   await expect(page.getByRole("button", { name: "Penjualan Langsung" })).toBeVisible({ timeout: 60_000 });
 
+  // Pencarian tetap utuh saat dialog penjualan langsung dibuka dan ditutup.
+  const search = page.getByTestId("pos-menu-search");
+  await search.fill("mineral");
+  await page.getByRole("button", { name: "Penjualan Langsung" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(search).toHaveValue("mineral");
+  await search.fill("");
+
   // Tunai — uang pas.
   await page.getByRole("button", { name: "Penjualan Langsung" }).click();
   const sale = page.getByRole("dialog");

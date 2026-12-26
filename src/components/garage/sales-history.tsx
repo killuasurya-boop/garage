@@ -202,6 +202,13 @@ export function SalesHistoryView({ canDeleteInvoice = false }: { canDeleteInvoic
   // canDeleteInvoice = Owner/Manajer → semua aksi administratif order/invoice.
   const isAdmin = canDeleteInvoice;
   const [search, setSearch] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
+  const waitingForSearch = search.trim() !== appliedSearch;
+  useEffect(() => {
+    if (!waitingForSearch) return;
+    const timer = window.setTimeout(() => setAppliedSearch(search.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [search, waitingForSearch]);
   const [status, setStatus] = useState<string>("all");
   const [method, setMethod] = useState<string>("all");
   const [orderStatus, setOrderStatus] = useState<string>("all");
@@ -221,7 +228,7 @@ export function SalesHistoryView({ canDeleteInvoice = false }: { canDeleteInvoic
   // refetch saat filter berubah.
   const queryString = useMemo(() => {
     const params = new URLSearchParams();
-    if (search.trim()) params.set("search", search.trim());
+    if (appliedSearch) params.set("search", appliedSearch);
     if (status !== "all") params.set("paymentStatus", status);
     if (method !== "all") params.set("paymentMethod", method);
     if (orderStatus !== "all") params.set("status", orderStatus);
@@ -231,21 +238,27 @@ export function SalesHistoryView({ canDeleteInvoice = false }: { canDeleteInvoic
     if (dateTo) params.set("dateTo", dateTo);
     params.set("limit", "100");
     return params.toString();
-  }, [search, status, method, orderStatus, channelGroup, archived, dateFrom, dateTo]);
+  }, [appliedSearch, status, method, orderStatus, channelGroup, archived, dateFrom, dateTo]);
 
   // Membaca via cache-aware hook. Auto-refetch saat tag `orders` di-invalidate
   // (mis. setelah void order / order baru di modul lain). `load` = refetch.
   const {
     data,
     error,
-    loading,
-    refetch: load,
-  } = useGarageQuery<ListResponse>(
-    () => garageApi.get<ListResponse>(`/api/orders/history?${queryString}`),
+    loading: requesting,
+    refetch,
+  } = useGarageQuery<{ key: string; result: ListResponse }>(
+    async () => ({ key: queryString, result: await garageApi.get<ListResponse>(`/api/orders/history?${queryString}`) }),
     { tags: GARAGE_TAGS.orders, key: queryString },
   );
-  const rows = data?.rows ?? [];
-  const total = data?.total ?? 0;
+  const loading = requesting || waitingForSearch;
+  const result = !waitingForSearch && data?.key === queryString && !error ? data.result : null;
+  const rows = result?.rows ?? [];
+  const total = result?.total ?? 0;
+  const load = () => {
+    if (waitingForSearch) setAppliedSearch(search.trim());
+    else refetch();
+  };
 
   const detail = useStaffDetail("/sales-history", setSelectedId);
   if (selectedId) {
@@ -274,7 +287,7 @@ export function SalesHistoryView({ canDeleteInvoice = false }: { canDeleteInvoic
           variant="outline"
           size="sm"
           onClick={() => void load()}
-          disabled={loading}
+          disabled={requesting && !waitingForSearch}
         >
           <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
           Refresh
@@ -298,7 +311,7 @@ export function SalesHistoryView({ canDeleteInvoice = false }: { canDeleteInvoic
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") void load();
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) load();
                 }}
               />
             </div>
@@ -417,7 +430,7 @@ export function SalesHistoryView({ canDeleteInvoice = false }: { canDeleteInvoic
             <Button
               className="w-full bg-[#d11a2a] hover:bg-[#b8131f]"
               onClick={() => void load()}
-              disabled={loading}
+              disabled={requesting && !waitingForSearch}
             >
               {loading ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -441,9 +454,9 @@ export function SalesHistoryView({ canDeleteInvoice = false }: { canDeleteInvoic
         </Card>
       ) : null}
 
-      {error && (
+      {error && !waitingForSearch && (
         <GarageError
-          title="Gagal memuat sales history"
+          title="Gagal memuat riwayat penjualan"
           message={error}
           onRetry={load}
         />
@@ -454,7 +467,7 @@ export function SalesHistoryView({ canDeleteInvoice = false }: { canDeleteInvoic
         <CardContent className="p-0">
           <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
             <p className="text-sm font-semibold text-white">
-              {total} hasil ditemukan
+              {loading ? "Memuat penjualan…" : error ? "Data belum tersedia" : total + " hasil ditemukan"}
             </p>
             {loading && (
               <Loader2 className="h-4 w-4 animate-spin text-zinc-400" />
@@ -465,7 +478,7 @@ export function SalesHistoryView({ canDeleteInvoice = false }: { canDeleteInvoic
             <div className="p-4">
               <GarageLoadingRows count={5} showHeader={false} />
             </div>
-          ) : rows.length === 0 ? (
+          ) : error ? null : rows.length === 0 ? (
             <div className="p-4">
               <GarageEmpty
                 icon={Receipt}
@@ -474,7 +487,7 @@ export function SalesHistoryView({ canDeleteInvoice = false }: { canDeleteInvoic
               />
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div data-sales-scroll className="overflow-x-auto">
               <table className="w-full min-w-[860px] text-sm">
                 <thead className="bg-zinc-950/40 text-xs uppercase text-[var(--gos-text-muted)]">
                   <tr>
@@ -591,6 +604,7 @@ function OrderDetailView({
   const [copied, setCopied] = useState(false);
 
   const load = useCallback(async () => {
+    setData(null);
     setLoading(true);
     setError(null);
     try {
@@ -714,7 +728,7 @@ function OrderDetailView({
   return (
     <div className="space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <Button variant="outline" size="sm" onClick={onBack}>
+        <Button variant="outline" size="sm" data-pos-back onClick={onBack}>
           <ArrowLeft className="h-4 w-4" />
           Kembali
         </Button>
@@ -794,18 +808,21 @@ function OrderDetailView({
 
       {error && (
         <Card className="border-rose-600/40 bg-rose-950/20">
-          <CardContent className="p-4 text-sm text-rose-200">{error}</CardContent>
+          <CardContent role="alert" className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm text-rose-200">
+            <span>{error}</span>
+            <Button type="button" variant="outline" onClick={() => void load()} disabled={loading}>Coba lagi</Button>
+          </CardContent>
         </Card>
       )}
 
-      {loading || !data ? (
+      {loading ? (
         <Card className="border-zinc-700 bg-zinc-900/40">
           <CardContent className="flex items-center gap-2 p-6 text-zinc-400">
             <Loader2 className="h-4 w-4 animate-spin" />
             Memuat detail order…
           </CardContent>
         </Card>
-      ) : (
+      ) : !data || error ? null : (
         <>
           <Card className="border-zinc-700 bg-zinc-900/40">
             <CardContent className="grid gap-4 p-4 md:grid-cols-2">

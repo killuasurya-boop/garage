@@ -61,7 +61,7 @@ export function PosV6ModuleSheet({
             <X className="size-5" aria-hidden /> <span className="hidden sm:inline">Tutup</span>
           </button>
         </div>
-        <div className="garage-scroll min-h-0 flex-1 overflow-y-auto bg-[#08080b]">
+        <div data-pos-report-scroll className="garage-scroll min-h-0 flex-1 overflow-y-auto bg-[#08080b]">
           {view?.kind === "sales" ? (
             <div className="mx-auto max-w-7xl px-3 py-4">
               <SalesHistoryView canDeleteInvoice={canSupervise} />

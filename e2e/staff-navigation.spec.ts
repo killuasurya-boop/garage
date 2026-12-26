@@ -209,7 +209,14 @@ test("Bar dan Dapur: kembali ke Keuangan dan pulihkan pencarian di sesi yang sam
 test("Waiter: gangguan tiket tidak berarti antrean kosong, tab dan filter tetap aktif", async ({ page, context }) => {
   await login(page, "waiter@garage.id");
   const waiter = await context.newPage();
+  await page.close();
   const check = failOnPageErrors(waiter);
+  // Establish the real test account can read both lists before injecting the outage.
+  for (const path of ["/api/waiter/service-requests", "/api/waiter/tickets?status=ready"]) {
+    const response = await waiter.request.get(path, { timeout: 60000 });
+    expect(response.status(), path).toBe(200);
+    expect(Array.isArray((await response.json()).data), path).toBe(true);
+  }
   await waiter.setViewportSize({ width: 390, height: 844 });
   await waiter.route("**/api/waiter/tickets?status=ready", route => route.fulfill({ status: 503, json: {} }));
   await waiter.goto("/os?module=waiter");
@@ -224,7 +231,11 @@ test("Waiter: gangguan tiket tidak berarti antrean kosong, tab dan filter tetap 
   await expect(waiter.getByText("Daftar pesanan siap antar belum tersedia.")).toBeVisible();
   await expect(waiter.getByText("Belum ada pesanan siap antar")).toHaveCount(0);
   await waiter.unroute("**/api/waiter/tickets?status=ready");
+  const tickets = waiter.waitForResponse("**/api/waiter/tickets?status=ready");
+  const calls = waiter.waitForResponse("**/api/waiter/service-requests");
   await retry.click();
+  expect((await tickets).status(), "tickets").toBe(200);
+  expect((await calls).status(), "calls").toBe(200);
   await expect(retry).toBeHidden({ timeout: 30000 });
   await expect(ready).toHaveAttribute("aria-selected", "true");
   await ready.press("Home");

@@ -194,11 +194,16 @@ test("Riwayat: filter dan fokus setelah Back di HP dan tablet", async ({ page },
   await search.press("Enter");
   const detail = page.getByRole("button", { name: "Detail", exact: true }).first();
   await expect(detail).toBeVisible({ timeout: 60000 });
-  await page.route("**/api/orders/*/receipt", route => route.fulfill({ status: 503, json: {} }), { times: 1 });
+  await page.route("**/api/orders/*/receipt", route => route.fulfill({ status: 503, json: {} }));
   for (const width of [390, 820]) {
     await page.setViewportSize({ width, height: 844 });
     await detail.click();
-    if (width === 390) await page.getByRole("button", { name: "Coba lagi", exact: true }).click();
+    if (width === 390) {
+      const retry = page.getByRole("button", { name: "Coba lagi", exact: true });
+      await expect(retry).toBeVisible();
+      await page.unroute("**/api/orders/*/receipt");
+      await retry.click();
+    }
     await expect(page.getByRole("button", { name: "Download PDF" })).toBeEnabled({ timeout: 60000 });
     await expect(page).toHaveURL(/\/sales-history$/);
     if (width === 390) await page.goBack();

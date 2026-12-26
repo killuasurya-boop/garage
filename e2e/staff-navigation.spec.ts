@@ -144,6 +144,8 @@ test("Owner: sinyal tab kedua, koneksi putus, 503, pemulihan dan akun berubah", 
   const peer = await context.newPage();
   await peer.goto("/os");
   await expect(peer.locator('[data-module-nav-item="finance"]')).toBeVisible({ timeout: 60000 });
+  // Compile the real /api/me route in next dev before timing recovery.
+  expect((await page.request.get("/api/me")).status()).toBe(200);
   const notify = () => peer.evaluate(() => {
     const channel = new BroadcastChannel("garage-staff-context");
     channel.postMessage("check");
@@ -159,7 +161,9 @@ test("Owner: sinyal tab kedua, koneksi putus, 503, pemulihan dan akun berubah", 
   await retry.click();
   await expect(gate).toContainText("Layanan belum");
   await page.unroute("**/api/me");
+  const recovered = page.waitForResponse("**/api/me");
   await retry.click();
+  expect((await recovered).status()).toBe(200);
   await expect(gate).toBeHidden({ timeout: 30000 });
   await expect(page).toHaveURL(/\/os$/);
   await page.route("**/api/me", async route => {

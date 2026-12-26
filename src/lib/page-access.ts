@@ -14,6 +14,10 @@ export async function requireModulePageAccess(moduleId: ModuleId) {
       redirect(`/login?next=${next}&reason=SESSION_EXPIRED`);
     }
 
+    if (session.response.status !== 403) {
+      throw new Error("Pemeriksaan akses sementara gagal. Silakan coba lagi.");
+    }
+
     const body = await session.response.json().catch(() => null);
     const code = body?.error?.code;
     if (code === "PASSWORD_RESET_REQUIRED") redirect("/account/password?required=1");

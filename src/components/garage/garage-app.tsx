@@ -429,6 +429,10 @@ function GarageWorkspace({
   const currentRole = data?.me.role;
   const [mobileOpen, setMobileOpen] = useState(false);
   const [navigation] = useState(() => createShellHistory());
+  // Lives only in this user-keyed workspace. An outlet switch reloads it.
+  const [productionFilters, setProductionFilters] = useState<{
+    area: "all" | "Bar" | "Food"; query: string;
+  }>();
   const mainRef = useRef<HTMLElement>(null);
   const restoreTop = useRef<number | null>(null);
   const posGuard = useRef<(() => boolean) | null>(null);
@@ -1551,7 +1555,9 @@ function GarageWorkspace({
                   performanceError={kitchenPerformanceError}
                   canViewPerformance={canSeeKitchenPerformance}
                   onRefreshPerformance={() => loadKitchenPerformance()}
-                  onNavigateModule={(id) => handleModuleChange(id as ModuleId)}
+                  onBack={canGoBackToRoleHome ? goBack : undefined}
+                  initialFilters={productionFilters}
+                  onFiltersChange={setProductionFilters}
                 />
               </div>
             )}

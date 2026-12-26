@@ -178,3 +178,66 @@ test("Owner: sinyal tab kedua, koneksi putus, 503, pemulihan dan akun berubah", 
   await expect(gate).toBeVisible();
   check();
 });
+
+test("Bar dan Dapur: kembali ke Keuangan dan pulihkan pencarian di sesi yang sama", async ({ page }) => {
+  const check = failOnPageErrors(page);
+  await login(page, "owner@garage.id");
+  await page.goto("/os");
+  const kitchen = page.locator('[data-module-nav-item="kitchen"]');
+  await page.locator('[data-module-nav-item="finance"]').click({ timeout: 60000 });
+  await expect(page).toHaveURL(/module=finance/);
+  await kitchen.click();
+  const search = page.getByRole("searchbox", { name: "Cari order, meja, atau nomor antrean" });
+  const area = page.getByRole("combobox", { name: /^Area/ });
+  await area.selectOption("Bar", { timeout: 60000 });
+  await search.fill("uji-antrean");
+  await page.getByRole("button", { name: "Menu lainnya", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Kembali ke halaman sebelumnya" }).click();
+  await expect(page).toHaveURL(/module=finance$/);
+  await kitchen.click();
+  await expect(search).toHaveValue("uji-antrean");
+  await expect(area).toHaveValue("Bar");
+  await expect(page).toHaveURL(/module=kitchen$/);
+  await area.selectOption("Food");
+  await search.press("Escape");
+  await expect(search).toHaveValue("");
+  await page.goBack();
+  await expect(page).toHaveURL(/module=finance$/);
+  check();
+});
+
+test("Waiter: gangguan tiket tidak berarti antrean kosong, tab dan filter tetap aktif", async ({ page, context }) => {
+  await login(page, "waiter@garage.id");
+  const waiter = await context.newPage();
+  const check = failOnPageErrors(waiter);
+  await waiter.setViewportSize({ width: 390, height: 844 });
+  await waiter.route("**/api/waiter/tickets?status=ready", route => route.fulfill({ status: 503, json: {} }));
+  await waiter.goto("/os?module=waiter");
+  const tables = waiter.getByRole("tab", { name: "Peta meja" });
+  const ready = waiter.getByRole("tab", { name: /Siap Antar/ });
+  const retry = waiter.getByRole("button", { name: "Perbarui data" });
+  await expect(retry).toBeVisible({ timeout: 60000 });
+  const filter = waiter.getByRole("button", { name: /^Perlu bersih/ }).first();
+  await filter.click();
+  await tables.press("ArrowRight");
+  await expect(ready).toBeFocused();
+  await expect(waiter.getByText("Daftar pesanan siap antar belum tersedia.")).toBeVisible();
+  await expect(waiter.getByText("Belum ada pesanan siap antar")).toHaveCount(0);
+  await waiter.unroute("**/api/waiter/tickets?status=ready");
+  await retry.click();
+  await expect(retry).toBeHidden({ timeout: 30000 });
+  await expect(ready).toHaveAttribute("aria-selected", "true");
+  await ready.press("Home");
+  await expect(filter).toHaveAttribute("aria-pressed", "true");
+  check();
+});
+
+test("Event: alamat pemeriksaan kesehatan merespons HTML tanpa pengalihan", async ({ request }) => {
+  const path = "/event/gigs-akhir-tahun-2026";
+  const slash = await request.get(path + "/", { maxRedirects: 0 });
+  expect(slash.status()).toBe(308);
+  expect(new URL(slash.headers().location, slash.url()).href).toBe(new URL(path, slash.url()).href);
+  const canonical = await request.get(path, { maxRedirects: 0 });
+  expect(canonical.status()).toBe(200);
+  expect(canonical.headers()["content-type"]).toContain("text/html");
+});

@@ -78,8 +78,8 @@ jobs:
             if [ "$code" = "200" ]; then
               echo "Sehat (HTTP 200)"
               # Halaman event lewat Garage OS (aturan /event/* Caddy). Gagal = peringatan saja (bukan masalah image app).
-              ev=$(curl -s -o /dev/null -w '%{http_code}' https://garagecoffee.id/event/gigs-akhir-tahun-2026/ || true)
-              [ "$ev" = "200" ] && echo "Halaman event OK" || echo "::warning::Halaman event /event/gigs-akhir-tahun-2026/ HTTP $ev — cek Caddy & platform"
+              ev=$(curl -s -o /dev/null -w '%{http_code}' https://garagecoffee.id/event/gigs-akhir-tahun-2026 || true)
+              [ "$ev" = "200" ] && echo "Halaman event OK" || echo "::warning::Halaman event /event/gigs-akhir-tahun-2026 HTTP $ev — cek Caddy & platform"
               exit 0
             fi
             sleep 6

@@ -167,7 +167,9 @@ export function ProductionHubV4({
   performanceLoading,
   performanceError,
   onRefreshPerformance,
-  onNavigateModule,
+  onBack,
+  initialFilters,
+  onFiltersChange,
 }: {
   me: GarageMe;
   menuItems?: MenuItem[];
@@ -176,7 +178,9 @@ export function ProductionHubV4({
   performanceLoading: boolean;
   performanceError: string | null;
   onRefreshPerformance: () => Promise<void> | void;
-  onNavigateModule?: (moduleId: string) => void;
+  onBack?: () => void;
+  initialFilters?: { area: Area; query: string };
+  onFiltersChange?: (filters: { area: Area; query: string }) => void;
 }) {
   const workstation = normalizeWorkstation(me.workstation);
   const stationOfDevice: Area =
@@ -200,9 +204,13 @@ export function ProductionHubV4({
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [now, setNow] = useState(() => Date.now());
-  const [area, setArea] = useState<Area>(stationOfDevice);
+  const [area, setArea] = useState<Area>(initialFilters?.area ?? stationOfDevice);
   const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialFilters?.query ?? "");
+  function changeQuery(value: string) {
+    setQuery(value);
+    onFiltersChange?.({ area, query: value });
+  }
   const [mobileColumn, setMobileColumn] = useState<MobileColumn>("waiting");
   const [lastSyncAt, setLastSyncAt] = useState<number | null>(null);
   const online = useOnline();
@@ -234,17 +242,21 @@ export function ProductionHubV4({
   );
 
   // ---------------------------------------------------------------- data
+  const latestBoard = useRef(0);
   const load = useCallback(async (silent = false) => {
+    const version = ++latestBoard.current;
     if (!silent) setSyncing(true);
     try {
       const data = await garageApi.get<ProductionBoard>("/api/production", { cache: "no-store" });
+      if (version !== latestBoard.current) return;
+      if (!Array.isArray(data?.tickets)) throw new Error("Data antrean belum lengkap. Muat ulang papan.");
       setBoard(data);
       setLoadError(null);
       setLastSyncAt(Date.now());
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : "Gagal memuat papan produksi.");
+      if (version === latestBoard.current) setLoadError(error instanceof Error ? error.message : "Gagal memuat papan produksi.");
     } finally {
-      if (!silent) setSyncing(false);
+      if (version === latestBoard.current) setSyncing(false);
     }
   }, []);
   const { connected: live } = useProductionStream(useCallback(() => void load(true), [load]));
@@ -578,7 +590,7 @@ export function ProductionHubV4({
   }
   function exitHub() {
     if (lcd.active) void lcd.exit();
-    onNavigateModule?.("dashboard");
+    onBack?.();
   }
 
   function setOverride(ticket: ProductionTicketView, prioritize: boolean, reason: string) {
@@ -594,7 +606,7 @@ export function ProductionHubV4({
     <SelectBox
       label="Area"
       value={area}
-      onChange={(v) => setArea(v)}
+      onChange={(v) => { setArea(v); onFiltersChange?.({ area: v, query }); }}
       options={[
         { value: "all", label: "Semua" },
         { value: "Bar", label: "Bar" },
@@ -645,7 +657,6 @@ export function ProductionHubV4({
       hint: sync.ageSeconds === null ? "belum pernah" : `${sync.ageSeconds} dtk lalu`,
       tone: sync.state === "connected" ? "text-[var(--phv4-success)]" : sync.state === "offline" ? "text-[var(--phv4-critical)]" : "text-[var(--phv4-sync)]",
       icon: RefreshCw,
-      onClick: () => void load(),
     },
   ];
   const kpiStrip = (
@@ -663,8 +674,8 @@ export function ProductionHubV4({
         const cls = "min-w-[86px] flex-1 rounded-[8px] border border-[var(--phv4-border)] bg-[var(--phv4-bg2)] px-2 py-1.5 text-left md:min-w-[112px] md:px-2.5";
         return (
           <li key={cell.key} className="flex min-w-[86px] flex-1 md:min-w-[112px]">
-            {cell.onClick ? (
-              <button type="button" onClick={cell.onClick} className={`${cls} hover:border-white/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white`}>
+            {cell.key === "sync" || cell.onClick ? (
+              <button type="button" onClick={cell.key === "sync" ? () => void load() : cell.onClick} className={`${cls} hover:border-white/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white`}>
                 {body}
               </button>
             ) : (
@@ -743,9 +754,9 @@ export function ProductionHubV4({
         <DropdownMenuItem onClick={() => void load()}>
           <RefreshCw className="mr-2 size-4" /> Muat ulang
         </DropdownMenuItem>
-        {onNavigateModule ? (
+        {onBack ? (
           <DropdownMenuItem onClick={exitHub}>
-            <LogOut className="mr-2 size-4" /> Kembali ke menu OS
+            <LogOut className="mr-2 size-4" /> Kembali ke halaman sebelumnya
           </DropdownMenuItem>
         ) : null}
       </DropdownMenuContent>
@@ -1009,7 +1020,13 @@ export function ProductionHubV4({
               <input
                 type="search"
                 value={query}
-                onChange={(event) => setQuery(event.target.value)}
+                onChange={(event) => changeQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape" && query && !event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                    changeQuery("");
+                  }
+                }}
                 placeholder="Cari order / meja / antrean…"
                 aria-label="Cari order, meja, atau nomor antrean"
                 autoComplete="off"
@@ -1017,7 +1034,7 @@ export function ProductionHubV4({
               />
             </label>
             {q ? (
-              <button type="button" onClick={() => setQuery("")} className="h-8 shrink-0 rounded-md border border-white px-2 text-[12px] font-bold">
+              <button type="button" onClick={() => changeQuery("")} className="h-8 shrink-0 rounded-md border border-white px-2 text-[12px] font-bold">
                 Tampilkan semua ({areaTickets.length})
               </button>
             ) : null}

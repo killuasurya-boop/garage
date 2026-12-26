@@ -150,6 +150,7 @@ export function WaiterView({ me }: Props) {
   const canRequestBillRole = isWaiterOperator(me.role);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [missing, setMissing] = useState({ calls: false, tickets: false });
   const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
   const [actingTable, setActingTable] = useState<string | null>(null);
   const [actingBillTable, setActingBillTable] = useState<string | null>(null);
@@ -181,23 +182,35 @@ export function WaiterView({ me }: Props) {
     saveNotifyPrefs(prefs);
   }, [prefs]);
 
-  const inFlightRef = useRef(false);
+  const inFlightRef = useRef<AbortController | null>(null);
   const loadAll = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
-    inFlightRef.current = true;
+    inFlightRef.current?.abort();
+    const request = new AbortController();
+    inFlightRef.current = request;
+    const timeout = window.setTimeout(() => request.abort(), 15000);
+    async function list<T>(url: string) {
+      try {
+        const rows = await fetchJson<T[]>(url, { signal: request.signal, cache: "no-store" });
+        return Array.isArray(rows) ? rows : null;
+      } catch {
+        return null;
+      }
+    }
     try {
-      // Tiket siap antar (tab Siap Antar, per lantai). Gagal memuat → null: daftar lama tetap.
       const [tb, sr, tk] = await Promise.all([
-        fetchJson<TableLiveRow[]>("/api/waiter/tables"),
-        // Gagal memuat panggilan → null: daftar lama tetap tampil (dulu dikosongkan lalu semua
-        // panggilan lama muncul lagi sebagai "baru" + bunyi/toast ganda saat sinkron berikutnya).
-        fetchJson<ServiceRequest[]>("/api/waiter/service-requests").catch(() => null),
-        fetchJson<KitchenOrder[]>("/api/waiter/tickets?status=ready").catch(() => null),
+        list<TableLiveRow>("/api/waiter/tables"),
+        list<ServiceRequest>("/api/waiter/service-requests"),
+        list<KitchenOrder>("/api/waiter/tickets?status=ready"),
       ]);
-      setError(null);
-      setTables(tb);
+      if (request !== inFlightRef.current) return;
+      setMissing({ calls: sr === null, tickets: tk === null });
+      setError(tb === null ? "Data meja belum diperbarui. Periksa koneksi dan coba lagi." : null);
+      if (tb) {
+        setTables(tb);
+        setLastSyncedAt(new Date());
+      }
       if (tk) setReadyTickets(tk);
-      setLastSyncedAt(new Date());
       if (sr === null) return;
       setServiceReqs(sr);
 
@@ -221,10 +234,13 @@ export function WaiterView({ me }: Props) {
 
       hasInitialLoadRef.current = true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal sinkron data waiter.");
+      if (request === inFlightRef.current) setError(err instanceof Error ? err.message : "Gagal sinkron data waiter.");
     } finally {
-      inFlightRef.current = false;
-      if (!silent) setLoading(false);
+      window.clearTimeout(timeout);
+      if (request === inFlightRef.current) {
+        inFlightRef.current = null;
+        setLoading(false);
+      }
     }
   }, [toast]);
 
@@ -249,9 +265,10 @@ export function WaiterView({ me }: Props) {
         }
       } finally {
         setResolvingReq(null);
+        void loadAll(true);
       }
     },
-    [toast],
+    [loadAll, toast],
   );
 
   const deliverTicket = useCallback(
@@ -314,6 +331,8 @@ export function WaiterView({ me }: Props) {
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
+      inFlightRef.current?.abort();
+      inFlightRef.current = null;
       window.clearInterval(id);
       document.removeEventListener("visibilitychange", onVisible);
     };
@@ -698,6 +717,14 @@ export function WaiterView({ me }: Props) {
         </div>
       </div>
 
+      {missing.calls || missing.tickets ? (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#f5a742]/50 bg-[#f5a742]/10 p-3 text-sm">
+          <span>{[missing.calls && "Panggilan meja", missing.tickets && "Siap Antar"].filter(Boolean).join(" dan ")} belum diperbarui. Data yang tampil mungkin sudah berubah.</span>
+          <button type="button" disabled={loading} onClick={() => void loadAll(false)}
+            className="min-h-11 rounded-md bg-white/10 px-3 font-semibold disabled:opacity-60">Perbarui data</button>
+        </div>
+      ) : null}
+
       {serviceReqs.length > 0 ? (
         <section className="space-y-2 rounded-lg border border-[#ff2a3a]/45 bg-[#d11a2a]/10 p-3" aria-label="Panggilan meja">
           <p className="flex items-center gap-2 text-[13px] font-bold text-white">
@@ -751,6 +778,18 @@ export function WaiterView({ me }: Props) {
             type="button"
             role="tab"
             aria-selected={activeBoard === item.key}
+            tabIndex={activeBoard === item.key ? 0 : -1}
+            onKeyDown={(event) => {
+              const tabs = Array.from(event.currentTarget.parentElement!.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+              const index = tabs.indexOf(event.currentTarget);
+              const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 :
+                event.key === "ArrowRight" ? (index + 1) % tabs.length :
+                event.key === "ArrowLeft" ? (index + tabs.length - 1) % tabs.length : -1;
+              if (next < 0) return;
+              event.preventDefault();
+              tabs[next].focus();
+              tabs[next].click();
+            }}
             onClick={() => setActiveBoard(item.key)}
             className={`flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-md px-1 text-[13px] font-bold leading-tight transition ${
               activeBoard === item.key ? "bg-white/12 text-white ring-1 ring-white/25" : "text-garage-dim hover:bg-white/[0.05] hover:text-white"
@@ -769,7 +808,9 @@ export function WaiterView({ me }: Props) {
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
         {activeBoard === "deliver" ? (
-          <WaiterSiapAntar
+          readyTickets.length === 0 && (missing.tickets || loading) ? (
+            <p role="status" className="p-4">{loading ? "Memuat pesanan siap antar…" : "Daftar pesanan siap antar belum tersedia."}</p>
+          ) : <WaiterSiapAntar
             tickets={readyTickets}
             meId={me.user.id}
             now={lastSyncedAt}
@@ -975,7 +1016,9 @@ export function WaiterView({ me }: Props) {
               </div>
               <span className="font-mono text-2xl font-black text-[#ffd08a]">{billRequests}</span>
             </div>
-            {billedTables.length === 0 ? (
+            {billedTables.length === 0 && (error || loading) ? (
+              <p role="status">{loading ? "Memuat tagihan…" : "Data tagihan belum tersedia."}</p>
+            ) : billedTables.length === 0 ? (
               <EmptyState title="Belum ada tagihan" body="Meja yang punya bill akan tampil di sini." />
             ) : (
               <ul className="space-y-2">
@@ -1036,7 +1079,7 @@ export function WaiterView({ me }: Props) {
               {urgentTables.length > 6 ? (
                 <p className="text-[12px] text-garage-dim">+{urgentTables.length - 6} meja lain perlu perhatian.</p>
               ) : null}
-              {urgentTables.length === 0 ? (
+              {urgentTables.length === 0 && !error && !loading ? (
                 <EmptyState title="Lantai terkendali" body="Belum ada meja yang perlu prioritas." />
               ) : null}
             </div>

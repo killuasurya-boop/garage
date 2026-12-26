@@ -32,7 +32,10 @@ test("Manajer: akses menu dan tab mitra dengan keyboard", async ({ page }) => {
   await page.goto("/os");
   await expect(page.locator('[data-module-nav-item="partners"]')).toBeVisible({ timeout: 60000 });
   await expect(page.locator('[data-module-nav-item="company-control"]')).toHaveCount(0);
+  // The tab markup is server-rendered. Wait for DeskManage's mount effect before keyboard input.
+  const mounted = page.waitForRequest("**/api/partners/product-submissions", { timeout: 60000 });
   await page.locator('[data-module-nav-item="partners"]').click();
+  await mounted;
   await expect(page.getByRole("tab", { name: "Kelola Mitra" })).toHaveAttribute("aria-selected", "true");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("tab", { name: "Kelola Mitra" }).press("Home");
@@ -153,28 +156,105 @@ test("Owner: sinyal tab kedua, koneksi putus, 503, pemulihan dan akun berubah", 
   });
   const gate = page.getByRole("dialog", { name: "Akses Garage OS" });
   const retry = gate.getByRole("button", { name: "Periksa lagi" });
-  await page.route("**/api/me", route => route.abort("internetdisconnected"));
-  await notify();
-  await expect(gate).toContainText("Koneksi terputus");
-  await page.unroute("**/api/me");
-  await page.route("**/api/me", route => route.fulfill({ status: 503, json: {} }));
-  await retry.click();
-  await expect(gate).toContainText("Layanan belum");
-  await page.unroute("**/api/me");
-  const recovered = page.waitForResponse("**/api/me");
-  await retry.click();
-  expect((await recovered).status()).toBe(200);
-  await expect(gate).toBeHidden({ timeout: 30000 });
-  await expect(page).toHaveURL(/\/os$/);
+  await page.bringToFront();
+  let phase = "offline";
   await page.route("**/api/me", async route => {
+    if (phase === "offline") return route.abort("internetdisconnected");
+    if (phase === "unavailable") return route.fulfill({ status: 503, json: {} });
+    if (phase === "recovered") return route.continue();
     const response = await route.fetch();
     const body = await response.json();
     body.data.user.id = "different-test-user";
     await route.fulfill({ json: body });
   });
   await notify();
+  await expect(gate).toContainText("Koneksi terputus");
+  phase = "unavailable";
+  await retry.click();
+  await expect(gate).toContainText("Layanan belum");
+  phase = "recovered";
+  const [recovered] = await Promise.all([page.waitForResponse("**/api/me"), retry.click()]);
+  expect(recovered.status()).toBe(200);
+  await expect(gate).toBeHidden({ timeout: 30000 });
+  await expect(page).toHaveURL(/\/os$/);
+  phase = "changed";
+  await notify();
   await expect(gate).toContainText("Akun, peran atau outlet berubah");
   await page.keyboard.press("Escape");
   await expect(gate).toBeVisible();
   check();
+});
+
+test("Bar dan Dapur: kembali ke Keuangan dan pulihkan pencarian di sesi yang sama", async ({ page }) => {
+  const check = failOnPageErrors(page);
+  await login(page, "owner@garage.id");
+  await page.goto("/os");
+  const kitchen = page.locator('[data-module-nav-item="kitchen"]');
+  await page.locator('[data-module-nav-item="finance"]').click({ timeout: 60000 });
+  await expect(page).toHaveURL(/module=finance/);
+  await kitchen.click();
+  const search = page.getByRole("searchbox", { name: "Cari order, meja, atau nomor antrean" });
+  const area = page.getByRole("combobox", { name: /^Area/ });
+  await area.selectOption("Bar", { timeout: 60000 });
+  await search.fill("uji-antrean");
+  await page.getByRole("button", { name: "Menu lainnya", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Kembali ke halaman sebelumnya" }).click();
+  await expect(page).toHaveURL(/module=finance$/);
+  await kitchen.click();
+  await expect(search).toHaveValue("uji-antrean");
+  await expect(area).toHaveValue("Bar");
+  await expect(page).toHaveURL(/module=kitchen$/);
+  await area.selectOption("Food");
+  await search.press("Escape");
+  await expect(search).toHaveValue("");
+  await page.goBack();
+  await expect(page).toHaveURL(/module=finance$/);
+  check();
+});
+
+test("Waiter: gangguan tiket tidak berarti antrean kosong, tab dan filter tetap aktif", async ({ page, context }) => {
+  await login(page, "waiter@garage.id");
+  const waiter = await context.newPage();
+  await page.close();
+  const check = failOnPageErrors(waiter);
+  // Establish the real test account can read both lists before injecting the outage.
+  for (const path of ["/api/waiter/service-requests", "/api/waiter/tickets?status=ready"]) {
+    const response = await waiter.request.get(path, { timeout: 60000 });
+    expect(response.status(), path).toBe(200);
+    expect(Array.isArray((await response.json()).data), path).toBe(true);
+  }
+  await waiter.setViewportSize({ width: 390, height: 844 });
+  await waiter.route("**/api/waiter/tickets?status=ready", route => route.fulfill({ status: 503, json: {} }));
+  await waiter.goto("/os?module=waiter");
+  const tables = waiter.getByRole("tab", { name: "Peta meja" });
+  const ready = waiter.getByRole("tab", { name: /Siap Antar/ });
+  const retry = waiter.getByRole("button", { name: "Perbarui data" });
+  await expect(retry).toBeVisible({ timeout: 60000 });
+  const filter = waiter.getByRole("button", { name: /^Perlu bersih/ }).first();
+  await filter.click();
+  await tables.press("ArrowRight");
+  await expect(ready).toBeFocused();
+  await expect(waiter.getByText("Daftar pesanan siap antar belum tersedia.")).toBeVisible();
+  await expect(waiter.getByText("Belum ada pesanan siap antar")).toHaveCount(0);
+  await waiter.unroute("**/api/waiter/tickets?status=ready");
+  const tickets = waiter.waitForResponse("**/api/waiter/tickets?status=ready");
+  const calls = waiter.waitForResponse("**/api/waiter/service-requests");
+  await retry.click();
+  expect((await tickets).status(), "tickets").toBe(200);
+  expect((await calls).status(), "calls").toBe(200);
+  await expect(retry).toBeHidden({ timeout: 30000 });
+  await expect(ready).toHaveAttribute("aria-selected", "true");
+  await ready.press("Home");
+  await expect(filter).toHaveAttribute("aria-pressed", "true");
+  check();
+});
+
+test("Event: alamat pemeriksaan kesehatan merespons HTML tanpa pengalihan", async ({ request }) => {
+  const path = "/event/gigs-akhir-tahun-2026";
+  const slash = await request.get(path + "/", { maxRedirects: 0 });
+  expect(slash.status()).toBe(308);
+  expect(new URL(slash.headers().location, slash.url()).href).toBe(new URL(path, slash.url()).href);
+  const canonical = await request.get(path, { maxRedirects: 0 });
+  expect(canonical.status()).toBe(200);
+  expect(canonical.headers()["content-type"]).toContain("text/html");
 });

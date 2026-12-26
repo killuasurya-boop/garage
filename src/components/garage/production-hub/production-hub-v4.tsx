@@ -657,7 +657,6 @@ export function ProductionHubV4({
       hint: sync.ageSeconds === null ? "belum pernah" : `${sync.ageSeconds} dtk lalu`,
       tone: sync.state === "connected" ? "text-[var(--phv4-success)]" : sync.state === "offline" ? "text-[var(--phv4-critical)]" : "text-[var(--phv4-sync)]",
       icon: RefreshCw,
-      onClick: () => void load(),
     },
   ];
   const kpiStrip = (
@@ -675,8 +674,8 @@ export function ProductionHubV4({
         const cls = "min-w-[86px] flex-1 rounded-[8px] border border-[var(--phv4-border)] bg-[var(--phv4-bg2)] px-2 py-1.5 text-left md:min-w-[112px] md:px-2.5";
         return (
           <li key={cell.key} className="flex min-w-[86px] flex-1 md:min-w-[112px]">
-            {cell.onClick ? (
-              <button type="button" onClick={cell.onClick} className={`${cls} hover:border-white/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white`}>
+            {cell.key === "sync" || cell.onClick ? (
+              <button type="button" onClick={cell.key === "sync" ? () => void load() : cell.onClick} className={`${cls} hover:border-white/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white`}>
                 {body}
               </button>
             ) : (

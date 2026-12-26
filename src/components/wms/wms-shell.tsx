@@ -1,5 +1,6 @@
 "use client";
 
+import { previousStaffEntry } from "@/lib/staff-history";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -354,6 +355,13 @@ export function WmsShell({
             {/* Kembali ke Garage OS (keluar dari sub-app WMS) */}
             <Link
               href="/os"
+              onClick={(event) => {
+                if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                if (previousStaffEntry()) {
+                  event.preventDefault();
+                  window.history.back();
+                }
+              }}
               className="flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-md border border-[#E8E8E8] bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#111111] hover:bg-[#F8F9FB]"
               title="Kembali ke Garage OS"
               aria-label="Kembali ke Garage OS"

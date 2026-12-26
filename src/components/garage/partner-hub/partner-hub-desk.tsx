@@ -4,6 +4,8 @@
 // Keuangan Mitra (kasir/Owner/Manajer), Kelola Mitra (Owner/Manajer). Tanpa blur berat (DEC-17).
 
 import { useEffect, useState } from "react";
+import { useStaffPageContext } from "../use-staff-detail";
+import { previousStaffEntry } from "@/lib/staff-history";
 import { ArrowLeft } from "lucide-react";
 
 import { GarageBrandLogo } from "@/components/garage/member-auth/garage-brand-logo";
@@ -31,6 +33,7 @@ export function PartnerHubDesk({
   /** Pemegang uang (kasir/Owner/Manajer): menyerahkan take away & menyelesaikan bill item ditolak. */
   canHandleMoney?: boolean;
 }) {
+  useStaffPageContext("/partners");
   const viewer = { userId, canHandleMoney, isManager: role === "Owner" || role === "Manajer" };
   const tabs: Array<{ id: TabId; label: string }> = [
     { id: "orders", label: "Pesanan Mitra" },
@@ -51,7 +54,13 @@ export function PartnerHubDesk({
     <main className="min-h-dvh bg-[#0b0b0d] pb-12 text-[#f4f4f5]">
       <header className="border-b border-[#2a2a30] bg-[#111114] px-4 py-3">
         <div className="mx-auto flex max-w-7xl items-center gap-4">
-          <a href={role === "Kasir" ? "/pos" : "/os"} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#3a3a42] px-3 text-sm text-[#e4e4e8] hover:bg-white/5">
+          <a href={role === "Kasir" ? "/pos" : "/os"} onClick={(event) => {
+            if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            if (previousStaffEntry()) {
+              event.preventDefault();
+              window.history.back();
+            }
+          }} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#3a3a42] px-3 text-sm text-[#e4e4e8] hover:bg-white/5">
             <ArrowLeft className="size-4" /> Kembali
           </a>
           <div className="w-28 shrink-0">
@@ -82,7 +91,10 @@ export function PartnerHubDesk({
               type="button"
               role="tab"
               aria-selected={tab === t.id}
-              onClick={() => setTab(t.id)}
+              onClick={() => {
+                setTab(t.id);
+                window.history.replaceState({}, "", "/partners?tab=" + t.id);
+              }}
               className={`min-h-11 shrink-0 rounded-lg border px-4 text-sm font-bold transition-colors ${tab === t.id ? "border-[#ff5a66] bg-[#d11a2a] text-white" : "border-[#3a3a42] bg-white/[0.04] text-[#e4e4e8] hover:bg-white/10"}`}
             >
               {t.label}

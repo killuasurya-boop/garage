@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useStaffDetail } from "./use-staff-detail";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   Banknote,
@@ -315,6 +317,8 @@ export function CashierShiftReport({
   const [history, setHistory] = useState<SessionListItem[]>([]);
   const [loadingList, setLoadingList] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
+  const incidentRequested = useRef(initialTab === "incident");
+  const [listTab, setListTab] = useState(initialTab === "incident" ? "active" : initialTab);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dailyDate, setDailyDate] = useState(todayDateKey);
   const [dailyReport, setDailyReport] = useState<DailyShiftReport | null>(null);
@@ -335,7 +339,10 @@ export function CashierShiftReport({
       setActive(activeRes.session);
       setHistory(historyRes.rows);
       // Dari POS "Catatan Kejadian": langsung buka detail shift aktif.
-      if (initialTab === "incident" && activeRes.session) setSelectedId((current) => current ?? activeRes.session!.id);
+      if (incidentRequested.current && activeRes.session) {
+        incidentRequested.current = false;
+        setSelectedId(activeRes.session.id);
+      }
     } catch (error) {
       setListError(
         error instanceof Error ? error.message : "Gagal memuat data shift.",
@@ -343,7 +350,7 @@ export function CashierShiftReport({
     } finally {
       setLoadingList(false);
     }
-  }, [initialTab]);
+  }, []);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial fetch on mount
@@ -400,6 +407,7 @@ export function CashierShiftReport({
   const [closingRow, setClosingRow] = useState<ClosableShift | null>(null);
   const [qrisRow, setQrisRow] = useState<DailyShiftReport["rows"][number] | null>(null);
 
+  const detail = useStaffDetail("/shift", setSelectedId, loadList);
   if (selectedId) {
     return (
       <ShiftDetailView
@@ -407,10 +415,7 @@ export function CashierShiftReport({
         blindOpenShift={blindOpenShift}
         canSupervise={canSupervise}
         isOwner={isOwner}
-        onBack={() => {
-          setSelectedId(null);
-          void loadList();
-        }}
+        onBack={detail.close}
       />
     );
   }
@@ -444,7 +449,10 @@ export function CashierShiftReport({
         </Card>
       )}
 
-      <Tabs defaultValue={initialTab ?? (active ? "active" : "history")} className="min-w-0 space-y-4">
+      <Tabs value={listTab ?? (active ? "active" : "history")} onValueChange={(value) => {
+          setListTab(value);
+          if (location.pathname === "/shift") window.history.replaceState({}, "", "/shift?tab=" + encodeURIComponent(value));
+        }} className="min-w-0 space-y-4">
         <TabsList className="h-auto max-w-full flex-wrap justify-start">
           <TabsTrigger value="active">Sesi Aktif</TabsTrigger>
           <TabsTrigger value="history">Riwayat ({history.length})</TabsTrigger>
@@ -486,7 +494,7 @@ export function CashierShiftReport({
             <SessionCard
               session={active}
               blindOpenShift={blindOpenShift}
-              onOpen={() => setSelectedId(active.id)}
+              onOpen={() => detail.open(active.id)}
             />
           )}
         </TabsContent>
@@ -511,7 +519,7 @@ export function CashierShiftReport({
                 key={s.id}
                 session={s}
                 blindOpenShift={blindOpenShift}
-                onOpen={() => setSelectedId(s.id)}
+                onOpen={() => detail.open(s.id)}
               />
             ))
           )}
@@ -526,7 +534,7 @@ export function CashierShiftReport({
               loading={dailyLoading}
               error={dailyError}
               onRefresh={() => void loadDailyReport()}
-              onOpenSession={setSelectedId}
+              onOpenSession={detail.open}
               onApproveShift={(sessionId) => void approveShift(sessionId)}
               approvingShiftId={approvingShiftId}
               onCloseShift={setClosingRow}

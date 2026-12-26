@@ -2273,10 +2273,11 @@ export function PosView({
     };
   }, []);
 
+  const [retailRisk, setRetailRisk] = useState<"busy" | "cart" | null>(null);
   const exitMessage = posExitMessage(
-    paymentPending || finalizePending || shiftPending || shiftHandoverPending,
+    paymentPending || finalizePending || shiftPending || shiftHandoverPending || retailRisk === "busy",
     paymentOpen, cart.length,
-  );
+  ) ?? (retailRisk === "cart" ? "Buka Penjualan Langsung dan selesaikan atau kosongkan keranjang sebelum kembali." : null);
   const canLeavePos = useCallback(() => {
     if (!exitMessage) return true;
     setPosNotice(exitMessage);
@@ -8336,6 +8337,7 @@ export function PosView({
                   qrisImageReady={qrisImageReady}
                   makeKey={makeIdempotencyKey}
                   onCompleted={handleQuickRetailCompleted}
+                  onExitRisk={setRetailRisk}
                   theme={isCashierKiosk ? cashierTheme : undefined}
                   renderComplete={(receipt, startNew, close) => (
                     <PaymentCompletePanel

@@ -2,7 +2,7 @@ import { garageApi, GarageApiError } from "./api-client";
 import type { GarageMe } from "./garage-api-types";
 import { staffAccessTarget } from "./staff-page-failure";
 
-export type ContextIssue = { message: string; target?: string };
+export type ContextIssue = { message: string; target?: string; checking?: boolean };
 
 export function contextIssue(error: unknown, path: string): ContextIssue {
   const status = error instanceof GarageApiError ? error.status : undefined;

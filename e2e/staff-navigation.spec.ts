@@ -104,3 +104,73 @@ test("Mitra: nama sama dan respons detail terlambat", async ({ page }) => {
   await expect(page.locator('a[href="/api/finance/partner-settlements/a/pdf"]')).toHaveCount(0);
   check();
 });
+
+test("Owner: Back menjaga Penjualan Langsung sampai keranjang dikosongkan", async ({ page }) => {
+  const check = failOnPageErrors(page);
+  await login(page, "owner@garage.id");
+  await page.goto("/os");
+  await page.locator('[data-module-nav-item="finance"]').click({ timeout: 60000 });
+  await expect(page).toHaveURL(/module=finance/);
+  await page.locator('[data-module-nav-item="pos"]').click();
+  await page.getByRole("button", { name: /POS tanpa shift/ }).click({ timeout: 60000 });
+  const open = page.getByTestId("quick-retail-open");
+  await open.click();
+  const sale = page.getByRole("dialog");
+  await sale.getByRole("button", { name: "Tambah Mineral" }).first().click();
+  await page.keyboard.press("Escape");
+  await expect(sale).toBeHidden();
+  await page.evaluate(() => new Promise<void>(resolve => {
+    window.addEventListener("popstate", () => resolve(), { once: true });
+    history.back();
+  }));
+  await expect(page).toHaveURL(/module=pos/);
+  await open.click();
+  await expect(sale.getByText("Pesanan (1)")).toBeVisible();
+  await sale.getByTestId("quick-retail-clear").click();
+  await sale.getByTestId("quick-retail-clear-yes").click();
+  await page.keyboard.press("Escape");
+  await expect(sale).toBeHidden();
+  await page.goBack();
+  await expect(page).toHaveURL(/module=finance/);
+  await expect(page.locator('[data-module-nav-item="finance"]')).toBeVisible();
+  check();
+});
+
+test("Owner: sinyal tab kedua, koneksi putus, 503, pemulihan dan akun berubah", async ({ page, context }) => {
+  const check = failOnPageErrors(page);
+  await login(page, "owner@garage.id");
+  await page.goto("/os");
+  await expect(page.locator('[data-module-nav-item="finance"]')).toBeVisible({ timeout: 60000 });
+  const peer = await context.newPage();
+  await peer.goto("/os");
+  await expect(peer.locator('[data-module-nav-item="finance"]')).toBeVisible({ timeout: 60000 });
+  const notify = () => peer.evaluate(() => {
+    const channel = new BroadcastChannel("garage-staff-context");
+    channel.postMessage("check");
+    channel.close();
+  });
+  const gate = page.getByRole("dialog", { name: "Akses Garage OS" });
+  const retry = gate.getByRole("button", { name: "Periksa lagi" });
+  await page.route("**/api/me", route => route.abort("internetdisconnected"));
+  await notify();
+  await expect(gate).toContainText("Koneksi terputus");
+  await page.unroute("**/api/me");
+  await page.route("**/api/me", route => route.fulfill({ status: 503, json: {} }));
+  await retry.click();
+  await expect(gate).toContainText("Layanan belum");
+  await page.unroute("**/api/me");
+  await retry.click();
+  await expect(gate).toBeHidden({ timeout: 30000 });
+  await expect(page).toHaveURL(/\/os$/);
+  await page.route("**/api/me", async route => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.data.user.id = "different-test-user";
+    await route.fulfill({ json: body });
+  });
+  await notify();
+  await expect(gate).toContainText("Akun, peran atau outlet berubah");
+  await page.keyboard.press("Escape");
+  await expect(gate).toBeVisible();
+  check();
+});

@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, Banknote, Minus, Package, Plus, QrCode, ScanLine, ShoppingBag, Star, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -57,6 +57,7 @@ export function PosQuickRetail({
   qrisImageReady,
   makeKey,
   onCompleted,
+  onExitRisk,
   renderComplete,
   theme,
 }: {
@@ -70,6 +71,7 @@ export function PosQuickRetail({
   qrisImagePath: string;
   qrisImageReady: boolean;
   makeKey: () => string;
+  onExitRisk?: (risk: "busy" | "cart" | null) => void;
   onCompleted: (result: OrderCreateResponse) => Promise<void> | void;
   renderComplete: (receipt: OrderReceipt, startNew: () => void, close: () => void) => ReactNode;
 }) {
@@ -143,6 +145,13 @@ export function PosQuickRetail({
   const referenceMissing = tender === "QRIS" && settings.qrisReferenceRequired && !normalizePaymentReference(reference);
   const canPay = shiftOpen && cartLines.length > 0 && total > 0 && !busy && !cashShort && !referenceMissing &&
     (tender === "Cash" ? cashAllowed : qrisImageReady);
+
+  // Escape hides the dialog but keeps the sale alive. Protect it until cleared or paid.
+  const exitRisk = busy ? "busy" : lines.length ? "cart" : null;
+  useLayoutEffect(() => {
+    onExitRisk?.(exitRisk);
+    return () => onExitRisk?.(null);
+  }, [exitRisk, onExitRisk]);
 
   function resetSale() {
     setLines([]);

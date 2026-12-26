@@ -11,12 +11,17 @@ export function useStaffContextGuard(me?: GarageMe) {
     request.current?.abort();
     setIssue(problem);
   }, []);
+  // Bootstrap refreshes can replace the profile object mid-check. Only a
+  // change of identity, outlet, role or workstation invalidates that check.
+  const profile = useRef(me);
+  useLayoutEffect(() => { profile.current = me; }, [me]);
   const verify = useCallback(() => {
+    const me = profile.current;
     if (!me) return;
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
-    setIssue({ message: "Memeriksa akun dan outlet…" });
+    setIssue({ message: "Memeriksa akun dan outlet…", checking: true });
     const timeout = window.setTimeout(() => {
       controller.abort();
       if (request.current === controller) setIssue({ message: "Waktu pemeriksaan habis. Coba lagi." });
@@ -30,10 +35,11 @@ export function useStaffContextGuard(me?: GarageMe) {
         if (!controller.signal.aborted) setIssue({ message: "Pemeriksaan akses gagal." });
       })
       .finally(() => window.clearTimeout(timeout));
-  }, [me]);
+  }, []);
 
+  const userId = me?.user.id;
   useEffect(() => {
-    if (!me) return;
+    if (!userId) return;
     const onVisible = () => { if (!document.hidden) verify(); };
     const onShow = (event: PageTransitionEvent) => { if (event.persisted) verify(); };
     let channel: BroadcastChannel | undefined;
@@ -51,7 +57,7 @@ export function useStaffContextGuard(me?: GarageMe) {
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("pageshow", onShow);
     };
-  }, [me, verify]);
+  }, [userId, me?.outlet.id, me?.role, me?.workstation, verify]);
 
   return { issue, block, verify };
 }
@@ -71,9 +77,9 @@ export function StaffContextGate({ issue, retry }: { issue: ContextIssue; retry:
       <h2 id="staff-access-title" className="text-lg font-bold">Akses Garage OS</h2>
       <p role="status" className="mt-2 text-sm">{issue.message}</p>
       <p className="my-4 text-sm text-zinc-300">Jika pembayaran sedang diproses, cek statusnya sebelum mengulang.</p>
-      <button type="button" className="min-h-11 rounded-lg bg-red-700 px-5 font-bold"
+      <button type="button" disabled={issue.checking} className="min-h-11 rounded-lg bg-red-700 px-5 font-bold disabled:opacity-60"
         onClick={() => issue.target ? window.location.replace(issue.target) : retry()}>
-        {issue.target ? "Lanjutkan" : "Periksa lagi"}
+        {issue.checking ? "Memeriksa…" : issue.target ? "Lanjutkan" : "Periksa lagi"}
       </button>
     </dialog>
   );

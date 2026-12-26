@@ -1914,7 +1914,7 @@ export function PosView({
         setCustomerOrdersLoading(false);
       }
     }
-  }, [cashierPosSettings.qrSoundMode, playQrOrderNotificationSound, settings.qrSoundOn]);
+  }, [cashierPosSettings.qrSoundMode, playQrOrderNotificationSound, settings.qrSoundOn, setSelectedCustomerOrderId]);
 
   // Tagihan Belum Bayar: dimuat berkala (60 dtk) + saat antrean QR berubah, supaya badge & pengingat akurat.
   useEffect(() => {
@@ -2306,7 +2306,11 @@ export function PosView({
   }, [cart, reloadScope, signOutPending, shiftPending, shiftHandoverPending, paymentPending, finalizePending, cartSplitOpen]);
 
   // Once the cashier starts another sale the old offer must never reappear.
-  if (cart.length && recovery && !recovery.value.review) setRecovery(null);
+  useEffect(() => {
+    if (!cart.length || !recovery || recovery.value.review) return;
+    const timer = window.setTimeout(() => setRecovery(null), 0);
+    return () => window.clearTimeout(timer);
+  }, [cart.length, recovery]);
   const recovered = recovery?.scope === reloadScope ? recovery.value : null;
   function inspectRecovery() {
     if (!recovered) return;

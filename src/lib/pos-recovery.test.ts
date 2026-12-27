@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { saveForReload, takeReload } from "./pos-recovery";
+import { keepReloadOffer, saveForReload, takeReload, takeReloadOffer } from "./pos-recovery";
 import { confirmedSale, saleContext } from "./pos-offline-rules";
 import { markAttemptAfterError } from "./idempotency-client";
 
@@ -31,6 +31,27 @@ it("requires matching shift and a reload, with no fallback to another account", 
   session("back_forward");
   saveForReload("one", [item], false);
   expect(takeReload("one")).toBeNull();
+});
+it("dua kali reload mempertahankan tawaran tanpa memperpanjang umur atau mengganti shift", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  session();
+  saveForReload("one", [item], false);
+  const offer = takeReloadOffer("one")!;
+  vi.setSystemTime(Date.now() + 300000);
+  keepReloadOffer("two", offer);
+  expect(takeReload("two")).toBeNull();
+  keepReloadOffer("one", offer);
+  const again = takeReloadOffer("one")!;
+  expect(again).toEqual(offer);
+  vi.setSystemTime(Date.now() + 301000);
+  keepReloadOffer("one", again);
+  expect(takeReload("one")).toBeNull();
+});
+it("transaksi belum pasti tetap hanya peringatan setelah reload kedua", () => {
+  session();
+  saveForReload("one", [item], true);
+  keepReloadOffer("one", takeReloadOffer("one")!);
+  expect(takeReload("one")).toEqual({ review: true });
 });
 it("expires old selections", () => {
   vi.useFakeTimers({ toFake: ["Date"] });

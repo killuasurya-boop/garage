@@ -86,7 +86,27 @@ describe("tunai offline", () => {
 
     const replay = await svc.createOrder(body, as("Kasir"), { requestKey: `${USER}:off-0001`, offlineSync: true });
     expect(replay.orderId).toBe(created.orderId);
+    const another = as("Kasir");
+    another.profile.outlet.id = "00000000-0000-4000-8000-000000000000";
+    await expect(svc.createOrder(body, another, { requestKey: `${USER}:off-0001` }))
+      .rejects.toMatchObject({ code: "IDEMPOTENCY_MISMATCH" });
     expect((await openSession()).expectedCash).toBe(before + 40_000);
+  });
+
+  it("tab shift lama tidak dapat mencatat pembayaran online ke laci baru", async () => {
+    const session = await openSession();
+    const body = { orderType: "takeaway", paymentMethod: "Cash", cashReceived: 20000,
+      items: [{ itemId: "itm-coffee", variantId: "reg", qty: 1 }] };
+    const requestKey = USER + ":old-shift";
+    await expect(svc.createOrder(body, as("Kasir"), {
+      expectedShift: "00000000-0000-4000-8000-000000000000", requestKey,
+    })).rejects.toMatchObject({ code: "POS_SHIFT_CONFLICT" });
+    expect((await openSession()).expectedCash).toBe(session.expectedCash);
+    expect(await rowsWhere(t.schema.orders, t.schema.orders.clientRequestKey, requestKey)).toHaveLength(0);
+    const result = await svc.createOrder(body, as("Kasir"), { expectedShift: session.id, requestKey });
+    const replay = await svc.createOrder(body, as("Kasir"), { expectedShift: "stale", requestKey });
+    expect(replay.orderId).toBe(result.orderId);
+    expect((await openSession()).expectedCash).toBe(session.expectedCash + 20000);
   });
 
   it("shift saat jual berbeda/tutup → ditolak permanen, laci tidak berubah", async () => {

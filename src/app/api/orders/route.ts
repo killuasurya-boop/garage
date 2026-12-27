@@ -133,7 +133,7 @@ export async function POST(request: Request) {
   // hasil lama dari memori — diteruskan ke service yang menolaknya (IDEMPOTENCY_MISMATCH).
   const cache = idempotencyKey
     ? checkIdempotency<CreateOrderResult>(
-        `orders-create:${session.data.user.id}:${posOrderFingerprint(body.data)}`,
+        `orders-create:${session.data.profile.outlet.id}:${session.data.user.id}:${posOrderFingerprint(body.data)}`,
         idempotencyKey,
         15 * 60_000,
       )
@@ -162,6 +162,7 @@ export async function POST(request: Request) {
     // tetap mengembalikan order yang sama.
     const result = await createOrder(body.data, session.data, {
       offlineSync,
+      expectedShift: request.headers.get("x-garage-pos-shift") ?? undefined,
       requestKey: idempotencyKey ? `${session.data.user.id}:${idempotencyKey}` : undefined,
     });
     if (cache?.kind === "miss") cache.commit(result);

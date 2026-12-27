@@ -17,10 +17,11 @@ import { triggerSyncNow } from "@/lib/pos-offline-sync";
 export function PosOfflineBanner({ status, context }: { status: PosOfflineStatus; context?: string }) {
   const { online, pendingCount, queue, refresh } = status;
   const [showReview, setShowReview] = useState(false);
-  const own = queue.filter(row => !row.context || row.context === context);
-  const elsewhere = queue.length - own.length;
+  const own = queue.filter(row => !!context && row.context === context && row.status !== "synced");
+  const unknown = queue.filter(row => !row.context && row.status !== "synced").length;
+  const elsewhere = pendingCount - own.length - unknown;
   const needsReview = own.filter((row) => row.status === "failed" && row.permanent);
-  const waiting = pendingCount - needsReview.length - elsewhere;
+  const waiting = own.length - needsReview.length;
 
   if (online && pendingCount === 0) return null;
 
@@ -39,6 +40,7 @@ export function PosOfflineBanner({ status, context }: { status: PosOfflineStatus
           {online ? <Wifi className="size-4 shrink-0" aria-hidden /> : <CloudOff className="size-4 shrink-0" aria-hidden />}
           <span className="font-bold">{online ? "Online" : "Offline"}</span>
           <span>
+            {unknown > 0 && `${unknown} transaksi lama tanpa identitas akun. Hubungi Owner untuk mencocokkan struk. Jangan tagih ulang atau hapus data perangkat. `}
             {elsewhere > 0 && `${elsewhere} transaksi menunggu akun dan outlet asal. `}
             {online
               ? (waiting ? `${waiting} penjualan menunggu konfirmasi server. Jangan tagih ulang.` : "")
@@ -47,13 +49,13 @@ export function PosOfflineBanner({ status, context }: { status: PosOfflineStatus
                 : "Tetap bisa jual Tunai atau QRIS statis (cek mutasi nanti). Jangan muat ulang halaman."}
           </span>
         </p>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {needsReview.length ? (
             <Button
               type="button"
               variant="outline"
               size="sm"
-              className="h-8 gap-1 border-[#d11a2a]/60 bg-[#d11a2a]/12 px-2 text-xs font-bold text-[#ffd0c8]"
+              className="min-h-11 gap-1 border-[#d11a2a]/60 bg-[#d11a2a]/12 px-2 text-xs font-bold text-[#ffd0c8]"
               onClick={() => setShowReview((value) => !value)}
               aria-expanded={showReview}
               data-testid="pos-offline-review-toggle"
@@ -71,7 +73,7 @@ export function PosOfflineBanner({ status, context }: { status: PosOfflineStatus
                 triggerSyncNow();
                 window.setTimeout(refresh, 800);
               }}
-              className="h-8 gap-1 border-[#f5a742]/60 bg-[#f5a742]/12 px-2 text-xs font-bold text-[#ffd79a]"
+              className="min-h-11 gap-1 border-[#f5a742]/60 bg-[#f5a742]/12 px-2 text-xs font-bold text-[#ffd79a]"
             >
               <RefreshCw className="size-3.5" aria-hidden />
               Sinkron sekarang
@@ -80,7 +82,7 @@ export function PosOfflineBanner({ status, context }: { status: PosOfflineStatus
         </div>
       </div>
       {showReview && needsReview.length ? (
-        <ul className="mt-2 space-y-1.5 border-t border-current/20 pt-2" data-testid="pos-offline-review-list">
+        <ul className="mt-2 max-h-[35svh] space-y-1.5 overflow-y-auto break-words border-t border-current/20 pt-2" data-testid="pos-offline-review-list">
           {needsReview.map((row) => (
             <li key={row.id} className="text-[13px] leading-5">
               <span className="font-mono font-semibold">{row.offlineNo ?? row.id.slice(0, 8)}</span>

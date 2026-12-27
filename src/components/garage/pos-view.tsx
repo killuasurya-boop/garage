@@ -281,7 +281,7 @@ import type { BestsellerRow } from "@/lib/pos-insights";
 import { stepBackInKiosk } from "@/lib/pos-panel-navigation";
 import { countPending, enqueueOrder } from "@/lib/pos-offline-queue";
 import { menuPriceSummary, posVariantPrice } from "@/lib/pos-menu-price";
-import { takeReload, saveForReload, type Recovery } from "@/lib/pos-recovery";
+import { takeReloadOffer, keepReloadOffer, saveForReload, type ReloadOffer } from "@/lib/pos-recovery";
 import { saleContext, confirmedSale, makeOfflineNo, OFFLINE_RECEIPT_NOTE, offlineSaleBlockReason } from "@/lib/pos-offline-rules";
 import { usePosOfflineStatus } from "@/lib/pos-offline-status";
 import { setPosSyncListener, startSyncWorker, stopSyncWorker } from "@/lib/pos-offline-sync";
@@ -427,7 +427,7 @@ export function PosView({
   const saleOwner = saleContext(me.user.id, me.outlet.id);
   const reloadScope = cashSession.id && cashSession.status === "open"
     ? JSON.stringify([saleOwner, cashSession.id]) : "";
-  const [recovery, setRecovery] = useState<{ scope: string; value: Recovery } | null>(null);
+  const [recovery, setRecovery] = useState<ReloadOffer | null>(null);
   const otherCheckout = useRef(false);
   const storageKey = parkingKey(me.user.id, me.outlet.id);
   const [parking, setParking] = useState<{ key: string; orders: ParkedOrder[] } | null>(null);
@@ -2295,8 +2295,7 @@ export function PosView({
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      const value = takeReload(reloadScope);
-      setRecovery(value ? { scope: reloadScope, value } : null);
+      setRecovery(takeReloadOffer(reloadScope));
     }, 0);
     return () => window.clearTimeout(timer);
   }, [reloadScope]);
@@ -2307,11 +2306,15 @@ export function PosView({
       if (event.persisted || signOutPending || shiftPending || shiftHandoverPending) return;
       const review = paymentPending || finalizePending || cartSplitOpen ||
         otherCheckout.current || !!orderAttemptRef.current;
+      if (!review && recovery?.scope === reloadScope && (!cart.length || recovery.value.review)) {
+        keepReloadOffer(reloadScope, recovery);
+        return;
+      }
       saveForReload(reloadScope, cart, review);
     };
     window.addEventListener("pagehide", hide);
     return () => window.removeEventListener("pagehide", hide);
-  }, [cart, reloadScope, signOutPending, shiftPending, shiftHandoverPending, paymentPending, finalizePending, cartSplitOpen]);
+  }, [cart, recovery, reloadScope, signOutPending, shiftPending, shiftHandoverPending, paymentPending, finalizePending, cartSplitOpen]);
 
   // Once the cashier starts another sale the old offer must never reappear.
   useEffect(() => {
@@ -2321,7 +2324,7 @@ export function PosView({
   }, [cart.length, recovery]);
   const recovered = recovery?.scope === reloadScope ? recovery.value : null;
   function inspectRecovery() {
-    if (!recovered) return;
+    if (!recovered || !recovery) return;
     if (recovered.review) {
       openModulePath("/sales-history");
       return;
@@ -2332,6 +2335,12 @@ export function PosView({
     }
     if (!canTransact || locked) {
       setPosNotice("Pastikan shift aktif dan layar kasir terbuka.");
+      return;
+    }
+    const age = currentTimeMs() - recovery.time;
+    if (age < 0 || age > 600000) {
+      setRecovery(null);
+      setPosNotice("Draft sudah kedaluwarsa. Periksa pesanan sebelum memasukkan ulang.");
       return;
     }
     if (!recovered.items.every(line => {
@@ -3752,6 +3761,10 @@ export function PosView({
 
   async function closeShift(payload: CloseShiftPayload) {
     if (shiftInFlight.current) return;
+    if (cart.length || paymentOpen || recovered || retailRisk || orderAttemptRef.current?.uncertain) {
+      setShiftError("Periksa transaksi yang belum selesai. Selesaikan atau parkir keranjang sebelum menutup shift.");
+      return;
+    }
     if (paymentPending || finalizePending || shiftHandoverPending) {
       setShiftError("Tunggu sampai pembayaran atau serah terima selesai.");
       return;
@@ -4346,6 +4359,10 @@ export function PosView({
       return;
     }
     if (paymentPending || !cartLines.length) return;
+    if (shiftOpen && !cashSession.id) {
+      setPaymentError("Identitas shift belum tersedia. Muat ulang POS dan periksa shift sebelum membayar.");
+      return;
+    }
     const effectiveOrderType = overrides.orderType ?? orderType;
     const effectiveCash = overrides.cashReceived ?? cashReceivedValue;
     if (effectiveOrderType === "dine-in" && !selectedTableNumber) {
@@ -4441,7 +4458,8 @@ export function PosView({
     let saved = false;
     try {
       const result = await garageApi.post<OrderCreateResponse>("/api/orders", orderBody, {
-        headers: { "X-Idempotency-Key": attempt.key, "X-Garage-POS-Context": saleOwner },
+        headers: { "X-Idempotency-Key": attempt.key, "X-Garage-POS-Context": saleOwner,
+          "X-Garage-POS-Shift": shiftOpen && cashSession.id ? cashSession.id : "none" },
       });
       if (!confirmedSale({ data: result })) throw new Error("Belum ada konfirmasi order.");
       saved = true;

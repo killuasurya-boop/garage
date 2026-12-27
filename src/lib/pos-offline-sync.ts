@@ -24,6 +24,7 @@ let intervalId: number | null = null;
 let onlineListener: (() => void) | null = null;
 let visibilityListener: (() => void) | null = null;
 let running = false;
+let generation = 0;
 let currentContext: string | undefined;
 let syncedListener: ((count: number) => void) | null = null;
 
@@ -38,9 +39,10 @@ function endpointFor(item: QueuedOrder) {
 
 type SyncStep = "synced" | "failed" | "idle";
 
-async function syncOne(): Promise<SyncStep> {
+async function syncOne(context: string, epoch: number): Promise<SyncStep> {
   if (typeof navigator !== "undefined" && !navigator.onLine) return "idle";
-  const all = (await listQueue()).filter(row => !row.context || row.context === currentContext);
+  const all = (await listQueue()).filter(row => row.context === context);
+  if (epoch !== generation) return "idle";
   const now = Date.now();
   // Item yang ditolak permanen dilewati (tampil di "Perlu ditinjau"); item gagal sementara menunggu jeda backoff.
   const target =
@@ -50,6 +52,10 @@ async function syncOne(): Promise<SyncStep> {
 
   if (!(await markSyncing(target.id, target))) return "idle";
   const attempt = target.attempts + 1;
+  if (epoch !== generation) {
+    await markFailed(target.id, "Masuk kembali dengan akun asal.", false, attempt);
+    return "idle";
+  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 45_000);
   try {
@@ -59,7 +65,7 @@ async function syncOne(): Promise<SyncStep> {
       redirect: "error",
       headers: {
         "Content-Type": "application/json",
-        ...(target.context ? { "X-Garage-POS-Context": target.context } : {}),
+        "X-Garage-POS-Context": context,
         "X-Idempotency-Key": target.id,
         "X-Garage-Offline-Sync": "1",
         // Waktu order dibuat saat offline — server hanya melonggarkan cek
@@ -89,27 +95,38 @@ async function syncOne(): Promise<SyncStep> {
 }
 
 async function syncLoop() {
-  if (running) return;
+  const context = currentContext;
+  const epoch = generation;
+  if (running || !context) return;
   running = true;
   let synced = 0;
   try {
-    await resetStuckSyncing();
+    await resetStuckSyncing(context);
     // Kuras antrean (maks OFFLINE_SYNC_BATCH per putaran); berhenti saat tidak ada yang siap atau jaringan gagal.
     for (let index = 0; index < OFFLINE_SYNC_BATCH; index += 1) {
-      const step = await syncOne();
+      if (epoch !== generation) break;
+      const step = await syncOne(context, epoch);
       if (step === "synced") synced += 1;
       else if (step === "idle") break;
       else if (typeof navigator !== "undefined" && !navigator.onLine) break;
     }
+  } catch {
+    // Penyimpanan tidak tersedia: jangan kirim ulang tanpa klaim. Polling berikutnya mencoba lagi.
   } finally {
     running = false;
-    if (synced > 0) syncedListener?.(synced);
+    if (epoch !== generation) {
+      if (currentContext) void syncLoop();
+    } else if (synced > 0) syncedListener?.(synced);
   }
 }
 
 export function startSyncWorker(context?: string) {
   if (typeof window === "undefined") return;
-  if (intervalId !== null) return; // sudah jalan
+  if (intervalId !== null) {
+    if (currentContext === context) return;
+    stopSyncWorker();
+  }
+  generation++;
   currentContext = context;
   void syncLoop();
   // Polling
@@ -127,6 +144,7 @@ export function startSyncWorker(context?: string) {
 }
 
 export function stopSyncWorker() {
+  generation++;
   currentContext = undefined;
   if (intervalId !== null) {
     clearInterval(intervalId);

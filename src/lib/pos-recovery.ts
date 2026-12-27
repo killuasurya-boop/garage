@@ -16,17 +16,28 @@ function products(items: CartLine[]) {
 
 // Only on pagehide, never a live mirror another tab could clone. No notes,
 // customer, authorization, prices, discounts or payment data.
-export function saveForReload(scope: string, cart: CartLine[], review: boolean) {
+export function saveForReload(scope: string, cart: CartLine[], review: boolean, time = Date.now()) {
   try {
     sessionStorage.removeItem(KEY);
     if (!scope || (!review && !cart.length)) return;
     const value: Recovery = review || !cart.every(valid)
       ? { review: true } : { review: false, items: products(cart) };
-    sessionStorage.setItem(KEY, JSON.stringify({ scope, time: Date.now(), value }));
+    sessionStorage.setItem(KEY, JSON.stringify({ scope, time, value }));
   } catch { /* Storage is optional; never prevent the existing unload warning. */ }
 }
 
+export type ReloadOffer = { scope: string; time: number; value: Recovery };
+
+export function keepReloadOffer(scope: string, offer: ReloadOffer) {
+  if (!scope || scope !== offer.scope) return;
+  saveForReload(scope, offer.value.review ? [] : offer.value.items, offer.value.review, offer.time);
+}
+
 export function takeReload(scope: string): Recovery | null {
+  return takeReloadOffer(scope)?.value ?? null;
+}
+
+export function takeReloadOffer(scope: string): ReloadOffer | null {
   try {
     const raw = sessionStorage.getItem(KEY);
     sessionStorage.removeItem(KEY);
@@ -35,9 +46,9 @@ export function takeReload(scope: string): Recovery | null {
     const { scope: owner, time, value } = JSON.parse(raw);
     const age = Date.now() - time;
     if (scope !== owner || !Number.isFinite(time) || age < 0 || age > MAX_AGE) return null;
-    if (value?.review === true) return { review: true };
+    if (value?.review === true) return { scope, time, value: { review: true } };
     if (value?.review !== false || !Array.isArray(value.items) || !value.items.length ||
         !value.items.every(valid)) return null;
-    return { review: false, items: products(value.items) };
+    return { scope, time, value: { review: false, items: products(value.items) } };
   } catch { return null; }
 }

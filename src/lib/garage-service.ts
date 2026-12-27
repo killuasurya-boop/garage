@@ -12295,14 +12295,15 @@ export function posOrderFingerprint(input: OrderInput) {
 // yang sama persis (struk diambil dari print job receipt) tanpa membuat order baru.
 // Kunci sama + isi berbeda = tolak (dulu diam-diam mengembalikan order lama → penjualan
 // baru tidak tercatat padahal kasir melihat "sukses").
-async function findOrderByRequestKey(requestKey: string, fingerprint?: string) {
+async function findOrderByRequestKey(requestKey: string, garage: GarageSession, fingerprint?: string) {
   const [row] = await getDb()
-    .select({ id: orders.id, fingerprint: orders.clientRequestFingerprint })
+    .select({ id: orders.id, fingerprint: orders.clientRequestFingerprint, outletId: orders.outletId, createdBy: orders.createdBy })
     .from(orders)
     .where(eq(orders.clientRequestKey, requestKey))
     .limit(1);
   if (!row) return null;
-  if (fingerprint && row.fingerprint && row.fingerprint !== fingerprint) {
+  if (row.outletId !== garage.profile.outlet.id || row.createdBy !== garage.user.id ||
+      (fingerprint && row.fingerprint && row.fingerprint !== fingerprint)) {
     throw new IdempotencyMismatchError();
   }
   return row.id;
@@ -12381,12 +12382,12 @@ type CreatedOrderMemberReward = {
 async function createOrderImpl(
   input: OrderInput,
   garage: GarageSession,
-  options: { offlineSync?: boolean; requestKey?: string } = {},
+  options: { expectedShift?: string; offlineSync?: boolean; requestKey?: string } = {},
 ) {
   const requestKey = options.requestKey?.trim() || undefined;
   const fingerprint = requestKey ? posOrderFingerprint(input) : undefined;
   if (requestKey) {
-    const existingId = await findOrderByRequestKey(requestKey, fingerprint);
+    const existingId = await findOrderByRequestKey(requestKey, garage, fingerprint);
     if (existingId) return replayCreatedOrder(existingId);
   }
   try {
@@ -12396,7 +12397,7 @@ async function createOrderImpl(
     // Termasuk kalah di klaim approval diskon (pemenang sudah memakainya) —
     // bila order pemenang ada, kembalikan order itu, bukan error ke kasir.
     if (requestKey) {
-      const existingId = await findOrderByRequestKey(requestKey, fingerprint);
+      const existingId = await findOrderByRequestKey(requestKey, garage, fingerprint);
       if (existingId) return replayCreatedOrder(existingId);
     }
     throw error;
@@ -12412,7 +12413,7 @@ export function isStaleCashSession(openedAt: Date | string, now = new Date()) {
 async function createOrderOnce(
   input: OrderInput,
   garage: GarageSession,
-  options: { offlineSync?: boolean; requestKey?: string; fingerprint?: string },
+  options: { expectedShift?: string; offlineSync?: boolean; requestKey?: string; fingerprint?: string },
 ) {
   const db = getDb();
   const [openCashSession] = await db
@@ -12433,6 +12434,13 @@ async function createOrderOnce(
   // Penjualan offline: uang tunai sudah masuk laci shift saat jual → shift itu harus masih terbuka & milik kasir ini.
   if (input.offline && (input.offline.cashSessionId ?? null) !== (openCashSession?.id ?? null)) {
     throw new OfflineShiftClosedError(input.offline.offlineNo);
+  }
+  const shiftConflict = () => Object.assign(
+    new Error("Shift kasir berubah. Periksa riwayat lalu muat ulang POS sebelum melanjutkan."),
+    { code: "POS_SHIFT_CONFLICT" },
+  );
+  if (options.expectedShift !== undefined && options.expectedShift !== (openCashSession?.id ?? "none")) {
+    throw shiftConflict();
   }
   if (!openCashSession && !ownerNoShift) {
     throw new Error("Open shift wajib dilakukan sebelum transaksi POS.");
@@ -12733,6 +12741,17 @@ async function createOrderOnce(
 
   let tableJoinCode: string | null = null;
   const created = await db.transaction(async (tx) => {
+    // Shift dapat ditutup oleh tab lain selama validasi harga. Kunci sebelum efek pembayaran.
+    if (openCashSession && (options.expectedShift !== undefined || input.offline)) {
+      const [active] = await tx.select({ id: cashSessions.id }).from(cashSessions)
+        .where(and(eq(cashSessions.id, openCashSession.id), eq(cashSessions.status, "open"),
+          eq(cashSessions.openedBy, garage.user.id), eq(cashSessions.outletId, garage.profile.outlet.id)))
+        .for("update");
+      if (!active) {
+        if (input.offline) throw new OfflineShiftClosedError(input.offline.offlineNo);
+        throw shiftConflict();
+      }
+    }
     // Satu pembayaran QRIS/transfer = satu order (referensi dicek ganda).
     if (tender.uniqueReferences.length) {
       await assertPaymentReferencesUnused(tx, tender.uniqueReferences);

@@ -79,7 +79,7 @@ export async function POST(request: Request) {
   }
   // Sidik isi di scope cache memori: kunci sama + isi berbeda diteruskan ke service (ditolak di sana).
   const bodyHash = createHash("sha256").update(JSON.stringify(body.data)).digest("hex").slice(0, 16);
-  const cache = key ? checkIdempotency<OpenBillResult>(`open-bill:${session.data.user.id}:${bodyHash}`, key) : null;
+  const cache = key ? checkIdempotency<OpenBillResult>(`open-bill:${session.data.profile.outlet.id}:${session.data.user.id}:${bodyHash}`, key) : null;
   if (cache?.kind === "hit") return ok(cache.result);
   if (cache?.kind === "pending") return fail(409, "OPEN_BILL_IN_PROGRESS", "Tagihan masih diproses.");
 

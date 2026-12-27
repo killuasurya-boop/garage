@@ -56,7 +56,7 @@ export const UNCERTAIN_SUBMIT_MESSAGE =
  */
 export function submitErrorMessage(error: unknown, fallback: string) {
   if (error instanceof Error && "code" in error &&
-      (error.code === "IDEMPOTENCY_MISMATCH" || error.code === "POS_CONTEXT_CHANGED")) return error.message;
+      (error.code === "IDEMPOTENCY_MISMATCH" || error.code === "POS_CONTEXT_CHANGED" || error.code === "POS_SHIFT_CONFLICT")) return error.message;
   if (isUncertainSubmitError(error)) return UNCERTAIN_SUBMIT_MESSAGE;
   return error instanceof Error ? error.message : fallback;
 }

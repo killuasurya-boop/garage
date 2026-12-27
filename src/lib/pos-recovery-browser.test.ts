@@ -33,9 +33,14 @@ it.skipIf(!executablePath)("Chrome POS reload and offline replay across two tabs
         const item = {itemId:"coffee",variantId:"hot",qty:1};
         document.title = JSON.stringify(takeReload("scope"));
         window.addEventListener("pagehide", () => saveForReload("scope", [item], window.review === true));
+        window.other = async () => {
+          await queue.enqueueOrder("legacy", {items:[item]});
+          await queue.enqueueOrder("different-owner", {items:[item]}, {}, {context:"other"});
+        };
+        window.ids = async () => (await queue.listQueue()).map(q => q.id).sort();
         window.seed = () => queue.enqueueOrder("same-attempt", { items:[item] }, {}, {context:"owner"});
         window.start = () => sync.startSyncWorker("owner");
-        window.statusOfSale = async () => (await queue.listQueue())[0]?.status || "empty";
+        window.statusOfSale = async () => (await queue.listQueue()).find(q => q.id === "same-attempt")?.status || "empty";
         window.advance = () => { const base = Date.now(); Date.now = () => base + 61000; sync.triggerSyncNow(); };
       </script>` });
     });
@@ -48,13 +53,17 @@ it.skipIf(!executablePath)("Chrome POS reload and offline replay across two tabs
     await a.evaluate("window.review = true");
     await a.reload();
     expect(JSON.parse(await a.title())).toEqual({ review: true });
+    await a.evaluate("window.other()");
     await a.evaluate("window.seed()");
     await Promise.all([a.evaluate("window.start()"), b.evaluate("window.start()")]);
     await expect.poll(() => a.evaluate("window.statusOfSale()"), { timeout: 5000 }).toBe("failed");
     expect(keys).toEqual(["same-attempt"]);
+    await expect(b.evaluate("window.seed()")).rejects.toThrow(/sudah ada dalam antrean/);
+    expect(await a.evaluate("window.statusOfSale()")).toBe("failed");
     await Promise.all([a.evaluate("window.advance()"), b.evaluate("window.advance()")]);
     await expect.poll(() => a.evaluate("window.statusOfSale()"), { timeout: 5000 }).toBe("empty");
     expect(keys).toEqual(["same-attempt", "same-attempt"]);
+    expect(await a.evaluate("window.ids()")).toEqual(["different-owner", "legacy"]);
   } finally {
     await browser.close();
   }

@@ -66,7 +66,10 @@ function openDb(): Promise<IDBDatabase> {
         }
       };
       req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error ?? new Error("IDB open failed"));
+      req.onerror = () => {
+        dbPromise = null;
+        reject(req.error ?? new Error("IDB open failed"));
+      };
     });
   }
   return dbPromise;
@@ -102,7 +105,7 @@ function req<T>(r: IDBRequest<T>): Promise<T> {
 /**
  * Tambah order ke queue. Throws kalau queue penuh (≥ QUEUE_MAX_SIZE).
  * Cek ukuran + tulis dalam SATU transaksi (dulu terpisah → dua klik cepat bisa melewati batas).
- * Kunci yang sama ditulis ulang (bukan item baru), sehingga retry tidak pernah menggandakan.
+ * Kunci yang sudah ada tidak boleh menimpa transaksi atau membatalkan klaim sinkron tab lain.
  */
 export async function enqueueOrder(
   id: string,
@@ -113,12 +116,10 @@ export async function enqueueOrder(
   const now = Date.now();
   await tx("readwrite", async (store) => {
     const existing = (await req(store.get(id))) as QueuedOrder | undefined;
-    if (existing && existing.context !== options.context) throw new Error("Konteks penjualan berbeda.");
-    if (!existing) {
-      const size = await req(store.count());
-      if (size >= QUEUE_MAX_SIZE) {
-        throw new Error(`Antrean offline penuh (${QUEUE_MAX_SIZE} penjualan). Tunggu koneksi kembali dan sinkron dulu.`);
-      }
+    if (existing) throw new Error("Transaksi sudah ada dalam antrean. Periksa riwayat dan jangan tagih ulang.");
+    const size = await req(store.count());
+    if (size >= QUEUE_MAX_SIZE) {
+      throw new Error(`Antrean offline penuh (${QUEUE_MAX_SIZE} penjualan). Tunggu koneksi kembali dan sinkron dulu.`);
     }
     const item: QueuedOrder = {
       id,
@@ -128,20 +129,21 @@ export async function enqueueOrder(
       offlineNo: options.offlineNo,
       status: "pending",
       summary,
-      createdAt: existing?.createdAt ?? now,
+      createdAt: now,
       updatedAt: now,
-      attempts: existing?.attempts ?? 0,
+      attempts: 0,
     };
-    await req(store.put(item));
+    await req(store.add(item));
   });
 }
 
 /** Setelah reload/crash saat sinkron: item "syncing" yatim dikembalikan ke "pending" (dulu tertahan selamanya). */
-export async function resetStuckSyncing(): Promise<void> {
+export async function resetStuckSyncing(context?: string): Promise<void> {
   await tx("readwrite", async (store) => {
     const rows = (await req(store.getAll())) as QueuedOrder[];
     for (const row of rows) {
       // A second tab opening POS must not revoke an active upload.
+      if (context && row.context !== context) continue;
       if (row.status !== "syncing" || Date.now() - row.updatedAt < 120_000) continue;
       row.status = "pending";
       row.updatedAt = Date.now();

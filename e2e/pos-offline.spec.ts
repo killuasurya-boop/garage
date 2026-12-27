@@ -26,6 +26,19 @@ test("Offline: jual tunai saat koneksi putus, struk OFF, terkirim otomatis saat 
   if (await variant.isVisible().catch(() => false)) await variant.click();
   await expect(page.locator(".pos-v6-bill-tab").first()).toContainText("Pesanan (1)");
 
+  // Kiosk Back tidak membuang keranjang. Dua reload sebelum kasir menekan Pulihkan
+  // tidak boleh menghilangkan tawaran atau menambah produk dua kali.
+  await page.evaluate(() => history.back());
+  await expect(page.locator(".pos-v6-bill-tab").first()).toContainText("Pesanan (1)");
+  const restore = page.getByRole("button", { name: "Pulihkan", exact: true });
+  for (let i = 0; i < 2; i++) {
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(restore).toBeVisible({ timeout: 60000 });
+  }
+  await restore.click();
+  await expect(restore).toHaveCount(0);
+  await expect(page.locator(".pos-v6-bill-tab").first()).toContainText("Pesanan (1)");
+
   // Koneksi putus.
   await context.setOffline(true);
   const banner = page.getByTestId("pos-offline-banner");

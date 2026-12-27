@@ -14,7 +14,7 @@ export async function GET(req: Request) {
     const staffId = searchParams.get("staffId");
     const period = searchParams.get("period");
 
-    if (!staffId || !period) {
+    if (!staffId || !period || !/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(period) || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(staffId)) {
       return fail(400, "MISSING_PARAMS", "Missing staffId or period");
     }
 
@@ -46,6 +46,7 @@ export async function GET(req: Request) {
       .innerJoin(outlets, eq(staffProfiles.outletId, outlets.id))
       .where(
         and(
+          eq(staffProfiles.outletId, session.data.profile.outlet.id),
           eq(staffPayrolls.staffId, staffId),
           eq(staffPayrolls.period, period)
         )
@@ -77,8 +78,9 @@ export async function GET(req: Request) {
     return new Response(new Uint8Array(pdfBuffer), {
       status: 200,
       headers: {
+        "Cache-Control": "private, no-store",
         "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="slip-gaji-${payroll.name.replace(/\s+/g, "-")}-${period}.pdf"`,
+        "Content-Disposition": `attachment; filename="slip-gaji-${period}.pdf"`,
       },
     });
   } catch (error) {

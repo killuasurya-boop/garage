@@ -134,7 +134,7 @@ export function PayrollPaymentsPanel() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<{ code: string; method: Method; note: string } | null>(null);
-  const [advanceForm, setAdvanceForm] = useState<{ code: string; amount: string; method: Method; note: string } | null>(null);
+  const [advanceForm, setAdvanceForm] = useState<{ requestId: string; code: string; amount: string; method: Method; note: string } | null>(null);
   const [cancel, setCancel] = useState<CancelTarget | null>(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -257,7 +257,7 @@ export function PayrollPaymentsPanel() {
     try {
       const res = await api<{ name: string; amount: number; expenseStatus: string }>("/api/payroll/advances", {
         method: "POST",
-        body: JSON.stringify({ code: advanceForm.code, amount, method: advanceForm.method, note: advanceForm.note || null }),
+        body: JSON.stringify({ requestId: advanceForm.requestId, code: advanceForm.code, amount, method: advanceForm.method, note: advanceForm.note || null }),
       });
       setNotice(
         res.expenseStatus === "pending_approval"
@@ -267,7 +267,8 @@ export function PayrollPaymentsPanel() {
       setAdvanceForm(null);
       await load(until);
     } catch (err) {
-      setFormError((err as Error).message);
+      setFormError((err as Error).message + " Periksa riwayat kasbon sebelum mencoba lagi.");
+      await load(until);
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -368,7 +369,7 @@ export function PayrollPaymentsPanel() {
           type="button"
           onClick={() => {
             openForm("advance");
-            setAdvanceForm({ code: rows[0]?.code ?? "", amount: "", method: "Cash", note: "" });
+            setAdvanceForm({ requestId: crypto.randomUUID(), code: rows[0]?.code ?? "", amount: "", method: "Cash", note: "" });
           }}
           className={btnGhost}
           disabled={rows.length === 0}
@@ -448,7 +449,7 @@ export function PayrollPaymentsPanel() {
             <label className="block space-y-1">
               <span className={label}>Metode</span>
               <select value={advanceForm.method} onChange={(e) => setAdvanceForm({ ...advanceForm, method: e.target.value as Method })} className={`${input} cursor-pointer`}>
-                <option value="Cash">Tunai (laci kas)</option>
+                <option value="Cash">Tunai (dana Owner, di luar laci kasir)</option>
                 <option value="Transfer">Transfer</option>
               </select>
             </label>
@@ -460,7 +461,7 @@ export function PayrollPaymentsPanel() {
           {formError && <p role="alert" className={alertBox}>{formError}</p>}
           <div className="flex flex-wrap justify-end gap-2">
             <button type="button" onClick={() => setAdvanceForm(null)} className={btnGhost} disabled={saving}>Batal</button>
-            <button type="submit" className={btnPrimary} disabled={saving || !advanceAmount(advanceForm.amount)}>{saving ? "Menyimpan…" : "Catat kasbon"}</button>
+            <button type="submit" className={btnPrimary} disabled={saving || !data || !advanceAmount(advanceForm.amount)}>{saving ? "Menyimpan…" : "Catat kasbon"}</button>
           </div>
         </form>
       )}
@@ -556,7 +557,7 @@ export function PayrollPaymentsPanel() {
                               <label className="block space-y-1">
                                 <span className={label}>Metode</span>
                                 <select value={confirm.method} onChange={(e) => setConfirm({ ...confirm, method: e.target.value as Method })} className={`${input} cursor-pointer`}>
-                                  <option value="Cash">Tunai (laci kas)</option>
+                                  <option value="Cash">Tunai (dana Owner, di luar laci kasir)</option>
                                   <option value="Transfer">Transfer</option>
                                 </select>
                               </label>

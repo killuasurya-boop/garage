@@ -52,6 +52,7 @@ export class PayrollPaymentError extends Error {
       | "DATE_INVALID"
       | "AMOUNT_INVALID"
       | "ALREADY_CANCELLED"
+      | "ADVANCE_DUPLICATE"
       | "ADVANCE_SETTLED"
       | "NOT_ELIGIBLE"
       | "PAYROLL_CHANGED"
@@ -618,6 +619,7 @@ export async function reversePayrollForRejectedExpense(tx: Tx, expenseId: string
 }
 
 export interface GiveAdvanceInput {
+  requestId?: string;
   code: string;
   amount: number;
   method: PayMethod;
@@ -634,6 +636,7 @@ export async function giveAdvance(input: GiveAdvanceInput, garage: GarageSession
   const [advance] = await db
     .insert(staffCashAdvances)
     .values({
+      id: input.requestId,
       staffUserId: emp.staffUserId,
       date: jakartaDateKey(now),
       amount: input.amount,
@@ -641,7 +644,11 @@ export async function giveAdvance(input: GiveAdvanceInput, garage: GarageSession
       note: input.note?.trim() || null,
       createdBy: garage.user.id,
     })
+    .onConflictDoNothing({ target: staffCashAdvances.id })
     .returning();
+  if (!advance) {
+    throw new PayrollPaymentError("ADVANCE_DUPLICATE", "Permintaan kasbon sudah diterima. Periksa riwayat dan persetujuan sebelum menyerahkan uang.");
+  }
 
   let expenseStatus = "recorded";
   try {

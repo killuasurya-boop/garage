@@ -127,9 +127,13 @@ describe("Koreksi metode bayar & pencocokan QRIS", () => {
 
   it("tutup shift: selisih laci hanya tunai, QRIS dicocokkan terpisah; Owner bisa cocokkan ulang", async () => {
     const qrisTotal = cashOrder.total + qrisOrder.total;
+    const count = { actualCash: 100_000, denominations: cashCount(100_000), recountDenominations: cashCount(100_000),
+      qrisCounted: qrisTotal - 5_000 };
+    await expect(svc.closeCashSession(shiftId, count, kasir())).rejects.toThrow(/Selisih QRIS/);
+    expect((await sessionRow(shiftId)).status).toBe("open");
     const closed: any = await svc.closeCashSession(
       shiftId,
-      { actualCash: 100_000, denominations: cashCount(100_000), recountDenominations: cashCount(100_000), qrisCounted: qrisTotal - 5_000 },
+      { ...count, closingNote: "Mutasi BNI kurang Rp5.000, sudah diperiksa." },
       kasir(),
     );
     expect(closed).toMatchObject({

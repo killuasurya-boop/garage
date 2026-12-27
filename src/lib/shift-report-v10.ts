@@ -249,7 +249,7 @@ export function buildShiftReportV10(acc: ShiftAccountability, ctx: V10Context) {
   if (qris && qris.counted === null) {
     findings.push({ severity: "sedang", title: `QRIS ${rp(qris.recorded)} belum dicocokkan dengan aplikasi BNI`, detail: "Kasir tidak mengisi total BNI saat tutup.", pic: "Owner / Manajer", action: "Cocokkan dengan mutasi BNI" });
   } else if (qris && qris.difference) {
-    findings.push({ severity: "sedang", title: `QRIS beda ${signedRp(qris.difference)}`, detail: `Tercatat ${rp(qris.recorded)} · BNI ${rp(qris.counted ?? 0)}`, pic: "Kasir + Owner", action: "Koreksi metode bayar transaksi bernominal sama" });
+    findings.push({ severity: "sedang", title: `QRIS beda ${signedRp(qris.difference)}`, detail: `Tercatat ${rp(qris.recorded)} · BNI ${rp(qris.counted ?? 0)}`, pic: "Kasir + Owner", action: closed ? "Periksa bukti lalu cocokkan ulang QRIS dengan mutasi BNI" : "Periksa metode bayar dan bukti transaksi" });
   }
   if (moneyFlow.depositConfirmed === false) {
     findings.push({ severity: "sedang", title: `Setoran ${rp(moneyFlow.deposit ?? 0)} belum dikonfirmasi masuk rekening`, detail: moneyFlow.depositRef ?? "—", pic: "Owner / Manajer lain", action: "Konfirmasi dengan nominal mutasi bank" });

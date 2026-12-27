@@ -127,4 +127,27 @@ describe("laporan pertanggungjawaban kasir", () => {
     expect(data.session.reviewedByName).toBe("Manajer Lain");
     expect(data.session.discrepancyAcknowledged).toBe(false);
   });
+
+  it("dua shift: satu omzet saat lunas dan masing-masing hanya menerima bagiannya", async () => {
+    const db = t.getDb();
+    const { cashSessions, orders, payments } = t.schema;
+    const [next] = await db.insert(cashSessions).values({ code: "SHIFT-SPLIT", openedBy: USER, outletId,
+      openingCash: 0, expectedCash: 0, status: "open" }).returning();
+    const [sale] = await db.insert(orders).values({ orderNo: "SPLIT-TEST", outletId, status: "paid",
+      channel: "pos", subtotal: 50000, discount: 5000, service: 0, tax: 0, total: 45000 }).returning();
+    const line = { orderId: sale.id, method: "QRIS", status: "captured" };
+    await db.insert(payments).values([
+      { ...line, cashSessionId: sessionId, amount: 15000, createdAt: new Date(1000) },
+      { ...line, cashSessionId: next.id, amount: 30000, createdAt: new Date(2000) },
+      { ...line, cashSessionId: sessionId, amount: 45000, status: "failed", createdAt: new Date(3000) },
+    ]);
+    const { loadShiftReportV10 } = await import("./shift-report-v10-data");
+    for (const [id, sales, received, discount] of [[sessionId, 70000, 85000, 0], [next.id, 45000, 30000, 5000]] as const) {
+      const summary = await svc.getCashSessionSummary(id, USER);
+      const closing = await loadShiftReportV10(id, { showHpp: false });
+      expect(summary.sales).toMatchObject({ gross: sales, discount });
+      expect(summary.byMethod.reduce((n: number, row: { total: number }) => n + row.total, 0)).toBe(received);
+      expect(closing?.sales).toMatchObject({ netSales: sales, paymentsReceived: received, discountTotal: discount });
+    }
+  });
 });

@@ -374,6 +374,7 @@ export function ProductFormPanel({
             value={name}
             onChange={(event) => onNameChange(event.target.value)}
             className="h-10 border-[#34343c] bg-white/[0.06]"
+            aria-label="Nama produk"
             placeholder="Nama produk"
           />
           <Select
@@ -427,7 +428,7 @@ export function ProductFormPanel({
               onStockChange(value as "ready" | "limited" | "sold_out")
             }
           >
-            <SelectTrigger className="h-10 border-[#34343c] bg-white/[0.06]">
+            <SelectTrigger aria-label="Stok menu" className="h-10 border-[#34343c] bg-white/[0.06]">
               <SelectValue placeholder="Stok menu" />
             </SelectTrigger>
             <SelectContent>
@@ -480,6 +481,7 @@ export function ProductFormPanel({
               <div key={variant.key} className="space-y-1">
                 <div className="grid gap-2 sm:grid-cols-[1fr_150px_150px_42px]">
                   <Input
+                    aria-label={`Nama varian ${index + 1}`}
                     value={variant.label}
                     onChange={(event) =>
                       onUpdateVariant(variant.key, "label", event.target.value)
@@ -494,6 +496,7 @@ export function ProductFormPanel({
                       onUpdateVariant(variant.key, "price", event.target.value.replace(/[^\d]/g, ""))
                     }
                     className="h-10 border-[#34343c] bg-white/[0.06]"
+                    aria-label={`Harga jual varian ${index + 1}`}
                     placeholder="Harga jual"
                   />
                   <Input

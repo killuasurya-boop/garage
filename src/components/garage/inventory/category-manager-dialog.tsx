@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Archive, Check, FolderPlus, Pencil, RotateCcw, Sparkles, X } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -117,7 +117,10 @@ export function CategoryManagerDialog({
     }));
   }
 
+  const running = useRef(false);
   async function run(action: () => Promise<string>) {
+    if (running.current) return;
+    running.current = true;
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -128,6 +131,7 @@ export function CategoryManagerDialog({
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal menyimpan kategori.");
     } finally {
+      running.current = false;
       setBusy(false);
     }
   }
@@ -199,7 +203,7 @@ export function CategoryManagerDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(value) => { if (!running.current) onOpenChange(value); }}>
       <DialogContent className="flex max-h-[92svh] flex-col overflow-hidden border-[#34343c] bg-[#0b0b0e] p-0 text-[#f4f4f5] sm:max-w-5xl">
         <DialogHeader className="space-y-1 border-b border-[#34343c] bg-[#18181f] px-5 py-4 text-left">
           <DialogTitle className="flex items-center gap-2 text-base font-black text-white">
@@ -212,7 +216,7 @@ export function CategoryManagerDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="garage-scrollbar grid min-h-0 flex-1 gap-4 overflow-y-auto p-4 lg:grid-cols-[340px_1fr]">
+        <div inert={busy} className="garage-scrollbar grid min-h-0 flex-1 gap-4 overflow-y-auto p-4 lg:grid-cols-[340px_1fr]">
           {/* Form tambah / edit */}
           <div className="space-y-3 rounded-md border border-[#34343c] bg-[#18181f] p-3">
             <p className="text-sm font-black text-white">{editId ? "Edit kategori" : "Tambah kategori"}</p>

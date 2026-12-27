@@ -69,7 +69,7 @@ import {
   type ProductVariantDraft,
 } from "@/components/garage/inventory/product-draft";
 
-const GARAGE_ADD_PRODUCT_DRAFT_STORAGE_KEY = "garage-add-product-draft";
+import { useProductDialog } from "./inventory/use-product-dialog";
 
 type ManagedProductItem = MenuItem & {
   status?: "active" | "archived";
@@ -88,12 +88,14 @@ type ProductHistoryRow = {
 };
 
 export function InventoryView({
+  productDrafts,
   role,
   menuItems,
   inventoryItems: inventoryItemsProp,
   onMenuChanged,
   onNavigateModule,
 }: {
+  productDrafts: Map<string, string>;
   role: Role;
   menuItems: MenuItem[];
   inventoryItems: InventoryItem[];
@@ -284,7 +286,7 @@ export function InventoryView({
   useEffect(() => {
     if (!canManageMenuProducts) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- sync bootstrap menu into local owner/admin manager
-    setProductItems(menuItems as ManagedProductItem[]);
+    setProductItems((current) => current.length ? current : menuItems as ManagedProductItem[]);
     void loadProductItems();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- loadProductItems stable, mount-only fetch
   }, [canManageMenuProducts, menuItems]);
@@ -298,7 +300,9 @@ export function InventoryView({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- loader stabil, subscribe sekali
   }, []);
 
+  const productVersion = useRef(0);
   async function loadProductItems() {
+    const version = ++productVersion.current;
     if (!canManageMenuProducts) return;
     setProductLoading(true);
     try {
@@ -306,13 +310,14 @@ export function InventoryView({
         garageApi.get<ManagedProductItem[]>(`/api/menu?includeArchived=1&_=${Date.now()}`, { cache: "no-store" }),
         garageApi.get<{ categories: ProductCategoryRow[] }>("/api/products/categories?includeArchived=1", { cache: "no-store" }),
       ]);
+      if (version !== productVersion.current) return;
       setProductItems(rows);
       setProductCategories(categoryData.categories);
       setCatalogRefreshKey((key) => key + 1);
     } catch (err) {
-      setProductError(err instanceof Error ? err.message : "Gagal memuat produk.");
+      if (version === productVersion.current) setProductError(err instanceof Error ? err.message : "Gagal memuat produk.");
     } finally {
-      setProductLoading(false);
+      if (version === productVersion.current) setProductLoading(false);
     }
   }
 
@@ -382,9 +387,8 @@ export function InventoryView({
     if (productImageInputRef.current) productImageInputRef.current.value = "";
   }
 
-  function saveProductDraft() {
-    if (typeof window === "undefined") return;
-    const draft: ProductDraftState = {
+  function currentDraft(): ProductDraftState {
+    return {
       editId: productEditId,
       name: productName,
       sku: productSku,
@@ -405,27 +409,42 @@ export function InventoryView({
       tags: productTags,
       variants: productVariants,
       recipes: productRecipes,
-      savedAt: new Date().toISOString(),
+      savedAt: "",
     };
-    window.localStorage.setItem(
-      GARAGE_ADD_PRODUCT_DRAFT_STORAGE_KEY,
-      JSON.stringify(draft),
-    );
-    setProductNotice("Draft produk tersimpan di browser ini.");
+  }
+
+  const saving = useRef(false);
+  const stockAtOpen = useRef<string | undefined>(undefined);
+  const savingProduct = productAction === "create" || productAction === "edit";
+  const editor = useProductDialog(productDialogOpen, productDialogOpen ? JSON.stringify(currentDraft()) : "",
+    productImageFile, savingProduct, () => {
+      setProductDialogOpen(false);
+      setProductImageFile(null);
+      setProductImagePreview(null);
+    });
+  useEffect(() => {
+    if (!productImagePreview?.startsWith("blob:")) return;
+    return () => URL.revokeObjectURL(productImagePreview);
+  }, [productImagePreview]);
+
+  function saveProductDraft() {
+    productDrafts.set(productEditId, JSON.stringify({ ...currentDraft(), savedAt: new Date().toISOString() }));
+    editor.markSaved();
+    setProductError(null);
+    setProductNotice("Draft tersimpan selama tab ini aktif. Muat ulang, keluar, atau ganti outlet akan menghapus draft. Foto tidak disimpan.");
   }
 
   function clearProductDraft() {
-    if (typeof window === "undefined") return;
-    window.localStorage.removeItem(GARAGE_ADD_PRODUCT_DRAFT_STORAGE_KEY);
+    productDrafts.delete(productEditId);
   }
 
-  function restoreProductDraft() {
-    if (typeof window === "undefined") return false;
-    const raw = window.localStorage.getItem(GARAGE_ADD_PRODUCT_DRAFT_STORAGE_KEY);
+  function restoreProductDraft(id: string) {
+    const raw = productDrafts.get(id);
     if (!raw) return false;
 
     try {
       const draft = JSON.parse(raw) as Partial<ProductDraftState>;
+      if (draft.editId !== id) return false;
       const category = draft.category ?? "Cemilan";
       // Kategori draft harus masih aktif di master kategori.
       const activeCategories = productCategories.filter((entry) => entry.status === "active");
@@ -440,7 +459,7 @@ export function InventoryView({
           ? draft.stock
           : "ready";
 
-      setProductEditId(typeof draft.editId === "string" ? draft.editId : "");
+      setProductEditId(id);
       setProductName(typeof draft.name === "string" ? draft.name : "");
       setProductSku(typeof draft.sku === "string" ? draft.sku : "");
       setProductPromoActive(Boolean(draft.promoActive));
@@ -456,7 +475,8 @@ export function InventoryView({
       setProductCategory(validCategory);
       setProductSection(typeof draft.section === "string" ? draft.section : "Dapur");
       setProductPrep(typeof draft.prep === "string" ? draft.prep : "10m");
-      setProductStock(validStock);
+      // Editing restores the current server stock, never a stale draft availability.
+      if (!id) setProductStock(validStock);
       setProductTags(typeof draft.tags === "string" ? draft.tags : "");
       setProductVariants(
         Array.isArray(draft.variants) && draft.variants.length
@@ -464,10 +484,10 @@ export function InventoryView({
           : [{ key: "regular", label: "Regular", price: "", baseCost: "" }],
       );
       setProductRecipes(Array.isArray(draft.recipes) ? draft.recipes : []);
-      setProductNotice("Draft terakhir dipulihkan.");
+      setProductNotice(id ? "Draft edit dipulihkan. Status stok mengikuti data produk saat dibuka." : "Draft terakhir dipulihkan.");
       return true;
     } catch {
-      clearProductDraft();
+      productDrafts.delete(id);
       return false;
     }
   }
@@ -475,9 +495,11 @@ export function InventoryView({
   function openAddProductDialog() {
     resetProductForm();
     setProductError(null);
-    if (!restoreProductDraft()) {
+    stockAtOpen.current = undefined;
+    if (!restoreProductDraft("")) {
       setProductNotice(null);
     }
+    editor.begin();
     setProductDialogOpen(true);
   }
 
@@ -655,6 +677,7 @@ export function InventoryView({
 
   function beginEditProduct(product: ManagedProductItem) {
     // Produk mitra: harga (riwayat harga mitra), foto, deskripsi dan Tersedia/Habis diatur di Partner Hub.
+    if (saving.current || productAction) return;
     if ((product.productType as string | undefined) === "partner") {
       setProductNotice(null);
       setProductError(
@@ -662,6 +685,7 @@ export function InventoryView({
       );
       return;
     }
+    stockAtOpen.current = product.stock;
     setProductEditId(product.id);
     setProductName(product.name);
     setProductSku(product.sku ?? "");
@@ -728,12 +752,17 @@ export function InventoryView({
     );
     setProductError(null);
     setProductNotice(null);
+    if (productDrafts.has(product.id) && window.confirm("Pulihkan draft edit produk ini? Periksa kembali harga dan stok sebelum menyimpan.")) {
+      restoreProductDraft(product.id);
+    }
+    editor.begin();
     setProductDialogOpen(true);
   }
 
   async function createProduct() {
-    if (!productName.trim()) {
-      setProductError("Nama produk wajib diisi.");
+    if (saving.current || productAction) return;
+    if (productName.trim().length < 2) {
+      setProductError("Nama produk minimal 2 karakter.");
       return;
     }
 
@@ -746,7 +775,7 @@ export function InventoryView({
         const touched =
           variant.label.trim() !== "" ||
           variant.price.trim() !== "" ||
-          variant.baseCost.trim() !== "";
+          variant.baseCost.trim() !== "" || Boolean(variant.sku?.trim() || variant.barcode?.trim() || variant.sellUnit?.trim() || variant.unitContents?.trim());
         const price = Number(variant.price);
         const priceValid = Number.isFinite(price) && price > 0;
         return touched && !priceValid;
@@ -770,16 +799,32 @@ export function InventoryView({
       return;
     }
 
+    if (variants.some((v) => v.price > 50_000_000 || v.price < 1 || v.baseCost > 50_000_000)) {
+      setProductError("Harga jual harus Rp1–Rp50.000.000 dan HPP maksimal Rp50.000.000.");
+      return;
+    }
+    if (new Set(variants.map((v) => v.id)).size !== variants.length ||
+        new Set(variants.map((v) => v.label.toLowerCase())).size !== variants.length) {
+      setProductError("Nama atau kode varian sama. Gunakan nama yang berbeda untuk setiap varian.");
+      return;
+    }
+
     // Promo aktif wajib punya harga promo valid (> 0).
     if (productPromoActive) {
       const promoNum = Number(productPromoPrice);
-      if (!Number.isFinite(promoNum) || promoNum <= 0) {
-        setProductError("Promo aktif tapi harga promo belum diisi. Isi harga promo (> 0) atau matikan promo.");
+      if (!Number.isSafeInteger(promoNum) || promoNum <= 0 || promoNum > 50_000_000) {
+        setProductError("Isi harga promo Rp1–Rp50.000.000 atau matikan promo.");
         return;
       }
     }
     const recipes = buildProductRecipesPayload();
 
+    if (recipes.length !== productRecipes.length || recipes.some((r) =>
+      r.variantId !== "all" && !variants.some((v) => v.id === r.variantId))) {
+      setProductError("Periksa bahan, jumlah dan varian pada setiap baris resep. Hapus baris yang tidak digunakan.");
+      return;
+    }
+    saving.current = true;
     setProductAction(productEditId ? "edit" : "create");
     setProductError(null);
     setProductNotice(null);
@@ -808,8 +853,7 @@ export function InventoryView({
         featured: productFeatured,
         description: productDescription.trim() || null,
         category: productCategory,
-        stock: productStock,
-        status: "active" as const,
+        ...(!productEditId || stockAtOpen.current !== productStock ? { stock: productStock } : {}),
         prep: productPrep.trim() || "10m",
         tags,
         variants,
@@ -824,12 +868,18 @@ export function InventoryView({
 
       // Upload foto produk bila owner memilih file (butuh id produk).
       const savedId = productEditId || response.product?.id;
+      if (!savedId) throw new Error("Status simpan belum pasti. Sinkronkan katalog sebelum mencoba lagi.");
       let uploadedImageUrl: string | null = null;
       if (productImageFile && savedId) {
         try {
           uploadedImageUrl = await uploadProductImage(savedId, productImageFile);
         } catch (imgErr) {
-          // Produk tetap tersimpan; jangan tutup dialog supaya owner bisa upload ulang.
+          // A committed create must never become a second POST on photo retry.
+          clearProductDraft();
+          setProductEditId(savedId);
+          stockAtOpen.current = productStock;
+          await onMenuChanged();
+          await loadProductItems();
           setProductError(
             imgErr instanceof Error
               ? `Produk tersimpan, tapi foto gagal diupload: ${imgErr.message}`
@@ -841,29 +891,32 @@ export function InventoryView({
       }
 
       setProductNotice(
-        `${response.product?.name ?? productName.trim()} berhasil ${productEditId ? "diupdate" : "ditambahkan"} ke POS dan QR menu${uploadedImageUrl ? " dengan foto baru" : ""}.`,
+        `${response.product?.name ?? productName.trim()} berhasil ${productEditId ? "diperbarui" : "ditambahkan"}${uploadedImageUrl ? " dengan foto baru" : ""}.`,
       );
       clearProductDraft();
       resetProductForm();
-      setProductDialogOpen(false);
+      editor.finish();
       await onMenuChanged();
       await loadProductItems();
     } catch (err) {
       setProductError(err instanceof Error ? err.message : "Produk gagal disimpan.");
     } finally {
+      saving.current = false;
       setProductAction(null);
     }
   }
 
   async function archiveProduct(product: ManagedProductItem) {
+    if (saving.current || productAction) return;
     if (!product) {
       setProductError("Pilih produk yang akan dihapus.");
       return;
     }
 
-    const confirmed = window.confirm(`Hapus produk "${product.name}"?\n\nProduk hilang dari POS & menu digital.`);
+    const confirmed = window.confirm(`Hapus permanen "${product.name}"?\n\nJika belum pernah terjual, produk tidak bisa dipulihkan. Gunakan arsip di Dashboard Produk jika hanya ingin menonaktifkan.`);
     if (!confirmed) return;
 
+    saving.current = true;
     setProductAction(`archive:${product.id}`);
     setProductError(null);
     setProductNotice(null);
@@ -872,6 +925,7 @@ export function InventoryView({
       const response = await garageApi.delete<{
         deleted: { id: string; name: string; usedInOrders: number; status: string };
       }>(`/api/menu/${encodeURIComponent(product.id)}?guard=1`);
+      productDrafts.delete(product.id);
       setProductNotice(`${response.deleted.name} dihapus.`);
       await onMenuChanged();
       await loadProductItems();
@@ -896,11 +950,14 @@ export function InventoryView({
         setProductError(err instanceof Error ? err.message : "Produk gagal dihapus.");
       }
     } finally {
+      saving.current = false;
       setProductAction(null);
     }
   }
 
   async function restoreProduct(product: ManagedProductItem) {
+    if (saving.current || productAction) return;
+    saving.current = true;
     setProductAction(`restore:${product.id}`);
     setProductError(null);
     setProductNotice(null);
@@ -909,17 +966,20 @@ export function InventoryView({
         `/api/menu/${encodeURIComponent(product.id)}`,
         { status: "active" },
       );
-      setProductNotice(`${response.product?.name ?? product.name} aktif kembali di POS dan QR menu.`);
+      setProductNotice(`${response.product?.name ?? product.name} aktif kembali. Periksa stok dan pengaturan menu digital.`);
       await onMenuChanged();
       await loadProductItems();
     } catch (err) {
       setProductError(err instanceof Error ? err.message : "Produk gagal direstore.");
     } finally {
+      saving.current = false;
       setProductAction(null);
     }
   }
 
   async function updateProductStock(product: ManagedProductItem, stock: "ready" | "limited" | "sold_out") {
+    if (saving.current || productAction) return;
+    saving.current = true;
     setProductAction(`stock:${product.id}`);
     setProductError(null);
     setProductNotice(null);
@@ -931,6 +991,7 @@ export function InventoryView({
     } catch (err) {
       setProductError(err instanceof Error ? err.message : "Stok produk gagal diupdate.");
     } finally {
+      saving.current = false;
       setProductAction(null);
     }
   }
@@ -1073,10 +1134,10 @@ export function InventoryView({
                 <Button
                   type="button"
                   className="garage-press h-8 gap-1.5 bg-[#d11a2a] px-3 text-xs text-white hover:bg-[#b91524]"
-                  onClick={openAddProductDialog}
+                  disabled={Boolean(productAction)} onClick={openAddProductDialog}
                 >
                   <Plus className="size-3.5" />
-                  Add Produk
+                  Tambah Produk
                 </Button>
                 <Button
                   type="button"
@@ -1116,14 +1177,14 @@ export function InventoryView({
             </div>
           </CardHeader>
           <CardContent className="space-y-4">
-            {productError && (
+            {!productDialogOpen && productError && (
               <Alert className="border-[#d11a2a]/45 bg-[#d11a2a]/12 text-[#f4f4f5]">
                 <AlertTriangle className="size-4" />
                 <AlertTitle>Produk</AlertTitle>
                 <AlertDescription>{productError}</AlertDescription>
               </Alert>
             )}
-            {productNotice && (
+            {!productDialogOpen && productNotice && (
               <Alert className="border-[#22c55e]/45 bg-[#22c55e]/12 text-[#f4f4f5]">
                 <Check className="size-4" />
                 <AlertTitle>Produk tersimpan</AlertTitle>
@@ -1131,13 +1192,13 @@ export function InventoryView({
               </Alert>
             )}
 
-            <Dialog open={productDialogOpen} onOpenChange={setProductDialogOpen}>
+            <Dialog open={productDialogOpen} onOpenChange={(open) => { if (!open) editor.requestClose(); }}>
               <DialogContent className="flex max-h-[92svh] flex-col overflow-hidden border-[#34343c] bg-[#0b0b0e] p-0 text-[#f4f4f5] shadow-2xl shadow-black/60 sm:max-w-6xl">
                 <div className="flex flex-col gap-3 border-b border-[#34343c] bg-[#18181f] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                   <DialogHeader className="space-y-1 text-left">
                     <DialogTitle className="flex items-center gap-2 text-base font-black text-white">
                       <Boxes className="size-5 text-[#f5a742]" />
-                      {productEditId ? "Edit Produk" : "Add New Product"}
+                      {productEditId ? "Edit Produk" : "Tambah Produk"}
                     </DialogTitle>
                     <DialogDescription className="text-xs text-[#d4d4d8]">
                       Setup produk F&B Garage: harga jual, HPP, dan resep bahan stok.
@@ -1148,10 +1209,11 @@ export function InventoryView({
                       type="button"
                       variant="outline"
                       className="garage-press h-9 gap-2 border-[#f5a742]/55 bg-[#f5a742]/10 px-3 text-xs text-[#ffd08a] hover:bg-[#f5a742]/18"
+                      disabled={savingProduct}
                       onClick={saveProductDraft}
                     >
                       <FileText className="size-3.5" />
-                      Save Draft
+                      Simpan draft
                     </Button>
                     <Button
                       type="button"
@@ -1163,12 +1225,18 @@ export function InventoryView({
                       {productAction === "create" || productAction === "edit"
                         ? "Menyimpan..."
                         : productEditId
-                          ? "Save Changes"
-                          : "Add Product"}
+                          ? "Simpan perubahan"
+                          : "Simpan produk"}
                     </Button>
                   </div>
                 </div>
 
+                {productError ? (
+                  <p role="alert" className="mx-4 mt-2 rounded-md border border-red-400/50 bg-red-950/60 p-3 text-sm text-red-100">{productError}</p>
+                ) : productNotice ? (
+                  <p role="status" className="mx-4 mt-2 rounded-md bg-white/10 p-3 text-sm">{productNotice}</p>
+                ) : null}
+                <div className="flex min-h-0 flex-1 flex-col" inert={savingProduct}>
                 <ProductFormPanel
                   name={productName}
                   onNameChange={setProductName}
@@ -1208,8 +1276,13 @@ export function InventoryView({
                   tags={productTags}
                   onTagsChange={setProductTags}
                   onReset={() => {
-                    resetProductForm();
+                    if (!window.confirm("Buang isian dan draft produk ini?")) return;
                     clearProductDraft();
+                    if (productEditId) {
+                      editor.finish();
+                      return;
+                    }
+                    resetProductForm();
                     setProductNotice("Form produk direset.");
                   }}
                   variants={productVariants}
@@ -1232,6 +1305,7 @@ export function InventoryView({
                   onImageSelected={onProductImageSelected}
                   onClearImage={clearProductImage}
                 />
+                </div>
               </DialogContent>
             </Dialog>
 
@@ -1399,6 +1473,7 @@ export function InventoryView({
             {/* Toolbar filter & sort produk (B2) */}
             <div className="grid gap-2 rounded-md border border-[#34343c] bg-white/[0.03] p-2 sm:grid-cols-2 lg:grid-cols-[1fr_150px_140px_160px]">
               <Input
+                type="search" aria-label="Cari nama atau SKU produk"
                 value={productSearch}
                 onChange={(event) => setProductSearch(event.target.value)}
                 placeholder="Cari nama atau SKU produk…"
@@ -1500,7 +1575,9 @@ export function InventoryView({
             )}
 
             <div className="overflow-hidden rounded-md border border-[#34343c]">
-              {visibleProductItems.length === 0 ? (
+              {productLoading && visibleProductItems.length === 0 ? (
+                <p role="status" className="p-4 text-sm">Memuat daftar produk…</p>
+              ) : visibleProductItems.length === 0 ? (
                 <div className="p-4 text-center text-sm text-[#888]">
                   {baseProductItems.length === 0
                     ? productListMode === "active"
@@ -1579,7 +1656,7 @@ export function InventoryView({
                             value as "ready" | "limited" | "sold_out",
                           )
                         }
-                        disabled={productAction === `stock:${item.id}` || item.status === "archived"}
+                        disabled={Boolean(productAction) || item.status === "archived"}
                       >
                         <SelectTrigger className="h-9 border-[#34343c] bg-black/20 text-xs">
                           <SelectValue />
@@ -1616,7 +1693,7 @@ export function InventoryView({
                               variant="outline"
                               className="garage-press h-9 gap-1.5 border-[#d11a2a]/55 bg-[#d11a2a]/10 px-3 text-xs text-[#ffc2c8] hover:bg-[#d11a2a]/18"
                               onClick={() => void archiveProduct(item)}
-                              disabled={productAction === `archive:${item.id}`}
+                              aria-label={`Hapus ${item.name}`} disabled={Boolean(productAction)}
                             >
                               <Archive className="size-3.5" />
                               Hapus
@@ -1638,10 +1715,10 @@ export function InventoryView({
                               variant="outline"
                               className="garage-press h-9 gap-1.5 border-[#22c55e]/45 bg-[#22c55e]/12 px-3 text-xs text-[#bbf7d0]"
                               onClick={() => void restoreProduct(item)}
-                              disabled={productAction === `restore:${item.id}`}
+                              aria-label={`Pulihkan ${item.name}`} disabled={Boolean(productAction)}
                             >
                               <Check className="size-3.5" />
-                              Restore
+                              Pulihkan
                             </Button>
                           </>
                         )}

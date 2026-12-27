@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, ShieldAlert } from "lucide-react";
 
-import { garageApi } from "@/lib/api-client";
+import { GarageApiError, garageApi } from "@/lib/api-client";
 
 type Issue = {
   id: string;
@@ -38,37 +38,40 @@ export function WmsStockHealthPanel() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const [hidden, setHidden] = useState(true);
+  const [checking, setChecking] = useState(false);
   const load = useCallback(async () => {
-    const [i, g] = await Promise.allSettled([
-      garageApi.get<Issue[]>("/api/wms/stock-issues"),
-      garageApi.get<Gap[]>("/api/wms/integrity"),
-    ]);
-    setIssues(i.status === "fulfilled" ? i.value : null);
-    setGaps(g.status === "fulfilled" ? g.value : null);
+    setChecking(true);
+    try {
+      const [i, g] = await Promise.allSettled([
+        garageApi.get<Issue[]>("/api/wms/stock-issues", { cache: "no-store" }),
+        garageApi.get<Gap[]>("/api/wms/integrity", { cache: "no-store" }),
+      ]);
+      const denied = (r: PromiseSettledResult<unknown>) =>
+        r.status === "rejected" && r.reason instanceof GarageApiError && [401, 403].includes(r.reason.status);
+      setHidden(denied(i) && denied(g));
+      setIssues(i.status === "fulfilled" && Array.isArray(i.value) ? i.value : null);
+      setGaps(g.status === "fulfilled" && Array.isArray(g.value) ? g.value : null);
+    } finally {
+      setChecking(false);
+    }
   }, []);
 
   useEffect(() => {
-    let alive = true;
-    void Promise.allSettled([
-      garageApi.get<Issue[]>("/api/wms/stock-issues"),
-      garageApi.get<Gap[]>("/api/wms/integrity"),
-    ]).then(([i, g]) => {
-      if (!alive) return;
-      setIssues(i.status === "fulfilled" ? i.value : null);
-      setGaps(g.status === "fulfilled" ? g.value : null);
-    });
-    return () => {
-      alive = false;
-    };
-  }, []);
+    const timer = window.setTimeout(() => void load(), 0);
+    return () => window.clearTimeout(timer);
+  }, [load]);
 
-  if (issues === null && gaps === null) return null;
+  if (hidden) return null;
 
   const resolve = async (id: string) => {
     setBusy(true);
+    setNotice(null);
     try {
       await garageApi.post(`/api/wms/stock-issues/${id}/resolve`, {});
       await load();
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Masalah belum dapat ditandai selesai.");
     } finally {
       setBusy(false);
     }
@@ -91,7 +94,8 @@ export function WmsStockHealthPanel() {
 
   const openIssues = issues ?? [];
   const openGaps = gaps ?? [];
-  const healthy = openIssues.length === 0 && openGaps.length === 0;
+  const incomplete = issues === null || gaps === null;
+  const healthy = !checking && !incomplete && !openIssues.length && !openGaps.length;
 
   return (
     <section className="rounded-xl border border-[#E8E8E8] bg-white p-4" data-testid="wms-stock-health">
@@ -101,9 +105,16 @@ export function WmsStockHealthPanel() {
           Kesehatan stok
         </h2>
         <span className="text-[12px] text-[#525866]">
-          {healthy ? "Ledger, batch & resep cocok." : `${openIssues.length} masalah · ${openGaps.length} selisih batch`}
+          {checking ? "Memeriksa stok…" : healthy ? "Tidak ada masalah terbuka atau selisih batch." :
+            `${issues?.length ?? "—"} masalah · ${gaps?.length ?? "—"} selisih batch`}
         </span>
       </div>
+      {incomplete && !checking && (
+        <div role="alert" className="mt-2 text-sm font-semibold text-[#92400E]">
+          Pemeriksaan belum lengkap. {issues === null && "Daftar masalah belum tersedia."} {gaps === null && "Saldo batch belum tersedia."}
+          <button type="button" disabled={busy} className="block min-h-11 underline" onClick={() => void load()}>Periksa ulang</button>
+        </div>
+      )}
       {notice && <p className="mt-2 text-[13px] text-[#525866]">{notice}</p>}
 
       {openIssues.length > 0 && (
@@ -121,7 +132,7 @@ export function WmsStockHealthPanel() {
               </div>
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || checking}
                 onClick={() => void resolve(issue.id)}
                 className="min-h-9 shrink-0 rounded-md border border-[#dedfe4] px-3 text-[12px] font-semibold text-[#17191d] hover:bg-[#F5F5F5] disabled:opacity-60"
               >
@@ -160,7 +171,7 @@ export function WmsStockHealthPanel() {
           </div>
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || checking || incomplete}
             onClick={() => void fixGaps()}
             className="mt-2 min-h-10 rounded-md bg-[#bd1230] px-4 text-[13px] font-semibold text-white disabled:opacity-60"
           >

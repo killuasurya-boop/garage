@@ -16,7 +16,7 @@ import {
   wmsWarehouse,
   wmsWarehouseStock,
 } from "@/db/schema";
-import { createReceiving, makeWmsDoc, runInTx, writeWmsAudit } from "@/lib/wms-service";
+import { createReceivingInTx, makeWmsDoc, runInTx, writeWmsAudit } from "@/lib/wms-service";
 import { loadProductUoms } from "@/lib/wms-uom";
 
 // =============================================================================
@@ -122,7 +122,10 @@ export async function listPurchaseOrders(limit = 100) {
 }
 
 export async function getPurchaseOrder(id: string) {
-  const db = getDb();
+  return readPurchaseOrder(getDb(), id);
+}
+
+async function readPurchaseOrder(db: Db, id: string) {
   const [po] = await db.select().from(wmsPurchaseOrder).where(eq(wmsPurchaseOrder.id, id)).limit(1);
   if (!po) return null;
   const [supplier] = po.supplierId ? await db.select().from(wmsSupplier).where(eq(wmsSupplier.id, po.supplierId)).limit(1) : [];
@@ -196,28 +199,42 @@ async function setPurchaseOrderStatusTx(id: string, action: "send" | "cancel", u
 
 /** Buat penerimaan draft dari sisa qty PO (harga PO sebagai harga beli awal). */
 export async function createReceivingFromPurchaseOrder(id: string, userId?: string | null) {
-  const po = await getPurchaseOrder(id);
-  if (!po) return null;
-  if (po.status === "cancelled" || po.status === "received") throw new Error("PO sudah selesai / dibatalkan.");
-  if (po.status === "draft" || po.status === "pending_approval") throw new Error("PO belum disetujui — barang belum bisa diterima atas PO ini.");
-  const items = po.items.filter((it) => it.productId && it.remainingQty > 0);
-  if (!items.length) throw new Error("Semua bahan di PO ini sudah diterima.");
-  return createReceiving(
-    {
-      supplier: po.supplierName,
-      poNumber: po.doc,
-      purchaseOrderId: po.id,
-      warehouseId: po.warehouseId ?? undefined,
-      items: items.map((it) => ({
-        productId: it.productId as string,
-        orderedQty: it.remainingQty,
-        receivedQty: it.remainingQty,
-        hpp: it.unitPrice,
-        qc: "pass" as const,
-      })),
-    },
-    userId,
-  );
+  return runInTx(async tx => {
+    // Serialize with other receipts, edits and cancellations before reading the remaining quantities.
+    const [locked] = await tx.select({ id: wmsPurchaseOrder.id }).from(wmsPurchaseOrder)
+      .where(eq(wmsPurchaseOrder.id, id)).for("update").limit(1);
+    if (!locked) return null;
+    const po = await readPurchaseOrder(tx, id);
+    if (!po) return null;
+    if (po.status === "cancelled" || po.status === "received") throw new Error("PO sudah selesai / dibatalkan.");
+    if (po.status === "draft" || po.status === "pending_approval") throw new Error("PO belum disetujui — barang belum bisa diterima atas PO ini.");
+    const active = po.receivings.filter(r => r.status === "draft" || r.status === "pending_approval");
+    if (active.length > 1) throw new Error("Ada beberapa penerimaan aktif. Periksa daftar penerimaan untuk PO ini.");
+    if (active.length) {
+      // Reuse the draft, including any quantities or prices the receiver already edited.
+      const [current] = await tx.select().from(wmsReceiving).where(eq(wmsReceiving.id, active[0].id)).limit(1);
+      if (!current || current.status !== "draft") throw new Error("Periksa penerimaan yang sudah menunggu persetujuan.");
+      return current;
+    }
+    const items = po.items.filter((it) => it.productId && it.remainingQty > 0);
+    if (!items.length) throw new Error("Semua bahan di PO ini sudah diterima.");
+    return createReceivingInTx(tx,
+      {
+        supplier: po.supplierName,
+        poNumber: po.doc,
+        purchaseOrderId: po.id,
+        warehouseId: po.warehouseId ?? undefined,
+        items: items.map((it) => ({
+          productId: it.productId as string,
+          orderedQty: it.remainingQty,
+          receivedQty: it.remainingQty,
+          hpp: it.unitPrice,
+          qc: "pass" as const,
+        })),
+      },
+      userId,
+    );
+  });
 }
 
 /**
@@ -231,6 +248,9 @@ export async function applyReceivingToPurchaseOrder(
   sign: 1 | -1,
 ) {
   const [po] = await tx.select().from(wmsPurchaseOrder).where(eq(wmsPurchaseOrder.id, purchaseOrderId)).for("update").limit(1);
+  if (sign === 1 && (!po || po.status === "cancelled" || po.status === "received")) {
+    throw new Error("PO tidak ditemukan, dibatalkan atau sudah diterima penuh. Periksa penerimaan sebelumnya.");
+  }
   if (!po || po.status === "cancelled") return;
   const items = await tx.select().from(wmsPurchaseOrderItem).where(eq(wmsPurchaseOrderItem.purchaseOrderId, purchaseOrderId));
   for (const line of lines) {

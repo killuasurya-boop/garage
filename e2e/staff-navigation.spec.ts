@@ -473,3 +473,54 @@ test("Produk: kategori Manajer dan katalog gagal bisa dicoba lagi", async ({ pag
   await expect(search).toHaveValue("");
   check();
 });
+
+test("Gudang: stok nol dan minus di Bar dan Dapur, pulih setelah 503", async ({ page }) => {
+  const check = failOnPageErrors(page);
+  await login(page, "owner@garage.id");
+  await page.setViewportSize({ width: 390, height: 844 });
+  let fail = true;
+  await page.route("**/api/wms/warehouses", route => route.fulfill({ json: { data: [
+    { id: "test-bar", type: "bar", code: "BAR" }, { id: "test-kitchen", type: "kitchen", code: "DAPUR" },
+  ] } }));
+  await page.route("**/api/wms/reports?warehouse=test-*", route => route.fulfill({ json: { data: { movements: [] } } }));
+  await page.route("**/api/wms/products?warehouse=test-*", route => {
+    if (fail) return route.fulfill({ status: 503, json: {} });
+    const item = { unit: "ml", hpp: 10, status: "out", category: "Uji", uoms: [], onHand: 0 };
+    return route.fulfill({ json: { data: [
+      { ...item, id: "a", name: "Sirup uji", area: "bar", sku: "A" },
+      { ...item, id: "b", name: "Saus uji", area: "dapur", sku: "B" },
+      { ...item, id: "c", name: "Susu uji", area: "umum", sku: "C", onHand: -3 },
+    ] } });
+  });
+  for (const area of ["bar", "kitchen"]) {
+    await page.goto("/warehouse/" + area);
+    const panel = page.getByTestId("outlet-stock");
+    if (area === "bar") {
+      await expect(page.getByText(/Stok dan pergerakan Bar belum/)).toBeVisible({ timeout: 60000 });
+      await expect(panel).toHaveCount(0);
+      fail = false;
+      await page.getByRole("button", { name: "Coba lagi", exact: true }).click();
+    }
+    await expect(panel.getByText(area === "bar" ? "Sirup uji" : "Saus uji")).toBeVisible({ timeout: 60000 });
+    await expect(panel.getByText(area === "bar" ? "Saus uji" : "Sirup uji")).toHaveCount(0);
+    await expect(panel.getByText("Susu uji")).toBeVisible();
+    await expect(panel.getByRole("alert")).toContainText("1 bahan bersaldo minus");
+    await expect(panel.getByText("Perlu restok").locator("..")).toContainText("2");
+  }
+  check();
+});
+
+test("Gudang: pemeriksaan batch gagal tidak ditampilkan sebagai sehat", async ({ page }) => {
+  const check = failOnPageErrors(page);
+  await login(page, "owner@garage.id");
+  await page.route("**/api/wms/stock-issues", route => route.fulfill({ json: { data: [] } }));
+  await page.route("**/api/wms/integrity", route => route.fulfill({ status: 503, json: {} }));
+  await page.goto("/warehouse");
+  const panel = page.getByTestId("wms-stock-health");
+  await expect(panel.getByRole("alert")).toContainText("Saldo batch belum tersedia", { timeout: 60000 });
+  await expect(panel.getByText(/Tidak ada masalah terbuka/)).toHaveCount(0);
+  await page.route("**/api/wms/integrity", route => route.fulfill({ json: { data: [] } }));
+  await panel.getByRole("button", { name: "Periksa ulang" }).click();
+  await expect(panel.getByText(/Tidak ada masalah terbuka/)).toBeVisible();
+  check();
+});

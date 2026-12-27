@@ -9,6 +9,20 @@ export function parseIdNumber(value: string): number {
   return Number(v);
 }
 
+/** PO accepts Indonesian decimals. Supplier payments must be whole rupiah. */
+export function parsePoNumber(raw: string) {
+  const input = raw.trim().replace(/^rp\s*/i, "");
+  if (!/^(?:\d+|[1-9]\d{0,2}(?:\.\d{3})+)(?:,\d+)?$/.test(input)) return NaN;
+  const value = parseIdNumber(input);
+  return Number.isFinite(value) ? value : NaN;
+}
+
+export function supplierPaymentAmount(raw: string) {
+  if (raw.includes(",")) return 0;
+  const value = parsePoNumber(raw);
+  return Number.isSafeInteger(value) && value > 0 && value <= 2_000_000_000 ? value : 0;
+}
+
 /** HPP per satuan = harga beli per kemasan ÷ isi kemasan (null bila belum lengkap/valid). */
 export function unitCostFromPackText(packPrice: string, packQty: string): number | null {
   const price = parseIdNumber(packPrice);

@@ -414,6 +414,8 @@ describe("Selisih harga penerimaan vs PO", () => {
     const r = await po.createReceivingFromPurchaseOrder(o.id);
     const { eq } = await import("drizzle-orm");
     await t.getDb().update(t.schema.wmsReceivingItem).set({ hpp: 210 }).where(eq(t.schema.wmsReceivingItem.receivingId, r.id));
+    const reopened = await po.createReceivingFromPurchaseOrder(o.id);
+    expect(reopened.id).toBe(r.id);
     await expect(wms.completeReceiving(r.id)).rejects.toThrow(/harga PO Rp180, terima Rp210 .*\+17%/);
     await wms.completeReceiving(r.id, OWNER.userId, { forceApprove: true });
     const logs = await t.getDb().select().from(t.schema.auditLogs).where(eq(t.schema.auditLogs.object, r.doc));

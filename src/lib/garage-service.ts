@@ -9600,7 +9600,15 @@ export async function createVoucher(
 }
 
 export async function getDisplayCustomerQueue() {
-  const rows = await getDb()
+  const db = getDb();
+  // Limit whole active orders, not individual station tickets. A partial order
+  // could otherwise look ready while a different station is still cooking.
+  const active = inArray(kitchenTickets.status, ["queue", "cooking", "ready"]);
+  const groupKey = sql<string>`coalesce(${kitchenTickets.orderId}::text, ${kitchenTickets.ticketNo})`;
+  const recent = db.select({ key: groupKey.as("queue_key") }).from(kitchenTickets)
+    .where(active).groupBy(groupKey)
+    .orderBy(sql`max(${kitchenTickets.createdAt}) desc`, groupKey).limit(80);
+  const rows = await db
     .select({
       ticketNo: kitchenTickets.ticketNo,
       orderNo: orders.orderNo,
@@ -9614,9 +9622,8 @@ export async function getDisplayCustomerQueue() {
     })
     .from(kitchenTickets)
     .leftJoin(orders, eq(kitchenTickets.orderId, orders.id))
-    .where(inArray(kitchenTickets.status, ["queue", "cooking", "ready", "delivered"]))
-    .orderBy(desc(kitchenTickets.createdAt))
-    .limit(80);
+    .where(and(active, inArray(groupKey, recent)))
+    .orderBy(desc(kitchenTickets.createdAt), kitchenTickets.ticketNo);
 
   return rows.map((row) => ({
     ...row,

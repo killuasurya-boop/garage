@@ -14,6 +14,7 @@ export function usePartnerMenuRefresh<T extends PartnerAware>(
   enabled: boolean,
   fetchFresh: () => Promise<PartnerAware[]>,
   setItems: Dispatch<SetStateAction<T[]>>,
+  includeRegular = false,
 ) {
   // Fungsi terbaru tanpa memicu ulang efek (fetcher sering dibuat ulang tiap render).
   const fetchRef = useRef(fetchFresh);
@@ -32,7 +33,7 @@ export function usePartnerMenuRefresh<T extends PartnerAware>(
       busy = true;
       try {
         const fresh = await fetchRef.current();
-        if (alive) setRef.current((current) => mergePartnerStatus(current, fresh));
+        if (alive) setRef.current((current) => mergePartnerStatus(current, fresh, includeRegular));
       } catch {
         /* jaringan putus: pakai status terakhir; server tetap menolak pesanan mitra yang tidak tersedia */
       } finally {
@@ -45,11 +46,13 @@ export function usePartnerMenuRefresh<T extends PartnerAware>(
     };
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", onVisible);
+    window.addEventListener("online", onVisible);
     return () => {
       alive = false;
       window.clearInterval(id);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", onVisible);
+      window.removeEventListener("online", onVisible);
     };
-  }, [enabled]);
+  }, [enabled, includeRegular]);
 }

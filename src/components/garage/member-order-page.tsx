@@ -32,7 +32,6 @@ import {
 import { AyaFloatingPet, requestAyaChirp, type LaneX } from "@/components/garage/aya/aya-floating-pet";
 import { AyaGreeting } from "@/components/garage/order/aya-greeting";
 import { usePartnerMenuRefresh } from "@/components/garage/partner-hub/use-partner-menu-refresh";
-import { hasPartnerItems } from "@/lib/partner-menu-refresh";
 import { AyaGuideBubble, useAyaOrderGuide } from "@/components/garage/order/aya-order-guide";
 import { CategoryNav, type CategoryTab } from "@/components/garage/order/category-nav";
 import {
@@ -123,7 +122,7 @@ import { randomId } from "@/lib/random-id";
 import { EventBundleSection } from "@/components/garage/order/event-bundle-section";
 import { bundleHasRestricted, eventEntryAvailable, mergeMainEventMenu, type EventDigitalMenuContext, type EventMenuSelection, type EventDisplayVariant } from "@/lib/event-menu-display";
 import type { EventMenuEntry } from "@/lib/event-menu-types";
-import { checkoutNeedsRecovery, checkoutRejectionIsDefinitive, freezeEventSubmission, restoreEventSubmission, type FrozenEventSubmission } from "@/lib/event-checkout-submission";
+import { requireOrderAck, checkoutNeedsRecovery, checkoutRejectionIsDefinitive, freezeEventSubmission, restoreEventSubmission, type FrozenEventSubmission } from "@/lib/event-checkout-submission";
 import {
   adoptChatTokenForOrder,
   CustomerChatPanel,
@@ -192,7 +191,7 @@ function customerWhatsappInvoiceUrl(
   orderStatus: PublicOrderStatus | null,
   lastOrder: CustomerOrderCreateResponse | null,
 ) {
-  return orderStatus?.whatsappInvoiceUrl ?? lastOrder?.whatsapp.url ?? null;
+  return orderStatus?.whatsappInvoiceUrl ?? lastOrder?.whatsapp?.url ?? null;
 }
 
 const HERO_SECTION_ID = "menu-unggulan";
@@ -247,10 +246,10 @@ class ApiError extends Error {
   }
 }
 
-async function postJson<T>(url: string, payload: unknown, idempotencyKey?: string) {
+async function postJson<T>(url: string, payload: unknown, idempotencyKey?: string, memberId?: string) {
   const response = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...(idempotencyKey ? { "X-Idempotency-Key": idempotencyKey } : {}) },
+    headers: { "Content-Type": "application/json", ...(idempotencyKey ? { "X-Idempotency-Key": idempotencyKey } : {}), ...(memberId ? { "X-Checkout-Member": memberId } : {}) },
     credentials: "include",
     body: JSON.stringify(payload),
   });
@@ -800,9 +799,10 @@ export function MemberOrderPage({
   const [menuItemState, setMenuItems] = useState<MenuItem[]>(() => initialMenuItems ?? []);
   // Status produk mitra (Buka/Jeda/Tutup, Tersedia/Habis) ikut berubah tanpa refresh halaman.
   usePartnerMenuRefresh(
-    hasPartnerItems(menuItemState) && !(eventContext && eventContext.mode !== "main"),
+    menuItemState.length > 0 && !(eventContext && eventContext.mode !== "main"),
     () => getJson<MenuItem[]>("/api/customer/menu"),
     setMenuItems,
+    true,
   );
   const [cart, setCart] = useState<Record<string, number>>({});
   // Catatan per-item keranjang (mis. "less ice"), keyed by cartKey item::variant.
@@ -812,6 +812,7 @@ export function MemberOrderPage({
   const [bundleEntry, setBundleEntry] = useState<EventMenuEntry | null>(null);
   const [ageGateEntry, setAgeGateEntry] = useState<EventMenuEntry | null>(null);
   const [eventSelections, setEventSelections] = useState<Record<string, EventMenuSelection[]>>({});
+  const sendingOrder = useRef(false);
   const eventSubmission = useRef<FrozenEventSubmission | null>(null);
   const [uncertainSubmission, setUncertainSubmission] = useState<FrozenEventSubmission | null>(null);
   const [pendingRestored, setPendingRestored] = useState(false);
@@ -956,6 +957,7 @@ export function MemberOrderPage({
   const [orderStatus, setOrderStatus] = useState<PublicOrderStatus | null>(null);
   // Order yang dilanjutkan dari kunjungan sebelumnya (persist via localStorage)
   // supaya tracker tidak hilang saat halaman di-refresh.
+  const [trackingIssue, setTrackingIssue] = useState<{ id: string; message: string } | null>(null);
   const [trackedOrderId, setTrackedOrderId] = useState<string | null>(null);
   const [trackedOrderNo, setTrackedOrderNo] = useState<string | null>(null);
   // Live chat (satu panel untuk seluruh halaman; tombol pemicu punya badge sendiri).
@@ -971,12 +973,15 @@ export function MemberOrderPage({
     const timer = window.setTimeout(() => {
       try {
         const frozen = restoreEventSubmission(window.sessionStorage.getItem(pendingStorageKey));
-        if (frozen) { eventSubmission.current = frozen; setUncertainSubmission(frozen); }
+        const sameOutlet = (frozen?.payload.outletId ?? "default") === (qrContext.outletId ?? "default");
+        const previous = !staffOrder && sameOutlet ? frozen : null;
+        eventSubmission.current = previous;
+        setUncertainSubmission(previous);
       } catch { /* Retain in-memory protection when session storage is unavailable. */ }
       setPendingRestored(true);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [pendingStorageKey]);
+  }, [pendingStorageKey, qrContext.outletId, staffOrder]);
 
   function clearPendingSubmission() {
     eventSubmission.current = null;
@@ -1102,43 +1107,53 @@ export function MemberOrderPage({
   // - error jaringan TIDAK menghapus pelacak (hanya 404 = pesanan tidak ada).
   const trackId = lastOrder?.order.id ?? trackedOrderId;
   useEffect(() => {
-    if (!trackId) return;
+    if (!trackId || staffOrder) return;
     let alive = true;
     let stopped = false;
     let intervalId = 0;
-    const loadStatus = async () => {
-      if (stopped || document.visibilityState === "hidden") return;
+    let request: AbortController | null = null;
+    const forget = () => {
       try {
-        const response = await fetch(`/api/customer/orders/${trackId}/public-status`, { cache: "no-store" });
-        if (response.status === 404) {
+        const saved = JSON.parse(window.localStorage.getItem("garage:trackedOrder") ?? "null");
+        if (saved?.id === trackId) window.localStorage.removeItem("garage:trackedOrder");
+      } catch { /* storage optional */ }
+    };
+    const loadStatus = async () => {
+      if (!alive || request || stopped || document.visibilityState === "hidden") return;
+      request = new AbortController();
+      const timeout = window.setTimeout(() => request?.abort(), 12000);
+      try {
+        const response = await fetch(`/api/customer/orders/${encodeURIComponent(trackId)}/public-status`, { cache: "no-store", signal: request.signal });
+        const json = (await response.json()) as { data?: PublicOrderStatus; error?: { code?: string } };
+        if (response.status === 404 && json?.error?.code === "CUSTOMER_ORDER_NOT_FOUND") {
           if (!alive) return;
           stopped = true;
           window.clearInterval(intervalId);
           if (!lastOrder) {
             setTrackedOrderId(null);
-            try {
-              window.localStorage.removeItem("garage:trackedOrder");
-            } catch {
-              /* ignore */
-            }
+            setOrderStatus(null);
+            forget();
+          } else {
+            setTrackingIssue({ id: trackId, message: "Status tidak ditemukan. Tunjukkan nomor pesanan kepada kasir." });
           }
           return;
         }
-        const json = (await response.json().catch(() => ({}))) as { data?: PublicOrderStatus };
-        if (!alive || !response.ok || !json.data) return;
+        if (!alive) return;
+        if (!response.ok || json?.data?.id !== trackId || !json.data.orderNo || !json.data.orderStatus ||
+            !json.data.kitchenStatus) throw new Error("Status belum terverifikasi.");
+        setTrackingIssue(null);
         const status = json.data;
         setOrderStatus(status);
         if (isTrackedOrderFinished(status)) {
           stopped = true;
           window.clearInterval(intervalId);
-          try {
-            window.localStorage.removeItem("garage:trackedOrder");
-          } catch {
-            /* ignore */
-          }
+          forget();
         }
       } catch {
-        /* jaringan putus sesaat — coba lagi di putaran berikutnya */
+        if (alive) setTrackingIssue({ id: trackId, message: "Status pesanan belum bisa diperbarui. Kami akan mencoba lagi. Jangan pesan ulang." });
+      } finally {
+        window.clearTimeout(timeout);
+        request = null;
       }
     };
     void loadStatus();
@@ -1147,12 +1162,15 @@ export function MemberOrderPage({
       if (document.visibilityState === "visible") void loadStatus();
     };
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", onVisible);
     return () => {
       alive = false;
+      request?.abort();
+      window.removeEventListener("online", onVisible);
       window.clearInterval(intervalId);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [trackId, lastOrder]);
+  }, [trackId, lastOrder, staffOrder]);
 
   // Perubahan langkah status → getar + judul tab (pelanggan sering menaruh HP).
   const currentStepKey = orderStatus?.steps?.find((step) => step.state === "current")?.key ?? null;
@@ -1360,7 +1378,7 @@ export function MemberOrderPage({
   }, [holdToken, holdTable, needsTable, qrContext.outletId, saveTableHold]);
 
   const showTablePicker =
-    typeChosen && needsTable && tableHoldRestored && !lastOrder && (tablePickerRequested || (!deferTablePick && !tableHold));
+    typeChosen && needsTable && tableHoldRestored && !lastOrder && !uncertainSubmission && (tablePickerRequested || (!deferTablePick && !tableHold));
 
   /** Checkout → "Pilih meja": tutup lembar checkout (modal) dulu, buka pemilih meja, lalu kembali ke checkout. */
   function pickTableFromCheckout() {
@@ -1736,6 +1754,7 @@ export function MemberOrderPage({
   }
 
   function adoptCustomerOrder(result: CustomerOrderCreateResponse, submitted?: FrozenEventSubmission) {
+    requireOrderAck(result);
     const cartUnchanged = !submitted || submitted.cartSignature === JSON.stringify(cart) || !cartLines.length;
     if (cartUnchanged) {
       setCart({});
@@ -1746,6 +1765,7 @@ export function MemberOrderPage({
     clearPendingSubmission();
     setCheckoutOpen(false);
     setMessage(`${result.order.orderNo} masuk ke kasir. Pembayaran menunggu konfirmasi.${cartUnchanged ? "" : " Perubahan keranjang belum dikirim."}`);
+    setOrderStatus(null);
     setLastOrder(result);
     const submittedTable = submitted?.payload.tableLabel ?? qrContext.tableLabel;
     rememberLastOrderPhone(result.order.customerPhone);
@@ -1759,12 +1779,18 @@ export function MemberOrderPage({
   }
 
   async function recoverPreviousOrder() {
-    if (!uncertainSubmission || busy || eventContext?.preview) return;
+    if (!uncertainSubmission || busy || sendingOrder.current || eventContext?.preview || staffOrder) return;
+    if (uncertainSubmission.payload.customerMode === "member" &&
+      (!uncertainSubmission.memberId || member?.id !== uncertainSubmission.memberId)) {
+      setMessage("Periksa pesanan dengan akun member semula atau hubungi kasir.");
+      return;
+    }
+    sendingOrder.current = true;
     const frozen = uncertainSubmission;
     setBusy(true);
     try {
       // Reconcile the original attempt even if the event ended or the cart was edited.
-      const result = await postJson<CustomerOrderCreateResponse>("/api/customer/orders", frozen.payload, frozen.key);
+      const result = await postJson<CustomerOrderCreateResponse>("/api/customer/orders", frozen.payload, frozen.key, frozen.memberId);
       adoptCustomerOrder(result, frozen);
     } catch (error) {
       if (error instanceof ApiError && checkoutRejectionIsDefinitive(error.code, error.status)) {
@@ -1777,11 +1803,12 @@ export function MemberOrderPage({
       } else {
         setMessage(error instanceof ApiError && !checkoutNeedsRecovery(error.status) ? `${error.message} Hubungi kasir untuk memastikan pesanan sebelumnya sebelum membuat pesanan baru.` : "Konfirmasi pesanan sebelumnya belum diterima. Periksa kembali dengan tombol di bawah; jangan kirim pesanan baru.");
       }
-    } finally { setBusy(false); }
+    } finally { sendingOrder.current = false; setBusy(false); }
   }
 
   async function checkout() {
-    if (busy || uncertainSubmission || !pendingRestored) return;
+    if (busy || sendingOrder.current || uncertainSubmission || !pendingRestored) return;
+    sendingOrder.current = true;
     let attemptedSubmission: FrozenEventSubmission | undefined;
     setBusy(true);
     setMessage("");
@@ -1827,6 +1854,7 @@ export function MemberOrderPage({
         let sent: CustomerOrderCreateResponse;
         try {
           sent = await postJson<CustomerOrderCreateResponse>("/api/waiter/orders", attempt.payload, attempt.key);
+          requireOrderAck(sent);
         } catch (error) {
           const status = error instanceof ApiError ? error.status : undefined;
           if (checkoutNeedsRecovery(status) || (error instanceof ApiError && error.code === "WAITER_ORDER_IN_PROGRESS")) {
@@ -1901,21 +1929,24 @@ export function MemberOrderPage({
       // server menyimpan kunci di order (anti-dobel durable, V3 30 Nov 2026).
       {
         const fingerprint = JSON.stringify(orderPayload);
-        if (eventSubmission.current?.fingerprint !== fingerprint) eventSubmission.current = freezeEventSubmission(orderPayload, randomId("checkout"), JSON.stringify(cart));
+        if (eventSubmission.current?.fingerprint !== fingerprint) eventSubmission.current = freezeEventSubmission(orderPayload, randomId("checkout"), JSON.stringify(cart), mode === "member" ? member?.id : undefined);
         attemptedSubmission = eventSubmission.current;
         try { window.sessionStorage.setItem(pendingStorageKey, JSON.stringify(attemptedSubmission)); } catch { /* In-memory retry protection remains active. */ }
       }
-      const result = await postJson<CustomerOrderCreateResponse>("/api/customer/orders", attemptedSubmission?.payload ?? orderPayload, attemptedSubmission?.key);
+      const result = await postJson<CustomerOrderCreateResponse>("/api/customer/orders", attemptedSubmission?.payload ?? orderPayload, attemptedSubmission?.key, attemptedSubmission?.memberId);
       adoptCustomerOrder(result, attemptedSubmission);
       playMenuSfx("checkout-success", { staff: Boolean(staffOrder) });
     } catch (error) {
       playMenuSfx("checkout-error", { staff: Boolean(staffOrder) });
-      showToast({ tone: "error", title: "Pesanan gagal dikirim.", detail: error instanceof Error ? error.message : undefined });
-      if (attemptedSubmission && checkoutNeedsRecovery(error instanceof ApiError ? error.status : undefined)) {
+      const uncertain = checkoutNeedsRecovery(error instanceof ApiError ? error.status : undefined) ||
+        (error instanceof ApiError && error.code === "IDEMPOTENCY_MISMATCH");
+      showToast({ tone: "error", title: uncertain && (attemptedSubmission || staffSubmission.current?.uncertain)
+        ? "Status pesanan belum pasti." : "Pesanan gagal dikirim.", detail: error instanceof Error ? error.message : undefined });
+      if (attemptedSubmission && uncertain) {
         setUncertainSubmission(attemptedSubmission);
         setMessage("Konfirmasi pesanan belum diterima. Periksa pesanan sebelumnya sebelum mengirim lagi agar pesanan tidak ganda.");
       } else {
-        clearPendingSubmission();
+        if (!staffOrder) clearPendingSubmission();
         setMessage(error instanceof Error ? error.message : "Checkout gagal.");
       }
       // Meja tidak valid lagi (diambil orang lain / kode salah) → pilih meja ulang.
@@ -1924,6 +1955,7 @@ export function MemberOrderPage({
         setCheckoutOpen(false);
       }
     } finally {
+      sendingOrder.current = false;
       setBusy(false);
     }
   }
@@ -1931,7 +1963,7 @@ export function MemberOrderPage({
   const recoveryPanel = uncertainSubmission ? (
     <section className="rounded-lg border border-garage-amber/50 bg-garage-bg-2 p-3 sm:p-4" aria-label="Pemulihan pesanan sebelumnya">
       <p className="text-sm font-bold text-garage-fg">Pastikan pesanan sebelumnya terlebih dahulu</p>
-      <p className="mt-1 text-sm leading-relaxed text-garage-dim">Koneksi terputus saat mengirim. Tombol ini memeriksa percobaan yang sama, termasuk setelah jadwal event berakhir.</p>
+      <p className="mt-1 text-sm leading-relaxed text-garage-dim">Hasil pengiriman belum pasti. Tombol ini mengirim ulang pesanan yang sama dengan kode yang sama. Jika ragu, tanyakan kepada kasir dahulu.</p>
       {eventContext?.preview ? <Link href={qrContext.outletId ? `/order?outletId=${encodeURIComponent(qrContext.outletId)}` : "/order"} className="mt-3 inline-flex min-h-11 items-center justify-center rounded-md border border-garage-line px-4 text-sm font-bold text-white hover:bg-garage-bg-3">Periksa di menu utama</Link> : <button type="button" disabled={busy} onClick={() => void recoverPreviousOrder()} className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-garage-red px-4 text-sm font-bold text-white hover:bg-garage-red-bright disabled:cursor-wait disabled:opacity-60 sm:w-auto">{busy ? "Memeriksa…" : "Periksa pesanan sebelumnya"}</button>}
     </section>
   ) : null;
@@ -2957,7 +2989,12 @@ export function MemberOrderPage({
               </section>
             ) : null}
 
-            {!staffOrder && !lastOrder && trackedOrderId && orderStatus ? (
+            {!staffOrder && trackingIssue && trackingIssue.id === trackId && (
+              <p role="alert" className="mb-3 rounded-lg border border-garage-amber/50 p-3 text-sm text-garage-amber">
+                {trackingIssue.message}
+              </p>
+            )}
+            {!staffOrder && !lastOrder && trackedOrderId && orderStatus?.id === trackedOrderId ? (
               <section className="mb-5 rounded-lg border border-garage-success/35 bg-garage-bg-1 p-4">
                 <div className="flex items-start gap-3">
                   <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-[#86efac]" />
@@ -2999,7 +3036,8 @@ export function MemberOrderPage({
                   const whatsappInvoiceUrl = customerWhatsappInvoiceUrl(orderStatus, lastOrder);
                   // Arah A (Owner 2 Des 2026): menu digital belum lunas → kartu "1 Bayar" & "2 Kirim bukti" langsung di bawah judul,
                   // tahapan status & tombol lain sesudahnya.
-                  const digitalUnpaid = Boolean(lastOrder.order.digitalMenu && orderStatus?.orderStatus !== "paid");
+                  const currentStatus = orderStatus?.orderStatus ?? lastOrder.order.status;
+                  const digitalUnpaid = Boolean(lastOrder.order.digitalMenu && currentStatus !== "paid");
                   const tracking = (
                     <>
                           {orderStatus?.digitalMenu ? (
@@ -3027,6 +3065,20 @@ export function MemberOrderPage({
                           ) : null}
                     </>
                   );
+                  // A replay may return a closed or already paid order. Do not invite another transfer.
+                  if (lastOrder.order.digitalMenu && (trackingIssue?.id === lastOrder.order.id ||
+                    !["awaiting_payment", "pending_cashier", "paid"].includes(currentStatus) ||
+                    orderStatus?.closedReason || orderStatus?.kitchenStatus === "rejected" ||
+                    (digitalUnpaid && orderStatus?.proofUploaded))) {
+                    return (
+                      <div data-testid="order-payment-hold">
+                        <p className="font-bold text-white">Pesanan {lastOrder.order.orderNo}</p>
+                        <p className="mt-2 text-sm text-garage-amber">Jangan bayar ulang. Jika sudah transfer, konfirmasi ke kasir dengan nomor pesanan ini.</p>
+                        {orderStatus?.digitalMenu && trackingIssue?.id !== lastOrder.order.id && <PaymentJourney status={orderStatus} />}
+                        <ChatLaunchButton label="Tanya kasir soal pesanan ini" unread={chatUnread} onClick={() => setChatOpen(true)} />
+                      </div>
+                    );
+                  }
                   return (
                     <>
                       <div className="flex items-start gap-3">
@@ -3060,7 +3112,7 @@ export function MemberOrderPage({
                           <p className="mt-1 text-sm leading-6 text-garage-dim">
                             {orderStatus?.message ??
                               (lastOrder.order.digitalMenu
-                                ? "Bayar sesuai total, lalu tekan Kirim bukti ke WhatsApp. Pesanan dibuat setelah kasir mengecek pembayaranmu."
+                                ? "Pembayaran sudah dikonfirmasi. Tunggu pembaruan dari kasir."
                                 : `${qrContext.tableLabel} sudah diterima sistem. Kasir akan accept sebelum masuk kitchen.`)}
                           </p>
                           <span className="mt-2 inline-flex rounded-sm border border-garage-line-2 px-2 py-0.5 text-xs font-bold text-garage-dim">
@@ -3071,7 +3123,7 @@ export function MemberOrderPage({
                           ) : null}
                         </div>
                       </div>
-                      {lastOrder.order.digitalMenu && orderStatus?.orderStatus !== "paid" && lastOrder.order.paymentMethod !== "Cash" ? (
+                      {digitalUnpaid && lastOrder.order.paymentMethod !== "Cash" ? (
                         <PayToCard
                           paymentMethod={lastOrder.order.paymentMethod}
                           paymentProvider={lastOrder.order.paymentProvider}
@@ -3087,7 +3139,7 @@ export function MemberOrderPage({
                           order={lastOrder.order}
                           invoiceUrl={invoiceWebUrl && typeof window !== "undefined" ? new URL(invoiceWebUrl, window.location.origin).toString() : invoiceWebUrl}
                           garageWhatsapp={billingSettings.garageWhatsapp}
-                          alreadyPaid={orderStatus?.orderStatus === "paid"}
+                          alreadyPaid={currentStatus === "paid"}
                         />
                       ) : null}
                       {digitalUnpaid ? <div className="mt-4">{tracking}</div> : null}
@@ -3460,7 +3512,7 @@ export function MemberOrderPage({
       {!staffOrder ? (
         <AyaNavGuideV5 guide={ayaNavGuide} onBackToAya={backToAya} onCancel={cancelAyaNav} onDismiss={dismissAyaNav} />
       ) : null}
-      {welcomeOpen ? (
+      {welcomeOpen && !uncertainSubmission && !lastOrder ? (
         <WelcomeV5
           tableLabel={effectiveOrderType === "dine-in" ? (infoTableLabel ?? qrContext.tableLabel) : null}
           onDone={({ voice }) => {
@@ -3557,7 +3609,7 @@ export function MemberOrderPage({
           {checkoutFooter}
         </SheetContent>
       </Sheet>
-      {!staffOrder && !typeChosen ? (
+      {!staffOrder && !typeChosen && !uncertainSubmission && !lastOrder ? (
         <OrderLandingCrystal
           deliveryEnabled={billingSettings.deliveryEnabled}
           deliveryNote={billingSettings.deliveryUnavailableReason ?? null}

@@ -17,12 +17,18 @@ export function hasPartnerItems(items: readonly PartnerAware[]) {
  * (tidak memicu render ulang). Produk mitra yang hilang dari data baru (hub dimatikan / mitra nonaktif)
  * ditandai Habis tanpa label mitra baru, supaya tidak bisa ditambah sampai halaman dimuat ulang.
  */
-export function mergePartnerStatus<T extends PartnerAware>(current: T[], fresh: readonly PartnerAware[]): T[] {
+export function mergePartnerStatus<T extends PartnerAware>(current: T[], fresh: readonly PartnerAware[], includeRegular = false): T[] {
   const byId = new Map(fresh.map((item) => [item.id, item]));
   let changed = false;
   const next = current.map((item) => {
-    if (!item.partner) return item;
     const latest = byId.get(item.id);
+    if (!item.partner) {
+      if (!includeRegular || item.id.startsWith("event:")) return item;
+      const stock = latest ? latest.stock ?? item.stock : "sold_out";
+      if (stock === item.stock && !latest?.partner) return item;
+      changed = true;
+      return { ...item, stock, ...(latest?.partner ? { partner: latest.partner } : {}) } as T;
+    }
     const stock = latest ? latest.stock : "sold_out";
     const partner = latest ? (latest.partner ?? null) : { name: item.partner.name, label: "Tidak tersedia" };
     const samePartner = (partner?.name ?? null) === (item.partner?.name ?? null) && (partner?.label ?? null) === (item.partner?.label ?? null) && (partner?.note ?? null) === (item.partner?.note ?? null);

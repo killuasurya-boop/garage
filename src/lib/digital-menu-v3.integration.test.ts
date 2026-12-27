@@ -110,7 +110,10 @@ describe("Menu digital V3 — tidak lunas = tidak diproduksi", () => {
       as("Kasir"),
     );
     expect((await orderRow(created.order.id)).status).toBe("paid");
-    expect((await ticketsFor(created.order.id)).length).toBeGreaterThan(0);
+    const tickets = await ticketsFor(created.order.id);
+    expect(tickets.length).toBeGreaterThan(0);
+    const queue = await svc.getDisplayCustomerQueue();
+    for (const ticket of tickets) expect(queue).toContainEqual(expect.objectContaining({ ticketNo: ticket.ticketNo }));
   });
 
   it("pisah bill order belum lunas: bill pecahan tetap tidak bisa diterima ke Bar/Dapur", async () => {

@@ -1378,7 +1378,7 @@ export function MemberOrderPage({
   }, [holdToken, holdTable, needsTable, qrContext.outletId, saveTableHold]);
 
   const showTablePicker =
-    typeChosen && needsTable && tableHoldRestored && !lastOrder && (tablePickerRequested || (!deferTablePick && !tableHold));
+    typeChosen && needsTable && tableHoldRestored && !lastOrder && !uncertainSubmission && (tablePickerRequested || (!deferTablePick && !tableHold));
 
   /** Checkout → "Pilih meja": tutup lembar checkout (modal) dulu, buka pemilih meja, lalu kembali ke checkout. */
   function pickTableFromCheckout() {
@@ -3512,7 +3512,7 @@ export function MemberOrderPage({
       {!staffOrder ? (
         <AyaNavGuideV5 guide={ayaNavGuide} onBackToAya={backToAya} onCancel={cancelAyaNav} onDismiss={dismissAyaNav} />
       ) : null}
-      {welcomeOpen ? (
+      {welcomeOpen && !uncertainSubmission && !lastOrder ? (
         <WelcomeV5
           tableLabel={effectiveOrderType === "dine-in" ? (infoTableLabel ?? qrContext.tableLabel) : null}
           onDone={({ voice }) => {
@@ -3609,7 +3609,7 @@ export function MemberOrderPage({
           {checkoutFooter}
         </SheetContent>
       </Sheet>
-      {!staffOrder && !typeChosen ? (
+      {!staffOrder && !typeChosen && !uncertainSubmission && !lastOrder ? (
         <OrderLandingCrystal
           deliveryEnabled={billingSettings.deliveryEnabled}
           deliveryNote={billingSettings.deliveryUnavailableReason ?? null}

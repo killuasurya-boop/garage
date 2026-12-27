@@ -4,15 +4,18 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { staffSalaries, staffPayrolls, staffProfiles, user, kpiEvaluations, employeeAttendances, staffAdvances } from "@/db/schema";
 import { requirePermission } from "@/lib/server-auth";
-import { and, eq, gte, lt } from "drizzle-orm";
+import { and, eq, gte, lt, inArray } from "drizzle-orm";
 import { computeWorkedStats, formatWorkedHours } from "@/lib/attendance";
 import { fail, readJson } from "@/lib/api-response";
 
-const payrollNumLike = z.union([z.number(), z.string()]);
+const payrollMonth = z.string().regex(/^[1-9]\d{3}-(0[1-9]|1[0-2])$/);
+const payrollNumLike = z.union([z.number(), z.string().regex(/^\d+$/).transform(Number)])
+  .pipe(z.number().int().nonnegative().max(2147483647));
 const payrollBodySchema = z.object({
   action: z.string().optional(),
-  staffId: z.string().min(1).optional(),
-  period: z.string().min(1).optional(),
+  staffId: z.string().uuid(),
+  period: payrollMonth.optional(),
+  revision: z.string().nullable().optional(),
   baseSalary: payrollNumLike.optional(),
   allowance: payrollNumLike.optional(),
   bonus: payrollNumLike.optional(),
@@ -28,13 +31,17 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const period = searchParams.get("period"); // YYYY-MM
 
-    if (!period) {
+    if (!period || !payrollMonth.safeParse(period).success) {
       return fail(400, "VALIDATION_ERROR", "period is required");
     }
 
     const db = await getDb();
 
-    // 1. Fetch active staff members
+    const outletId = session.data.profile.outlet.id;
+    const reply = (payrolls: unknown[]) => NextResponse.json(
+      { payrolls, period, readOnly: isPayrollV2Enabled() },
+      { headers: { "Cache-Control": "private, no-store" } },
+    );
     const staffList = await db
       .select({
         id: staffProfiles.id,
@@ -45,24 +52,26 @@ export async function GET(req: Request) {
       })
       .from(staffProfiles)
       .innerJoin(user, eq(staffProfiles.userId, user.id))
-      .where(eq(staffProfiles.status, "active"));
+      .where(and(eq(staffProfiles.status, "active"), eq(staffProfiles.outletId, outletId)));
+    const ids = staffList.map(st => st.id);
+    if (!ids.length) return reply([]);
 
     // 2. Fetch master base salaries
-    const baseSalaries = await db.select().from(staffSalaries);
+    const baseSalaries = await db.select().from(staffSalaries).where(inArray(staffSalaries.staffId, ids));
     const salaryMap = new Map(baseSalaries.map(s => [s.staffId, s]));
 
     // 3. Fetch saved payroll records for the period
     const savedPayrolls = await db
       .select()
       .from(staffPayrolls)
-      .where(eq(staffPayrolls.period, period));
+      .where(and(eq(staffPayrolls.period, period), inArray(staffPayrolls.staffId, ids)));
     const payrollMap = new Map(savedPayrolls.map(p => [p.staffId, p]));
 
     // 4. Fetch KPI evaluations for calculations
     const kpiEvals = await db
       .select()
       .from(kpiEvaluations)
-      .where(eq(kpiEvaluations.period, period));
+      .where(and(eq(kpiEvaluations.period, period), inArray(kpiEvaluations.staffId, ids)));
     const kpiMap = new Map(kpiEvals.map(k => [k.staffId, k.score]));
 
     // 5. Fetch approved cash advances (kasbon) in this period
@@ -71,6 +80,7 @@ export async function GET(req: Request) {
       .from(staffAdvances)
       .where(
         and(
+          inArray(staffAdvances.staffId, ids),
           eq(staffAdvances.period, period),
           eq(staffAdvances.status, "approved")
         )
@@ -101,6 +111,8 @@ export async function GET(req: Request) {
         .from(employeeAttendances)
         .where(
           and(
+            eq(employeeAttendances.outletId, outletId),
+            inArray(employeeAttendances.staffId, ids),
             gte(employeeAttendances.timestamp, periodStart),
             lt(employeeAttendances.timestamp, periodEnd),
           ),
@@ -170,6 +182,7 @@ export async function GET(req: Request) {
         paidAt: savedPay?.paidAt ?? null,
         notes: savedPay?.notes ?? "",
         payrollId: savedPay?.id ?? null,
+        revision: savedPay?.updatedAt.toISOString() ?? null,
         
         // Default suggestions
         suggestedBonus: autoBonus,
@@ -177,7 +190,7 @@ export async function GET(req: Request) {
       };
     });
 
-    return NextResponse.json({ payrolls: payrollList });
+    return reply(payrollList);
   } catch (error) {
     console.error("Failed to fetch payroll data:", error);
     return fail(500, "INTERNAL_ERROR", "Internal server error");
@@ -198,157 +211,48 @@ export async function POST(req: Request) {
 
     const parsed = await readJson(req, payrollBodySchema);
     if (parsed.error) return parsed.error;
-    const body = parsed.data;
-    const { action } = body;
-
+    const { action, staffId, period, baseSalary, allowance, bonus, deduction, notes, revision } = parsed.data;
+    if (baseSalary === undefined || allowance === undefined) {
+      return fail(400, "VALIDATION_ERROR", "Lengkapi gaji pokok dan tunjangan.");
+    }
     const db = await getDb();
-
-    if (action === "save_base_salary") {
-      const { staffId, baseSalary, allowance } = body;
-
-      if (!staffId || baseSalary === undefined || allowance === undefined) {
-        return fail(400, "VALIDATION_ERROR", "Missing required fields");
+    const outletId = session.data.profile.outlet.id;
+    return await db.transaction(async tx => {
+      // Serialisasi juga saat draf pertama belum ada. Profil tidak boleh pindah outlet saat ditulis.
+      const [staff] = await tx.select({ id: staffProfiles.id }).from(staffProfiles)
+        .where(and(eq(staffProfiles.id, staffId), eq(staffProfiles.outletId, outletId), eq(staffProfiles.status, "active")))
+        .for("update");
+      if (!staff) return fail(404, "STAFF_NOT_FOUND", "Staf tidak tersedia di outlet ini.");
+      if (action === "save_base_salary") {
+        const rows = await tx.select().from(staffSalaries).where(eq(staffSalaries.staffId, staffId)).limit(2);
+        if (rows.length > 1) return fail(409, "DUPLICATE", "Ada dua pengaturan gaji. Periksa dahulu.");
+        if (rows.length) {
+          await tx.update(staffSalaries).set({ baseSalary, allowance, updatedAt: new Date() })
+            .where(eq(staffSalaries.id, rows[0].id));
+        } else await tx.insert(staffSalaries).values({ staffId, baseSalary, allowance });
+        return NextResponse.json({ success: true });
       }
-
-      // Check if master salary already exists
-      const [existing] = await db
-        .select()
-        .from(staffSalaries)
-        .where(eq(staffSalaries.staffId, staffId))
-        .limit(1);
-
-      if (existing) {
-        await db
-          .update(staffSalaries)
-          .set({
-            baseSalary: parseInt(String(baseSalary)),
-            allowance: parseInt(String(allowance)),
-            updatedAt: new Date(),
-          })
-          .where(eq(staffSalaries.id, existing.id));
-      } else {
-        await db.insert(staffSalaries).values({
-          staffId,
-          baseSalary: parseInt(String(baseSalary)),
-          allowance: parseInt(String(allowance)),
-        });
+      if ((action !== "save_monthly_payroll" && action !== "pay_salary") || !period ||
+          bonus === undefined || deduction === undefined || revision === undefined) {
+        return fail(400, "VALIDATION_ERROR", "Muat ulang dan periksa seluruh komponen gaji.");
       }
-
+      const netSalary = baseSalary + allowance + bonus - deduction;
+      if (netSalary < 0 || netSalary > 2147483647) return fail(400, "INVALID_NET", "Gaji bersih di luar batas.");
+      const rows = await tx.select().from(staffPayrolls)
+        .where(and(eq(staffPayrolls.staffId, staffId), eq(staffPayrolls.period, period))).limit(2).for("update");
+      const existing = rows[0];
+      if (rows.length > 1 || (existing && existing.status !== "draft") ||
+          (existing?.updatedAt.toISOString() ?? null) !== revision) {
+        return fail(409, "PAYROLL_CHANGED", "Rekap berubah, terkunci atau ganda. Periksa kembali sebelum membayar.");
+      }
+      const paid = action === "pay_salary";
+      const updatedAt = new Date(Math.max(Date.now(), (existing?.updatedAt.getTime() ?? 0) + 1));
+      const values = { baseSalary, allowance, bonus, deduction, netSalary, notes: notes || null,
+        status: paid ? "paid" : "draft", paidAt: paid ? updatedAt : null, updatedAt };
+      if (existing) await tx.update(staffPayrolls).set(values).where(eq(staffPayrolls.id, existing.id));
+      else await tx.insert(staffPayrolls).values({ ...values, staffId, period });
       return NextResponse.json({ success: true });
-    }
-
-    if (action === "save_monthly_payroll") {
-      const { staffId, period, baseSalary, allowance, bonus, deduction, notes } = body;
-
-      if (!staffId || !period || baseSalary === undefined || allowance === undefined || bonus === undefined || deduction === undefined) {
-        return fail(400, "VALIDATION_ERROR", "Missing required fields for payroll record");
-      }
-
-      const intBase = parseInt(String(baseSalary));
-      const intAllow = parseInt(String(allowance));
-      const intBonus = parseInt(String(bonus));
-      const intDeduct = parseInt(String(deduction));
-      const netSalary = (intBase + intAllow + intBonus) - intDeduct;
-
-      // Check if monthly record already exists
-      const [existing] = await db
-        .select()
-        .from(staffPayrolls)
-        .where(
-          and(
-            eq(staffPayrolls.staffId, staffId),
-            eq(staffPayrolls.period, period)
-          )
-        )
-        .limit(1);
-
-      if (existing) {
-        await db
-          .update(staffPayrolls)
-          .set({
-            baseSalary: intBase,
-            allowance: intAllow,
-            bonus: intBonus,
-            deduction: intDeduct,
-            netSalary,
-            notes: notes || null,
-            updatedAt: new Date(),
-          })
-          .where(eq(staffPayrolls.id, existing.id));
-      } else {
-        await db.insert(staffPayrolls).values({
-          staffId,
-          period,
-          baseSalary: intBase,
-          allowance: intAllow,
-          bonus: intBonus,
-          deduction: intDeduct,
-          netSalary,
-          status: "draft",
-          notes: notes || null,
-        });
-      }
-
-      return NextResponse.json({ success: true });
-    }
-
-    if (action === "pay_salary") {
-      const { staffId, period } = body;
-
-      if (!staffId || !period) {
-        return fail(400, "VALIDATION_ERROR", "Missing required fields for paying salary");
-      }
-
-      // Check if monthly record exists
-      const [existing] = await db
-        .select()
-        .from(staffPayrolls)
-        .where(
-          and(
-            eq(staffPayrolls.staffId, staffId),
-            eq(staffPayrolls.period, period)
-          )
-        )
-        .limit(1);
-
-      if (existing) {
-        await db
-          .update(staffPayrolls)
-          .set({
-            status: "paid",
-            paidAt: new Date(),
-            updatedAt: new Date(),
-          })
-          .where(eq(staffPayrolls.id, existing.id));
-      } else {
-        // If not saved yet, we'll query master config and fetch it first
-        const [masterSal] = await db
-          .select()
-          .from(staffSalaries)
-          .where(eq(staffSalaries.staffId, staffId))
-          .limit(1);
-
-        const baseSalary = masterSal?.baseSalary ?? 2500000;
-        const allowance = masterSal?.allowance ?? 300000;
-        const netSalary = baseSalary + allowance;
-
-        await db.insert(staffPayrolls).values({
-          staffId,
-          period,
-          baseSalary,
-          allowance,
-          bonus: 0,
-          deduction: 0,
-          netSalary,
-          status: "paid",
-          paidAt: new Date(),
-        });
-      }
-
-      return NextResponse.json({ success: true });
-    }
-
-    return fail(400, "INVALID_ACTION", "Invalid action");
+    });
   } catch (error) {
     console.error("Failed to manage payroll:", error);
     return fail(500, "INTERNAL_ERROR", "Internal server error");

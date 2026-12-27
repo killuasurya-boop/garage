@@ -616,6 +616,18 @@ test("Gajian: validasi kasbon dan tutup periode lama ketika pemuatan gagal", asy
   }
   await nominal.fill("200.000");
   await expect(submit).toBeEnabled();
+  const ids: string[] = [];
+  await page.route("**/api/payroll/advances", route => {
+    ids.push(route.request().postDataJSON().requestId);
+    return route.fulfill({ status: 503, json: { error: { message: "Gangguan uji " + ids.length } } });
+  });
+  for (const attempt of [1, 2]) {
+    await submit.click();
+    await expect(page.getByText("Gangguan uji " + attempt, { exact: false })).toBeVisible();
+    await expect(submit).toBeEnabled();
+  }
+  expect(ids[0]).toMatch(/^[0-9a-f-]{36}$/);
+  expect(ids[1]).toBe(ids[0]);
   failed = true;
   await page.locator('input[type="date"]').fill("2025-01-05");
   await expect(page.getByText("Periode gagal dimuat", { exact: false }).first()).toBeVisible();
@@ -629,7 +641,7 @@ test("Gajian: validasi kasbon dan tutup periode lama ketika pemuatan gagal", asy
 
 test("Waiter tidak berhak melihat log staf atau gajian", async ({ page }) => {
   await login(page, "waiter@garage.id");
-  for (const path of ["/api/hr/attendance/logs?scope=all", "/api/payroll/payments"]) {
+  for (const path of ["/api/hr/attendance/logs?scope=all", "/api/payroll/payments", "/api/hr/team/payroll?period=2026-09", "/api/hr/team/payroll/pdf"]) {
     expect((await page.request.get(path, { timeout: 60000 })).status()).toBe(403);
   }
 });

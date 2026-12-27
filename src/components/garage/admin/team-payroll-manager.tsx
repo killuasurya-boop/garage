@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { 
   Card, 
   CardContent, 
@@ -53,6 +53,7 @@ type StaffPayroll = {
   paidAt: string | null;
   notes: string;
   payrollId: string | null;
+  revision: string | null;
   
   // Suggestions
   suggestedBonus: number;
@@ -60,7 +61,11 @@ type StaffPayroll = {
 };
 
 export function TeamPayrollManager() {
-  const [selectedPeriod, setSelectedPeriod] = useState("2026-05");
+  const [selectedPeriod, setSelectedPeriod] = useState(() => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" }).slice(0, 7));
+  const [readOnly, setReadOnly] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const request = useRef(0);
+  const busy = useRef(false);
   const [activeSubTab, setActiveSubTab] = useState<"sheet" | "config">("sheet");
   const [payrolls, setPayrolls] = useState<StaffPayroll[]>([]);
   const [loading, setLoading] = useState(true);
@@ -79,13 +84,19 @@ export function TeamPayrollManager() {
   const [notesAdjustments, setNotesAdjustments] = useState<Record<string, string>>({});
 
   const fetchData = async () => {
+    const seq = ++request.current;
     setLoading(true);
-    setMessage(null);
+    setFailed(false);
+    setPayrolls([]);
+    setEditingStaffId(null);
     try {
-      const res = await fetch(`/api/hr/team/payroll?period=${selectedPeriod}`);
-      if (res.ok) {
-        const data = await res.json();
-        const list: StaffPayroll[] = data.payrolls || [];
+      const res = await fetch(`/api/hr/team/payroll?period=${selectedPeriod}`, { cache: "no-store", signal: AbortSignal.timeout(20000) });
+      if (!res.ok || res.redirected) throw new Error("Payroll unavailable");
+      const data = await res.json();
+      if (seq !== request.current) return;
+      if (data?.period !== selectedPeriod || !Array.isArray(data.payrolls)) throw new Error("Invalid period");
+      setReadOnly(data.readOnly !== false);
+      const list: StaffPayroll[] = data.payrolls;
         setPayrolls(list);
 
         // Initialize adjustment inputs
@@ -102,18 +113,17 @@ export function TeamPayrollManager() {
         setBonusAdjustments(bonusMap);
         setDeductAdjustments(deductMap);
         setNotesAdjustments(notesMap);
-      }
-    } catch (err) {
-      console.error(err);
-      setMessage({ type: "error", text: "Gagal memuat rekap payroll bulanan." });
+    } catch {
+      if (seq === request.current) setFailed(true);
     } finally {
-      setLoading(false);
+      if (seq === request.current) setLoading(false);
     }
   };
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchData();
+    void fetchData();
+    return () => { request.current++; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedPeriod]);
 
@@ -133,99 +143,51 @@ export function TeamPayrollManager() {
   const getCalculatedNet = (p: StaffPayroll) => {
     const base = p.baseSalary;
     const allow = p.allowance;
-    const bonus = parseInt(bonusAdjustments[p.staffId]) || 0;
-    const deduct = parseInt(deductAdjustments[p.staffId]) || 0;
+    const bonus = Number(bonusAdjustments[p.staffId]) || 0;
+    const deduct = Number(deductAdjustments[p.staffId]) || 0;
     return (base + allow + bonus) - deduct;
   };
 
-  const saveMonthlyPayroll = async (p: StaffPayroll) => {
-    setSavingId(p.staffId);
+  async function write(body: Record<string, unknown>, success: string, pay = false) {
+    if (busy.current || readOnly || loading || failed) return;
+    busy.current = true;
+    if (pay) setPayingId(String(body.staffId));
+    else setSavingId(String(body.staffId));
     setMessage(null);
     try {
-      const bonusVal = parseInt(bonusAdjustments[p.staffId]) || 0;
-      const deductVal = parseInt(deductAdjustments[p.staffId]) || 0;
-      const notesVal = notesAdjustments[p.staffId] || "";
-
       const res = await fetch("/api/hr/team/payroll", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "save_monthly_payroll",
-          staffId: p.staffId,
-          period: selectedPeriod,
-          baseSalary: p.baseSalary,
-          allowance: p.allowance,
-          bonus: bonusVal,
-          deduction: deductVal,
-          notes: notesVal,
-        }),
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body), signal: AbortSignal.timeout(30000),
       });
-
-      if (res.ok) {
-        setMessage({ type: "success", text: `Penyesuaian gaji untuk ${p.name} berhasil disimpan.` });
-        fetchData();
+      const json = await res.json().catch(() => null);
+      if (res.ok && !res.redirected && json?.success === true) {
+        setMessage({ type: "success", text: success });
       } else {
-        setMessage({ type: "error", text: "Gagal menyimpan rincian payroll harian." });
+        setMessage({ type: "error", text: json?.error?.message ?? "Status belum pasti. Cek rekap sebelum mengulangi." });
       }
-    } catch (err) {
-      console.error(err);
-      setMessage({ type: "error", text: "Terjadi kesalahan koneksi." });
+    } catch {
+      setMessage({ type: "error", text: "Koneksi terputus. Periksa status gaji sebelum mengulangi." });
     } finally {
+      await fetchData();
+      busy.current = false;
       setSavingId(null);
-    }
-  };
-
-  const paySalary = async (p: StaffPayroll) => {
-    if (!confirm(`Konfirmasi pembayaran gaji sebesar ${formatRupiah(getCalculatedNet(p))} kepada ${p.name}? Tindakan ini akan mengunci rekap gaji bulanan ini.`)) {
-      return;
-    }
-    
-    setPayingId(p.staffId);
-    setMessage(null);
-    try {
-      // 1. First save any adjustments
-      const bonusVal = parseInt(bonusAdjustments[p.staffId]) || 0;
-      const deductVal = parseInt(deductAdjustments[p.staffId]) || 0;
-      const notesVal = notesAdjustments[p.staffId] || "";
-
-      await fetch("/api/hr/team/payroll", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "save_monthly_payroll",
-          staffId: p.staffId,
-          period: selectedPeriod,
-          baseSalary: p.baseSalary,
-          allowance: p.allowance,
-          bonus: bonusVal,
-          deduction: deductVal,
-          notes: notesVal,
-        }),
-      });
-
-      // 2. Mark as paid
-      const res = await fetch("/api/hr/team/payroll", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "pay_salary",
-          staffId: p.staffId,
-          period: selectedPeriod,
-        }),
-      });
-
-      if (res.ok) {
-        setMessage({ type: "success", text: `Gaji untuk ${p.name} telah berhasil dibayarkan!` });
-        fetchData();
-      } else {
-        setMessage({ type: "error", text: "Gagal memproses pembayaran gaji." });
-      }
-    } catch (err) {
-      console.error(err);
-      setMessage({ type: "error", text: "Terjadi kesalahan koneksi." });
-    } finally {
       setPayingId(null);
     }
+  }
+
+  const saveMonthlyPayroll = (p: StaffPayroll, pay = false) => {
+    const bonus = bonusAdjustments[p.staffId];
+    const deduction = deductAdjustments[p.staffId];
+    if (![bonus, deduction].every(v => /^\d+$/.test(v)) || getCalculatedNet(p) < 0) {
+      setMessage({ type: "error", text: "Periksa bonus, potongan dan gaji bersih. Isi rupiah bulat, minimal 0." });
+      return;
+    }
+    if (pay && !confirm(`Tandai gaji ${p.name} periode ${selectedPeriod} sebesar ${formatRupiah(getCalculatedNet(p))} sudah dibayar? Rekap akan dikunci.`)) return;
+    void write({
+      action: pay ? "pay_salary" : "save_monthly_payroll", revision: p.revision,
+      staffId: p.staffId, period: selectedPeriod, baseSalary: p.baseSalary, allowance: p.allowance,
+      bonus, deduction, notes: notesAdjustments[p.staffId] || "",
+    }, pay ? "Gaji ditandai sudah dibayar." : "Draf gaji disimpan.", pay);
   };
 
   const startEditMaster = (p: StaffPayroll) => {
@@ -234,34 +196,12 @@ export function TeamPayrollManager() {
     setEditAllow(String(p.masterAllowance || p.allowance));
   };
 
-  const saveMasterSalary = async (staffId: string) => {
-    setSavingId(staffId);
-    setMessage(null);
-    try {
-      const res = await fetch("/api/hr/team/payroll", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "save_base_salary",
-          staffId,
-          baseSalary: parseInt(editBase) || 0,
-          allowance: parseInt(editAllow) || 0,
-        }),
-      });
-
-      if (res.ok) {
-        setMessage({ type: "success", text: "Master gaji dasar karyawan berhasil diperbarui!" });
-        setEditingStaffId(null);
-        fetchData();
-      } else {
-        setMessage({ type: "error", text: "Gagal menyimpan gaji dasar ke database." });
-      }
-    } catch (err) {
-      console.error(err);
-      setMessage({ type: "error", text: "Terjadi kesalahan koneksi." });
-    } finally {
-      setSavingId(null);
+  const saveMasterSalary = (staffId: string) => {
+    if (![editBase, editAllow].every(v => /^\d+$/.test(v))) {
+      setMessage({ type: "error", text: "Isi rupiah bulat, minimal 0." });
+      return;
     }
+    void write({ action: "save_base_salary", staffId, baseSalary: editBase, allowance: editAllow }, "Gaji dasar disimpan.");
   };
 
   const downloadSlipPdf = (p: StaffPayroll) => {
@@ -295,7 +235,9 @@ export function TeamPayrollManager() {
   };
 
   return (
-    <div className="space-y-6">
+    <fieldset className="min-w-0 space-y-6" disabled={!!savingId || !!payingId}>
+      {failed && <div role="alert">Gagal memuat rekap. <button type="button" onClick={() => void fetchData()} className="min-h-11 underline">Coba lagi</button></div>}
+      {readOnly && !loading && !failed && <p role="status">Riwayat saja. Gunakan menu Payroll untuk penggajian aktif.</p>}
       {/* Sub-tab view selector */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-[#14141A] p-4 rounded-lg border border-[#34343c]">
         <div className="flex items-center gap-3">
@@ -327,15 +269,17 @@ export function TeamPayrollManager() {
           <div className="flex items-center gap-2">
             <Calendar className="size-4 text-[#f5a742]" />
             <span className="text-xs font-semibold text-[#a1a1aa] uppercase mr-2 font-sans">Periode</span>
-            <select
-              value={selectedPeriod}
-              onChange={(e) => setSelectedPeriod(e.target.value)}
-              className="text-xs font-semibold px-3 py-2 rounded border border-[#34343c] bg-[#1a1a24] text-[#f4f4f5] focus:outline-none focus:border-[#f5a742]"
-            >
-              <option value="2026-05">Mei 2026</option>
-              <option value="2026-06">Juni 2026</option>
-              <option value="2026-07">Juli 2026</option>
-            </select>
+            <input type="month" aria-label="Periode gaji" value={selectedPeriod}
+              className="min-h-11 min-w-0 rounded border border-[#34343c] bg-[#1a1a24] px-2 text-base text-white [color-scheme:dark]"
+              onChange={e => {
+                const v = e.target.value;
+                if (!/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(v) || v === selectedPeriod) return;
+                request.current++;
+                setPayrolls([]);
+                setMessage(null);
+                setLoading(true);
+                setSelectedPeriod(v);
+              }} />
           </div>
         )}
       </div>
@@ -347,7 +291,7 @@ export function TeamPayrollManager() {
             <CardHeader className="pb-2">
               <CardDescription className="text-[#a1a1aa] text-xs font-semibold uppercase">Total Anggaran Gaji Bulan Ini</CardDescription>
               <CardTitle className="text-2xl font-extrabold text-[#f5a742] mt-1">
-                {loading ? "Rp 0" : formatRupiah(getTotalPayrollExpenses())}
+                {loading || failed ? "—" : formatRupiah(getTotalPayrollExpenses())}
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -359,7 +303,7 @@ export function TeamPayrollManager() {
             <CardHeader className="pb-2">
               <CardDescription className="text-[#a1a1aa] text-xs font-semibold uppercase">Karyawan Sudah Terbayar</CardDescription>
               <CardTitle className="text-2xl font-extrabold text-[#22c55e] mt-1 flex items-baseline gap-2">
-                {loading ? "0" : getPaidCount()}
+                {loading || failed ? "—" : getPaidCount()}
                 <span className="text-xs font-semibold text-[#a1a1aa]">orang</span>
               </CardTitle>
             </CardHeader>
@@ -372,7 +316,7 @@ export function TeamPayrollManager() {
             <CardHeader className="pb-2">
               <CardDescription className="text-[#a1a1aa] text-xs font-semibold uppercase">Karyawan Belum Terbayar (Draft)</CardDescription>
               <CardTitle className="text-2xl font-extrabold text-[#ef4444] mt-1 flex items-baseline gap-2">
-                {loading ? "0" : getUnpaidCount()}
+                {loading || failed ? "—" : getUnpaidCount()}
                 <span className="text-xs font-semibold text-[#a1a1aa]">orang</span>
               </CardTitle>
             </CardHeader>
@@ -416,7 +360,7 @@ export function TeamPayrollManager() {
                 <RefreshCw className="size-6 animate-spin mx-auto mb-2 text-[#f5a742] opacity-75" />
                 Menyelaraskan laporan keuangan staf...
               </div>
-            ) : payrolls.length === 0 ? (
+            ) : failed ? null : payrolls.length === 0 ? (
               <div className="py-12 text-center text-[#a1a1aa] text-xs">
                 <Info className="size-6 mx-auto mb-2 text-[#a1a1aa] opacity-50" />
                 Tidak ada staf aktif terdaftar di periode ini.
@@ -505,7 +449,7 @@ export function TeamPayrollManager() {
                         </span>
                         <input
                           type="number"
-                          disabled={isPaid}
+                          disabled={isPaid || readOnly}
                           value={bonusAdjustments[p.staffId] || "0"}
                           onChange={(e) => handleBonusChange(p.staffId, e.target.value)}
                           className="w-full text-xs font-mono font-bold px-2 py-1 rounded border border-[#34343c] bg-[#1a1a24] text-[#22c55e] focus:outline-none focus:border-[#f5a742] disabled:opacity-50"
@@ -519,7 +463,7 @@ export function TeamPayrollManager() {
                         </span>
                         <input
                           type="number"
-                          disabled={isPaid}
+                          disabled={isPaid || readOnly}
                           value={deductAdjustments[p.staffId] || "0"}
                           onChange={(e) => handleDeductChange(p.staffId, e.target.value)}
                           className="w-full text-xs font-mono font-bold px-2 py-1 rounded border border-[#34343c] bg-[#1a1a24] text-[#ef4444] focus:outline-none focus:border-[#f5a742] disabled:opacity-50"
@@ -532,7 +476,7 @@ export function TeamPayrollManager() {
                       <div className="w-full flex-1">
                         <input
                           type="text"
-                          disabled={isPaid}
+                          disabled={isPaid || readOnly}
                           value={notesAdjustments[p.staffId] || ""}
                           onChange={(e) => handleNotesChange(p.staffId, e.target.value)}
                           placeholder="Masukkan catatan alasan perubahan nominal/kas bon/keterangan denda..."
@@ -540,7 +484,7 @@ export function TeamPayrollManager() {
                         />
                       </div>
 
-                      {!isPaid && (
+                      {!isPaid && !readOnly && (
                         <div className="flex gap-2 w-full sm:w-auto flex-shrink-0">
                           <Button
                             size="sm"
@@ -554,10 +498,10 @@ export function TeamPayrollManager() {
                           <Button
                             size="sm"
                             disabled={isSaving || isPaying}
-                            onClick={() => paySalary(p)}
-                            className="bg-[#22c55e] text-white hover:bg-[#16a34a] text-xs font-bold px-4 w-1/2 sm:w-auto"
+                            onClick={() => saveMonthlyPayroll(p, true)}
+                            className="bg-[#f5a742] text-black hover:bg-[#e0922f] text-xs font-bold px-4 w-1/2 sm:w-auto"
                           >
-                            Bayar Gaji
+                            Tandai Lunas
                           </Button>
                         </div>
                       )}
@@ -599,7 +543,7 @@ export function TeamPayrollManager() {
                         Memuat data master gaji...
                       </td>
                     </tr>
-                  ) : payrolls.length === 0 ? (
+                  ) : failed ? null : payrolls.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="p-8 text-center text-[#a1a1aa]">
                         Tidak ada staf terdaftar.
@@ -666,6 +610,7 @@ export function TeamPayrollManager() {
                               <Button
                                 size="sm"
                                 variant="outline"
+                                disabled={readOnly}
                                 onClick={() => startEditMaster(p)}
                                 className="border-[#34343c] bg-white/[0.02] text-[#f4f4f5] hover:bg-white/[0.08] text-[11px] h-7 px-3.5"
                               >
@@ -693,6 +638,6 @@ export function TeamPayrollManager() {
           <p>• Jika staf melakukan pengambilan <strong>Kas Bon</strong> di tengah bulan, catat nominalnya di kolom <strong>Potongan</strong> pada akhir bulan dengan keterangan tertulis di kolom catatan.</p>
         </div>
       </div>
-    </div>
+    </fieldset>
   );
 }

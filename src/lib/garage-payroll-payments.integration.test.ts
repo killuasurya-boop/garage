@@ -85,7 +85,9 @@ describe("Gajian", () => {
       ["2026-09-01", 5_000],
       ["2026-09-02", 5_000],
     ]);
-    const adv = await giveAdvance({ code: "pay1", amount: 100_000, method: "Cash" }, manajer(), NOW);
+    const request = { requestId: crypto.randomUUID(), code: "pay1", amount: 100_000, method: "Cash" as const };
+    const adv = await giveAdvance(request, manajer(), NOW);
+    await expect(giveAdvance(request, manajer(), NOW)).rejects.toMatchObject({ code: "ADVANCE_DUPLICATE" });
     expect(adv.expenseStatus).toBe("recorded");
 
     const row = (await getPayables("2026-09-03", NOW)).find((r) => r.code === "PAY1")!;

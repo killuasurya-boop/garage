@@ -9,6 +9,7 @@ import { MANAGEMENT_ROLES } from "@/lib/role-access";
 export const runtime = "nodejs";
 
 const schema = z.object({
+  requestId: z.string().uuid().optional(),
   code: z.string().trim().min(2).max(16),
   amount: z.number().int().min(1_000, "Kasbon minimal Rp 1.000.").max(50_000_000),
   method: z.enum(["Cash", "Transfer"]),

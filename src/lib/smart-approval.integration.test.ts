@@ -117,6 +117,40 @@ describe("Smart Approval V3 — keputusan ≠ pelaksanaan", () => {
     expect(ok.status).toBe("approved");
   });
 
+  it("konteks papan ditolak saat pengguna atau outlet berganti", async () => {
+    const { approvalView, changedApprovalView } = await import("./approval-view");
+    const req = new Request("http://localhost/api/approvals", { headers: { "X-Approval-View": approvalView(owner()) } });
+    expect(changedApprovalView(req, owner())).toBe(false);
+    expect(changedApprovalView(req, manajerA())).toBe(true);
+    expect(changedApprovalView(req, session(OWNER, "Owner" as Role, outletB))).toBe(true);
+  });
+
+  it("pengeluaran besar: satu review, keputusan Owner wajib verifikasi dan jalur langsung tidak mendahului papan", async () => {
+    const expense = await svc.createExpense({ category: "Lainnya", description: "Pengeluaran uji",
+      amount: 50000000, paymentMethod: "Transfer", cashSource: "external" }, session(KASIR, "Kasir" as Role, outletA));
+    const id = "APP-EXP-" + expense.id;
+    const agent = owner();
+    await expect(svc.rejectExpense(expense.id, { ...agent, profile: { ...agent.profile, agentKey: true } }))
+      .rejects.toThrow(/agent/i);
+    const reviews = await Promise.allSettled([svc.approveExpense(expense.id, manajerA()), svc.approveExpense(expense.id, manajerA())]);
+    expect(reviews.filter(r => r.status === "fulfilled")).toHaveLength(1);
+    expect((await approvalRow(id)).status).toBe("pending");
+    await expect(svc.approveExpense(expense.id, owner())).rejects.toThrow(/2FA/);
+    expect((await approvalRow(id)).status).toBe("pending");
+    const result = await svc.decideApproval(id, { status: "approved" }, owner(), { stepUpVerified: true });
+    expect(result.executionStatus).toBe("succeeded");
+    await expect(svc.rejectExpense(expense.id, owner())).rejects.toThrow();
+    expect((await approvalRow(id)).status).toBe("approved");
+  });
+
+  it("pengeluaran di outlet lain tidak boleh dilaporkan sukses tanpa efek", async () => {
+    const expense = await svc.createExpense({ category: "Lainnya", description: "Outlet B",
+      amount: 1500000, paymentMethod: "Transfer", cashSource: "external" }, session(KASIR, "Kasir" as Role, outletB));
+    const id = "APP-EXP-" + expense.id;
+    await expect(svc.decideApproval(id, { status: "rejected", reasonDecided: "Periksa outlet" }, owner())).rejects.toThrow();
+    expect(await approvalRow(id)).toMatchObject({ status: "pending", executionStatus: "failed" });
+  });
+
   it("keputusan bersamaan: hanya satu yang lolos", async () => {
     const order = await insertOrder("voided");
     const id = `APP-VOID-${order.id}`;

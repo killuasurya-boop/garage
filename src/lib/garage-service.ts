@@ -19161,9 +19161,9 @@ async function holdExpenseForOwner(expenseId: string, garage: GarageSession) {
   const [expense] = await db
     .select({ amount: expenses.amount, description: expenses.description })
     .from(expenses)
-    .where(eq(expenses.id, expenseId))
+    .where(and(eq(expenses.id, expenseId), eq(expenses.outletId, garage.profile.outlet.id), eq(expenses.status, "pending_approval")))
     .limit(1);
-  if (!expense) return null;
+  if (!expense) throw new Error("Pengeluaran tidak tersedia di outlet aktif atau sudah diputuskan.");
   const ownerLimit = await getExpenseOwnerApprovalThreshold();
   if (expense.amount < ownerLimit) return null;
 
@@ -19188,8 +19188,10 @@ async function holdExpenseForOwner(expenseId: string, garage: GarageSession) {
       risk: "high",
       updatedAt: now,
     })
-    .where(and(eq(approvals.id, approvalId), eq(approvals.status, "pending")))
+    .where(and(eq(approvals.id, approvalId), eq(approvals.status, "pending"),
+      sql`${approvals.payload}->'managerReview' IS NULL`))
     .returning();
+  if (!updated) throw new Error("Pengajuan sudah ditinjau atau diputuskan. Muat ulang daftar.");
   await createAuditLog({
     actor,
     action: "Review Manajer pengeluaran — menunggu Owner",
@@ -19198,10 +19200,11 @@ async function holdExpenseForOwner(expenseId: string, garage: GarageSession) {
     status: "reviewed",
     metadata: { module: "finance-approval", approvalId, expenseId, amount: expense.amount, ownerLimit },
   });
-  return updated ?? row;
+  return updated;
 }
 
-async function decideExpense(id: string, garage: GarageSession, decision: "approved" | "rejected") {
+async function decideExpense(id: string, garage: GarageSession, decision: "approved" | "rejected", claimedId?: string) {
+  if (garage.profile.agentKey) throw new Error("API key agent tidak boleh memutuskan pengeluaran.");
   const db = getDb();
   const [current] = await db
     .select()
@@ -19215,7 +19218,7 @@ async function decideExpense(id: string, garage: GarageSession, decision: "appro
   if (decision === "approved" && current.createdBy === garage.user.id && garage.profile.role !== "Owner") {
     throw new Error("Pengeluaran yang Anda catat sendiri harus disetujui orang lain.");
   }
-  if (decision === "approved") {
+  if (!claimedId && decision === "approved") {
     const held = await holdExpenseForOwner(id, garage);
     if (held) return { expense: current, cashSession: null, pendingOwnerApproval: true, approval: held };
   }
@@ -19223,6 +19226,22 @@ async function decideExpense(id: string, garage: GarageSession, decision: "appro
   const actor = `${garage.user.name} / ${roleDisplayName[garage.profile.role]}`;
   const now = new Date();
   const result = await db.transaction(async (tx) => {
+    // Urutan kunci sama dengan papan. Jalur Keuangan tidak boleh mendahului keputusan yang sedang berjalan.
+    const [ticket] = await tx.select().from(approvals)
+      .where(eq(approvals.id, claimedId ?? `APP-EXP-${id}`)).for("update");
+    if (claimedId) {
+      if (!ticket || ticket.status !== decision || ticket.executionStatus !== "running" || ticket.decidedBy !== garage.user.id) {
+        throw new Error("Keputusan pengeluaran berubah. Periksa riwayat.");
+      }
+    } else {
+      if (ticket && ticket.status !== "pending") throw new Error("Pengajuan sudah diproses.");
+      if (decision === "approved" && !ticket) throw new Error("Pengajuan tidak ditemukan. Periksa antrean Persetujuan.");
+      if (ticket) {
+        const block = decisionPolicyBlock({ tier: approvalRiskTier(ticket), status: decision,
+          role: garage.profile.role, channel: "board", agentKey: false, stepUpVerified: false });
+        if (block) throw new ApprovalPolicyError(block.code, block.message);
+      }
+    }
     // Biaya lama tanpa sumber dana (sebelum buku kas) & tunai: laci pengaju sendiri.
     const expenseForCash =
       current.cashSource || !isCashMethod(current.paymentMethod) ? current : { ...current, cashSource: "drawer" };
@@ -21969,11 +21988,8 @@ async function applyApprovalDecision(
 
   const expenseId = payload.expenseId ?? (await resolveExpenseIdFromApprovalId(id));
   if (expenseId) {
-    if (status === "approved") {
-      await approveExpense(expenseId, garage);
-    } else {
-      await rejectExpense(expenseId, garage);
-    }
+    const result = await decideExpense(expenseId, garage, status, id);
+    if (!result) throw new Error("Pengeluaran tidak tersedia di outlet aktif. Periksa outlet dan muat ulang.");
     executed = true;
   }
 
@@ -22133,7 +22149,9 @@ export async function decideApprovalsBulk(
     }
     try {
       const r = await decideApproval(id, input, garage);
-      results.push({ id, ok: Boolean(r) });
+      results.push(r?.status === input.status ? { id, ok: true } : {
+        id, ok: false, error: r?.status === "pending" ? "Ditinjau, menunggu keputusan Owner." : "Pengajuan tidak ditemukan.",
+      });
     } catch (err) {
       results.push({
         id,

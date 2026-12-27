@@ -219,15 +219,22 @@ export function ApprovalsBoard({
   const [detail, setDetail] = useState<ApprovalRow | null>(null);
   const [bulkDialog, setBulkDialog] = useState<"approve" | "reject" | null>(null);
 
+  const [view, setView] = useState("");
+  const [notice, setNotice] = useState("");
+  const latest = useRef(0);
   const load = useCallback(async () => {
+    const seq = ++latest.current;
+    setSelected(new Set());
+    setRows([]);
+    setStats(null);
     setLoading(true);
     setError(null);
     try {
       const params = new URLSearchParams();
       if (tab !== "all") params.set("status", tab);
       const [listRes, statsRes] = await Promise.all([
-        fetch(`/api/approvals?${params.toString()}`),
-        fetch("/api/approvals/stats"),
+        fetch(`/api/approvals?${params.toString()}`, { cache: "no-store", signal: AbortSignal.timeout(20000) }),
+        fetch("/api/approvals/stats", { cache: "no-store", signal: AbortSignal.timeout(20000) }),
       ]);
       const listJson = (await listRes.json().catch(() => ({}))) as {
         data?: ApprovalRow[];
@@ -236,17 +243,22 @@ export function ApprovalsBoard({
       const statsJson = (await statsRes.json().catch(() => ({}))) as {
         data?: ApprovalStats;
       };
-      if (!listRes.ok || !listJson.data) {
+      if (seq !== latest.current) return;
+      const key = listRes.headers.get("x-approval-view");
+      if (!listRes.ok || !Array.isArray(listJson?.data) || !key) {
         throw new Error(listJson.error?.message || "Gagal memuat pengajuan.");
       }
+      setView(key);
       setRows(listJson.data);
       if (statsRes.ok && statsJson.data) setStats(statsJson.data);
       setSelected(new Set());
     } catch (err) {
+      if (seq !== latest.current) return;
+      setView("");
       setError(err instanceof Error ? err.message : "Gagal memuat pengajuan.");
       setRows([]);
     } finally {
-      setLoading(false);
+      if (seq === latest.current) setLoading(false);
     }
   }, [tab]);
 
@@ -287,10 +299,11 @@ export function ApprovalsBoard({
   }, [rows, search, riskFilter, typeFilter, categoryScope, dateFilterPredicate]);
 
   const bulkEligibleRows = useMemo(
-    () => filteredRows.filter((r) => !isHighRisk(r.risk)),
+    () => filteredRows.filter((r) => r.status === "pending" && !isHighRisk(r.risk)),
     [filteredRows],
   );
 
+  const visibleIds = bulkEligibleRows.filter(r => selected.has(r.id)).map(r => r.id);
   const selectedHighRiskCount = useMemo(() => {
     return filteredRows.filter((r) => selected.has(r.id) && isHighRisk(r.risk)).length;
   }, [filteredRows, selected]);
@@ -339,9 +352,12 @@ export function ApprovalsBoard({
     reasonDecided?: string,
     expectedSnapshotHash?: string,
   ) => {
-    const res = await fetch(`/api/approvals/${id}`, {
+    if (!view || !expectedSnapshotHash || loading) throw new Error("Periksa kembali pengajuan.");
+    setNotice("");
+    const res = await fetch(`/api/approvals/${encodeURIComponent(id)}`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(30000),
+      headers: { "Content-Type": "application/json", "X-Approval-View": view },
       // Audit SA-09: sidik data saat detail dibuka — bila data berubah, server menolak (STALE).
       body: JSON.stringify({ status, reasonDecided, expectedSnapshotHash }),
     });
@@ -355,6 +371,15 @@ export function ApprovalsBoard({
       }
       throw new Error(json.error?.message || "Gagal menyimpan keputusan.");
     }
+    const result = (await res.json().catch(() => null))?.data;
+    if (res.redirected || result?.id !== id || result.status !== status) {
+      await load();
+      if (!res.redirected && result?.id === id && result.status === "pending" && result.payload?.managerReview && status === "approved") {
+        setNotice("Tinjauan dicatat. Menunggu keputusan Owner.");
+        return;
+      }
+      throw new Error("Status belum terverifikasi. Periksa riwayat sebelum mengulang.");
+    }
     const row = rows.find((r) => r.id === id);
     if (row?.requesterPhone) {
       openWaNotify(row, status, reasonDecided);
@@ -366,14 +391,13 @@ export function ApprovalsBoard({
     status: "approved" | "rejected",
     reasonDecided?: string,
   ) => {
-    const ids = Array.from(selected).filter((id) => {
-      const row = rows.find((r) => r.id === id);
-      return row && !isHighRisk(row.risk);
-    });
-    if (!ids.length) return;
+    const ids = visibleIds;
+    if (!ids.length || !view || loading) throw new Error("Periksa kembali pilihan pengajuan.");
+    setNotice("");
     const res = await fetch("/api/approvals/bulk", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(30000),
+      headers: { "Content-Type": "application/json", "X-Approval-View": view },
       body: JSON.stringify({ ids, status, reasonDecided }),
     });
     const json = (await res.json().catch(() => ({}))) as {
@@ -382,6 +406,11 @@ export function ApprovalsBoard({
     };
     if (!res.ok) {
       throw new Error(json.error?.message || "Keputusan massal gagal.");
+    }
+    const results = json?.data?.results;
+    if (res.redirected || !Array.isArray(results) || results.length !== ids.length ||
+      !ids.every(id => results.some(r => r?.id === id && typeof r.ok === "boolean"))) {
+      throw new Error("Hasil belum terverifikasi. Periksa riwayat sebelum mengulang.");
     }
     // Smart Approval V3: server bisa menolak sebagian (R3/void/refund/kas/stok harus satu per satu) —
     // WA hanya untuk yang benar-benar berhasil diputus.
@@ -411,8 +440,6 @@ export function ApprovalsBoard({
       }
     }
 
-    await load();
-
     const failed = json.data?.results?.filter((r) => !r.ok) ?? [];
     if (failed.length) {
       throw new Error(
@@ -422,6 +449,7 @@ export function ApprovalsBoard({
           .join("; ")}`,
       );
     }
+    await load();
   };
 
   return (
@@ -641,12 +669,13 @@ export function ApprovalsBoard({
         </div>
       )}
 
+      {notice && <p role="status" className="text-sm text-[#ffd79a]">{notice}</p>}
       {/* BAR PILIHAN MASSAL */}
-      {selected.size > 0 && tab === "pending" && (
+      {visibleIds.length > 0 && tab === "pending" && (
         <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#f5a742]/55 bg-[#1a1a20] p-3 shadow-lg">
           <div className="flex min-w-0 flex-col gap-1">
             <span className="garage-mono text-[11px] uppercase tracking-wide text-[#ffd79a]">
-              {selected.size} dipilih
+              {visibleIds.length} dipilih
               {selectedHighRiskCount > 0
                 ? ` · ${selectedHighRiskCount} risiko tinggi dikecualikan`
                 : ""}
@@ -667,22 +696,22 @@ export function ApprovalsBoard({
           <div className="flex gap-2">
             <Button
               type="button"
-              className="garage-press h-10 gap-1.5 bg-[#22c55e] text-black hover:bg-[#34d76b]"
-              disabled={selected.size - selectedHighRiskCount === 0}
+              className="garage-press h-10 gap-1.5 bg-[#f5a742] text-black hover:bg-[#ffd08a]"
+              disabled={visibleIds.length === 0}
               onClick={() => setBulkDialog("approve")}
             >
               <Check className="size-4" />
-              Setujui {selected.size - selectedHighRiskCount}
+              Setujui {visibleIds.length}
             </Button>
             <Button
               type="button"
               variant="outline"
               className="garage-press h-10 gap-1.5 border-[#d11a2a]/55 bg-[#d11a2a]/12 text-[#ffc2c8] hover:bg-[#d11a2a]/20"
-              disabled={selected.size - selectedHighRiskCount === 0}
+              disabled={visibleIds.length === 0}
               onClick={() => setBulkDialog("reject")}
             >
               <X className="size-4" />
-              Tolak {selected.size - selectedHighRiskCount}
+              Tolak {visibleIds.length}
             </Button>
           </div>
         </div>
@@ -743,7 +772,7 @@ export function ApprovalsBoard({
                 )
               </label>
               <span className="font-mono text-[11px] text-[#b8b8bf]">
-                {selected.size} / {filteredRows.length}
+                {visibleIds.length} / {filteredRows.length}
               </span>
             </div>
           )}
@@ -765,6 +794,7 @@ export function ApprovalsBoard({
       <ApprovalDetailModal
         key={detail?.id ?? "none"}
         row={detail}
+        view={view}
         onClose={() => setDetail(null)}
         onDecide={handleDecide}
         onOpenAudit={onOpenModule ? () => onOpenModule("audit") : undefined}
@@ -772,11 +802,17 @@ export function ApprovalsBoard({
       />
 
       <BulkDecideDialog
+        key={bulkDialog ?? "closed"}
         action={bulkDialog}
-        count={selected.size - selectedHighRiskCount}
+        count={visibleIds.length}
         onClose={() => setBulkDialog(null)}
         onConfirm={async (status, reason) => {
-          await handleBulkDecide(status, reason);
+          try {
+            await handleBulkDecide(status, reason);
+          } catch (error) {
+            await load();
+            throw error;
+          }
           setBulkDialog(null);
         }}
       />
@@ -857,7 +893,7 @@ function ApprovalRowCard({
             {row.decidedAt && ` · ${dateTime.format(new Date(row.decidedAt))}`}
           </p>
         )}
-        <p className="mt-0.5 font-mono text-[10px] text-[#8f8f99]">{row.id}</p>
+        <p className="mt-0.5 break-all font-mono text-[10px] text-[#8f8f99]">{row.id}</p>
       </div>
     </div>
   );
@@ -869,35 +905,41 @@ function ApprovalDetailModal({
   row,
   onClose,
   onDecide,
+  view,
   onOpenAudit,
   role,
 }: {
   row: ApprovalRow | null;
   onClose: () => void;
+  view: string;
   onDecide: (id: string, status: "approved" | "rejected", reason?: string, snapshotHash?: string) => Promise<void>;
   onOpenAudit?: () => void;
   role?: Role;
 }) {
   const [mode, setMode] = useState<"view" | "approve" | "reject">("view");
-  // Sidik data saat detail dibuka (STALE guard). Kosong = server tetap memutus tanpa pembanding.
-  const [snapshotHash, setSnapshotHash] = useState<string | undefined>(undefined);
-  const rowId = row?.id ?? null;
-  const rowPending = row?.status === "pending";
+  const [preview, setPreview] = useState<{ hash?: string; failed?: boolean }>({});
+  const snapshotHash = preview.hash;
   useEffect(() => {
-    if (!rowId || !rowPending) return;
+    if (!row || row.status !== "pending" || !view) return;
     let cancelled = false;
-    void fetch(`/api/approvals/${rowId}`, { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((json: { data?: { snapshotHash?: string } } | null) => {
-        if (!cancelled) setSnapshotHash(json?.data?.snapshotHash);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [rowId, rowPending]);
+    void fetch(`/api/approvals/${encodeURIComponent(row.id)}`, {
+      cache: "no-store", headers: { "X-Approval-View": view }, signal: AbortSignal.timeout(15000),
+    }).then(async res => {
+      const data = res.ok && !res.redirected ? (await res.json())?.data : null;
+      if (cancelled) return;
+      if (!data || data.id !== row.id || data.status !== "pending" || data.amount !== row.amount ||
+          data.reason !== row.reason || data.risk !== row.risk || data.requester !== row.requester ||
+          JSON.stringify(data.payload) !== JSON.stringify(row.payload) || !/^[a-f0-9]{64}$/.test(data.snapshotHash ?? "")) {
+        setPreview({ failed: true });
+        return;
+      }
+      setPreview({ hash: data.snapshotHash });
+    }).catch(() => { if (!cancelled) setPreview({ failed: true }); });
+    return () => { cancelled = true; };
+  }, [row, view]);
   const [reasonInput, setReasonInput] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const lock = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   if (!row) return null;
@@ -905,20 +947,25 @@ function ApprovalDetailModal({
   const refundItems = row.payload.items ?? [];
 
   const handleSubmit = async () => {
+    if (!snapshotHash) return;
     const status = mode === "approve" ? "approved" : "rejected";
     const trimmed = reasonInput.trim();
     if (status === "rejected" && trimmed.length < 5) {
       setError("Alasan menolak wajib diisi minimal 5 karakter.");
       return;
     }
+    if (lock.current) return;
+    lock.current = true;
     setSubmitting(true);
     setError(null);
     try {
       await onDecide(row.id, status, trimmed || undefined, snapshotHash);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal menyimpan keputusan.");
+      setPreview({ failed: true });
+      setError(err instanceof Error && err.name === "Error" ? err.message : "Koneksi terputus. Periksa riwayat sebelum mengulang.");
     } finally {
+      lock.current = false;
       setSubmitting(false);
     }
   };
@@ -926,7 +973,7 @@ function ApprovalDetailModal({
   const templates = mode === "approve" ? APPROVE_REASON_TEMPLATES : REJECT_REASON_TEMPLATES;
 
   return (
-    <Dialog open={Boolean(row)} onOpenChange={(open) => !open && onClose()}>
+    <Dialog open={Boolean(row)} onOpenChange={(open) => !open && !lock.current && onClose()}>
       <DialogContent className="flex max-h-[92svh] flex-col overflow-hidden border-[#34343c] bg-[#111116] sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -1137,11 +1184,11 @@ function ApprovalDetailModal({
                   type="button"
                   className={`garage-press h-10 gap-1.5 ${
                     mode === "approve"
-                      ? "bg-[#22c55e] text-black hover:bg-[#34d76b]"
+                      ? "bg-[#f5a742] text-black hover:bg-[#ffd08a]"
                       : "bg-[#d11a2a] text-white hover:bg-[#e72c3c]"
                   }`}
                   onClick={() => void handleSubmit()}
-                  disabled={submitting}
+                  disabled={submitting || !snapshotHash}
                 >
                   {submitting ? (
                     <RefreshCw className="size-3.5 animate-spin" />
@@ -1156,12 +1203,17 @@ function ApprovalDetailModal({
             </div>
           )}
 
+          {isPending && !snapshotHash && (
+            <p role="status" className="text-sm text-[#ffd79a]">
+              {preview.failed ? "Belum bisa diverifikasi. Tutup dan muat ulang daftar." : "Memeriksa pengajuan…"}
+            </p>
+          )}
           {isPending && mode === "view" && (
             <div className="grid gap-2 sm:grid-cols-2">
               {row.riskTier === "R3" ? (
                 // Kebijakan pusat (SA-01): R3 hanya disetujui Owner dengan kode 2FA di Decision Center.
                 role === "Owner" ? (
-                  <Button asChild className="garage-press h-11 gap-2 bg-[#22c55e] text-black hover:bg-[#34d76b]">
+                  <Button asChild className="garage-press h-11 gap-2 bg-[#f5a742] text-black hover:bg-[#ffd08a]">
                     <a href="/control/decision" data-testid="approval-r3-decision-center">
                       <Check className="size-4" />
                       Setujui di Decision Center (2FA)
@@ -1175,9 +1227,10 @@ function ApprovalDetailModal({
               ) : (
                 <Button
                   type="button"
-                  className="garage-press h-11 gap-2 bg-[#22c55e] text-black hover:bg-[#34d76b]"
-                  onClick={() => {
-                    setMode("approve");
+                  className="garage-press h-11 gap-2 bg-[#f5a742] text-black hover:bg-[#ffd08a]"
+                  disabled={!snapshotHash}
+                onClick={() => {
+                  setMode("approve");
                     setReasonInput("");
                   }}
                 >
@@ -1188,6 +1241,7 @@ function ApprovalDetailModal({
               <Button
                 type="button"
                 className="garage-press h-11 gap-2 bg-[#d11a2a] text-white hover:bg-[#e72c3c]"
+                disabled={!snapshotHash}
                 onClick={() => {
                   setMode("reject");
                   setReasonInput("");
@@ -1233,6 +1287,7 @@ function BulkDecideDialog({
 }) {
   const [reasonInput, setReasonInput] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const lock = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   if (!action) return null;
@@ -1240,25 +1295,29 @@ function BulkDecideDialog({
   const templates = isApprove ? APPROVE_REASON_TEMPLATES : REJECT_REASON_TEMPLATES;
 
   const handle = async () => {
+    if (!count) return;
     const trimmed = reasonInput.trim();
     if (!isApprove && trimmed.length < 5) {
       setError("Alasan menolak wajib diisi minimal 5 karakter.");
       return;
     }
+    if (lock.current) return;
+    lock.current = true;
     setSubmitting(true);
     setError(null);
     try {
       await onConfirm(isApprove ? "approved" : "rejected", trimmed || undefined);
       setReasonInput("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal menyimpan keputusan.");
+      setError(err instanceof Error && err.name === "Error" ? err.message : "Koneksi terputus. Periksa riwayat sebelum mengulang.");
     } finally {
+      lock.current = false;
       setSubmitting(false);
     }
   };
 
   return (
-    <Dialog open={Boolean(action)} onOpenChange={(open) => !open && onClose()}>
+    <Dialog open={Boolean(action)} onOpenChange={(open) => !open && !lock.current && onClose()}>
       <DialogContent className="border-[#34343c] bg-[#111116] sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
@@ -1306,11 +1365,11 @@ function BulkDecideDialog({
               type="button"
               className={`garage-press h-10 gap-1.5 ${
                 isApprove
-                  ? "bg-[#22c55e] text-black hover:bg-[#34d76b]"
+                  ? "bg-[#f5a742] text-black hover:bg-[#ffd08a]"
                   : "bg-[#d11a2a] text-white hover:bg-[#e72c3c]"
               }`}
               onClick={() => void handle()}
-              disabled={submitting}
+              disabled={submitting || count === 0}
             >
               {submitting ? (
                 <RefreshCw className="size-3.5 animate-spin" />

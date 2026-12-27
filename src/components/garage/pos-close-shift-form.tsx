@@ -178,11 +178,16 @@ export function CloseShiftForm({
   // Fase 2 (Owner 10 Des 2026): Kasir mengisi nominal yang BENAR-BENAR ditransfer (uang bulat), modal besok = dihitung − transfer.
   // Manajer/Owner tetap memilih nominal ditinggal (default = modal awal bila cukup).
   const transferAmount = parseTransferInput(transferInput);
+  const customFloat = parseTransferInput(floatCustom);
+  const qrisAmount = parseQrisInput(qrisCounted);
+  const invalidQris = qrisCounted.trim() !== "" && qrisAmount === null;
+  const invalidFloat = !isKasir && floatChoice === "custom" && customFloat === null;
+  const invalidTransfer = isKasir && transferInput.trim() !== "" && transferAmount === null;
   const suggestion = suggestedTransfer(accepted.parsed);
   const effectiveFloat = isKasir
     ? Math.max(0, accepted.total - (transferAmount ?? 0))
     : floatChoice === "custom"
-      ? Math.max(0, Math.floor(Number(floatCustom) || 0))
+      ? customFloat ?? 0
       : floatChoice ?? (accepted.total >= openingCash ? openingCash : 0);
   const deposit = isKasir ? transferAmount ?? 0 : Math.max(0, accepted.total - effectiveFloat);
   const needsDepositAccount = deposit > 0;
@@ -199,6 +204,9 @@ export function CloseShiftForm({
   const qrisMismatch = qrisUnavailable || qrisCheck?.status === "bni_more" || qrisCheck?.status === "system_more";
 
   function validate() {
+    if (invalidQris) return "QRIS harus berupa angka tanpa pemisah, maksimal Rp1.000.000.000.";
+    if (invalidFloat) return "Isi nominal yang ditinggal di laci, maksimal Rp100.000.000. Isi 0 bila tidak ada.";
+    if (invalidTransfer) return "Periksa nominal transfer. Gunakan angka seperti 5000 atau 5.000, maksimal Rp100.000.000.";
     if (!anyCounted) return "Isi jumlah lembar/keping uang di laci (isi 0 bila laci kosong).";
     if (isKasir && transferAmount === null) return "Isi jumlah uang yang ditransfer ke rekening (isi 0 bila tidak ada transfer).";
     if (isKasir && deposit > accepted.total) return "Jumlah ditransfer lebih besar dari uang yang dihitung di laci.";
@@ -288,7 +296,7 @@ export function CloseShiftForm({
       ...(needsDepositAccount && depositAccount ? { depositAccount } : {}),
       ...(pinNeeded && managerPin ? { managerPin } : {}),
       ...(signOffRequired && isSupervisor && selfSignOff ? { managerSignOff: true } : {}),
-      ...(qrisCounted.trim() !== "" ? { qrisCounted: Math.round(Number(qrisCounted)) } : {}),
+      ...(qrisAmount !== null ? { qrisCounted: qrisAmount } : {}),
     });
   }
 
@@ -393,7 +401,7 @@ export function CloseShiftForm({
                 <QrCode className="size-3.5" /> QRIS di aplikasi BNI
               </dt>
               <dd className="mt-1 font-bold text-white">
-                {qrisCounted.trim() === "" ? "Tidak diisi — dicocokkan Owner nanti" : rupiah(Number(qrisCounted) || 0)}
+                {qrisAmount === null ? "Tidak diisi — dicocokkan Owner nanti" : rupiah(qrisAmount)}
               </dd>
             </div>
           </dl>
@@ -493,9 +501,9 @@ export function CloseShiftForm({
         <label className="block space-y-1">
           <span className="text-xs font-semibold text-[#d6d6dc]">Total QRIS di aplikasi / notifikasi BNI</span>
           <Input
-            type="number"
+            type="text"
             inputMode="numeric"
-            min={0}
+            aria-invalid={invalidQris}
             value={qrisCounted}
             onChange={(event) => {
               setQrisCounted(event.target.value);
@@ -506,6 +514,7 @@ export function CloseShiftForm({
             className="h-11 border-[#34343c] bg-white/[0.06]"
             data-testid="close-qris-input"
           />
+          {invalidQris && <span role="alert" className="block text-sm text-[#ffd08a]">Gunakan angka tanpa titik atau koma, maksimal Rp1.000.000.000.</span>}
         </label>
         {qrisRevealed ? (
           <Button
@@ -657,7 +666,8 @@ export function CloseShiftForm({
                 type="text"
                 inputMode="numeric"
                 value={transferInput}
-                onChange={(event) => setTransferInput(event.target.value.replace(/[^\d.]/g, ""))}
+                aria-invalid={invalidTransfer}
+                onChange={(event) => setTransferInput(event.target.value)}
                 placeholder="mis. 1080000 · isi 0 bila tidak transfer"
                 className="h-11 min-w-0 flex-1 border-[#34343c] bg-white/[0.06]"
               />
@@ -717,9 +727,9 @@ export function CloseShiftForm({
           </button>
           {floatChoice === "custom" ? (
             <Input
-              type="number"
+              type="text"
               inputMode="numeric"
-              min={0}
+              aria-invalid={invalidFloat}
               value={floatCustom}
               onChange={(event) => setFloatCustom(event.target.value)}
               placeholder="mis. 125000"
@@ -731,7 +741,9 @@ export function CloseShiftForm({
         </div>
         </>
         )}
-        {isKasir && transferAmount === null ? null : (
+        {invalidTransfer && <p role="alert" className="text-sm text-[#ffd08a]">Contoh nominal yang sah 5000 atau 5.000. Maksimal Rp100.000.000.</p>}
+        {invalidFloat && <p role="alert" className="text-sm text-[#ffd08a]">Isi modal laci sampai Rp100.000.000 atau masukkan 0.</p>}
+        {invalidFloat || (isKasir && transferAmount === null) ? null : (
         <div className="grid grid-cols-2 gap-2">
           <div className="rounded-lg border border-[#34343c] bg-white/[0.04] p-3">
             <p className="flex items-center gap-1.5 text-xs text-[#b8b8bf]">
@@ -747,7 +759,7 @@ export function CloseShiftForm({
           </div>
         </div>
         )}
-        {needsDepositAccount ? <DepositAccountPicker value={depositAccount} onChange={setDepositAccount} /> : null}
+        {needsDepositAccount && !invalidFloat ? <DepositAccountPicker value={depositAccount} onChange={setDepositAccount} /> : null}
       </section>
 
       {/* 4. Checklist & catatan */}

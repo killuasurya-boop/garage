@@ -68,5 +68,9 @@ describe("saran transfer di form tutup shift", () => {
     expect(parseTransferInput("")).toBeNull();
     expect(parseTransferInput("1.080.000")).toBe(1_080_000);
     expect(parseTransferInput("0")).toBe(0);
+    expect(parseTransferInput("100.000.000")).toBe(100_000_000);
+    for (const input of ["-5000", "5,000", "1e5", "5.00", "5..000", "0.500", "100000001"]) {
+      expect(parseTransferInput(input)).toBeNull();
+    }
   });
 });

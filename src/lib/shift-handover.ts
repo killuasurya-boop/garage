@@ -101,8 +101,8 @@ export function suggestedTransfer(denominations: Record<string, number>): number
 
 /** Parse input nominal transfer di form ("" = belum diisi → null). */
 export function parseTransferInput(raw: string): number | null {
-  const cleaned = raw.replace(/[^\d]/g, "");
-  if (!cleaned) return null;
-  const value = Number(cleaned);
-  return Number.isSafeInteger(value) ? value : null;
+  const input = raw.trim();
+  if (!/^(?:\d+|[1-9]\d{0,2}(?:\.\d{3})+)$/.test(input)) return null;
+  const value = Number(input.replaceAll(".", ""));
+  return value <= 100_000_000 ? value : null;
 }

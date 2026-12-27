@@ -37,9 +37,9 @@ export function systemQrisTotal(nonCash: Array<{ method: string; total: number }
 /** Baca input "Total QRIS di aplikasi BNI": kosong/tidak valid = belum diisi. */
 export function parseQrisInput(raw: string): number | null {
   const trimmed = raw.trim();
-  if (trimmed === "") return null;
-  const value = Math.round(Number(trimmed));
-  return Number.isFinite(value) && value >= 0 ? value : null;
+  if (!/^\d+$/.test(trimmed)) return null;
+  const value = Number(trimmed);
+  return value <= 1_000_000_000 ? value : null;
 }
 
 export function qrisReconcile(systemTotal: number, bniTotal: number | null): QrisReconcile {

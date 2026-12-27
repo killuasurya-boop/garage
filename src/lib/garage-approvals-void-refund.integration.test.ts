@@ -248,6 +248,8 @@ describe("Refund item & batal order lewat Persetujuan", () => {
     await expect(
       svc.decideApproval(id, { status: "approved" }, manajer()),
     ).rejects.toThrow(/sudah diputuskan/i);
+    expect(await expectedCash()).toBe(cashAfterSale - refundAmount);
+    expect(await globalOnHand("BEAN")).toBe(1000 - 36);
   });
 
   it("Manajer batalkan sisa order langsung → voided, kas & stok kembali penuh", async () => {
@@ -272,6 +274,16 @@ describe("Refund item & batal order lewat Persetujuan", () => {
     const approval = await svc.getApprovalById(`APP-VOID-${orderId}`);
     expect(approval.status).toBe("approved");
     expect(approval.decidedVia).toBe("langsung");
+  });
+
+  it("void ulang setelah refund tidak mengubah kas dan stok", async () => {
+    const cash = await expectedCash();
+    await expect(
+      svc.requestOrderVoidApproval(orderNo, { reasonCode: "pelanggan_batal" }, manajer()),
+    ).rejects.toThrow(/sudah dibatalkan/i);
+    expect(await expectedCash()).toBe(cash);
+    expect(await globalOnHand("BEAN")).toBe(1000);
+    expect((await orderByNo(orderNo)).status).toBe("voided");
   });
 
   it("alasan 'lainnya' tanpa catatan ditolak", async () => {

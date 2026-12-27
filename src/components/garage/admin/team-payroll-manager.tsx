@@ -83,17 +83,17 @@ export function TeamPayrollManager() {
   const [deductAdjustments, setDeductAdjustments] = useState<Record<string, string>>({});
   const [notesAdjustments, setNotesAdjustments] = useState<Record<string, string>>({});
 
-  const fetchData = async () => {
+  const fetchData = async (signal?: AbortSignal) => {
     const seq = ++request.current;
     setLoading(true);
     setFailed(false);
     setPayrolls([]);
     setEditingStaffId(null);
     try {
-      const res = await fetch(`/api/hr/team/payroll?period=${selectedPeriod}`, { cache: "no-store", signal: AbortSignal.timeout(20000) });
+      const res = await fetch(`/api/hr/team/payroll?period=${selectedPeriod}`, { cache: "no-store", signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000) });
       if (!res.ok || res.redirected) throw new Error("Payroll unavailable");
       const data = await res.json();
-      if (seq !== request.current) return;
+      if (signal?.aborted || seq !== request.current) return;
       if (data?.period !== selectedPeriod || !Array.isArray(data.payrolls)) throw new Error("Invalid period");
       setReadOnly(data.readOnly !== false);
       const list: StaffPayroll[] = data.payrolls;
@@ -114,16 +114,17 @@ export function TeamPayrollManager() {
         setDeductAdjustments(deductMap);
         setNotesAdjustments(notesMap);
     } catch {
-      if (seq === request.current) setFailed(true);
+      if (!signal?.aborted && seq === request.current) setFailed(true);
     } finally {
-      if (seq === request.current) setLoading(false);
+      if (!signal?.aborted && seq === request.current) setLoading(false);
     }
   };
 
   useEffect(() => {
+    const controller = new AbortController();
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    void fetchData();
-    return () => { request.current++; };
+    void fetchData(controller.signal);
+    return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedPeriod]);
 

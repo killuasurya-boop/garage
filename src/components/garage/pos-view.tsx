@@ -4358,6 +4358,10 @@ export function PosView({
       return;
     }
     if (paymentPending || !cartLines.length) return;
+    if (shiftOpen && !cashSession.id) {
+      setPaymentError("Identitas shift belum tersedia. Muat ulang POS dan periksa shift sebelum membayar.");
+      return;
+    }
     const effectiveOrderType = overrides.orderType ?? orderType;
     const effectiveCash = overrides.cashReceived ?? cashReceivedValue;
     if (effectiveOrderType === "dine-in" && !selectedTableNumber) {
@@ -4454,7 +4458,7 @@ export function PosView({
     try {
       const result = await garageApi.post<OrderCreateResponse>("/api/orders", orderBody, {
         headers: { "X-Idempotency-Key": attempt.key, "X-Garage-POS-Context": saleOwner,
-          "X-Garage-POS-Shift": shiftOpen ? cashSession.id : "none" },
+          "X-Garage-POS-Shift": shiftOpen && cashSession.id ? cashSession.id : "none" },
       });
       if (!confirmedSale({ data: result })) throw new Error("Belum ada konfirmasi order.");
       saved = true;

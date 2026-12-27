@@ -2337,7 +2337,8 @@ export function PosView({
       setPosNotice("Pastikan shift aktif dan layar kasir terbuka.");
       return;
     }
-    if (Date.now() < recovery.time || Date.now() - recovery.time > 600000) {
+    const age = currentTimeMs() - recovery.time;
+    if (age < 0 || age > 600000) {
       setRecovery(null);
       setPosNotice("Draft sudah kedaluwarsa. Periksa pesanan sebelum memasukkan ulang.");
       return;

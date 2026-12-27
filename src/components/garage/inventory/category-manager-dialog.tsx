@@ -216,7 +216,7 @@ export function CategoryManagerDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="garage-scrollbar grid min-h-0 flex-1 gap-4 overflow-y-auto p-4 lg:grid-cols-[340px_1fr]">
+        <div inert={busy} className="garage-scrollbar grid min-h-0 flex-1 gap-4 overflow-y-auto p-4 lg:grid-cols-[340px_1fr]">
           {/* Form tambah / edit */}
           <div className="space-y-3 rounded-md border border-[#34343c] bg-[#18181f] p-3">
             <p className="text-sm font-black text-white">{editId ? "Edit kategori" : "Tambah kategori"}</p>

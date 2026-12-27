@@ -431,7 +431,7 @@ export function InventoryView({
     productDrafts.set(productEditId, JSON.stringify({ ...currentDraft(), savedAt: new Date().toISOString() }));
     editor.markSaved();
     setProductError(null);
-    setProductNotice("Draft tersimpan di tab ini sampai halaman dimuat ulang atau akun berganti. Foto tidak disimpan.");
+    setProductNotice("Draft tersimpan selama tab ini aktif. Muat ulang, keluar, atau ganti outlet akan menghapus draft. Foto tidak disimpan.");
   }
 
   function clearProductDraft() {
@@ -459,7 +459,7 @@ export function InventoryView({
           ? draft.stock
           : "ready";
 
-      setProductEditId(typeof draft.editId === "string" ? draft.editId : "");
+      setProductEditId(id);
       setProductName(typeof draft.name === "string" ? draft.name : "");
       setProductSku(typeof draft.sku === "string" ? draft.sku : "");
       setProductPromoActive(Boolean(draft.promoActive));
@@ -484,7 +484,7 @@ export function InventoryView({
           : [{ key: "regular", label: "Regular", price: "", baseCost: "" }],
       );
       setProductRecipes(Array.isArray(draft.recipes) ? draft.recipes : []);
-      setProductNotice("Draft terakhir dipulihkan.");
+      setProductNotice(id ? "Draft edit dipulihkan. Status stok mengikuti data produk saat dibuka." : "Draft terakhir dipulihkan.");
       return true;
     } catch {
       productDrafts.delete(id);
@@ -677,6 +677,7 @@ export function InventoryView({
 
   function beginEditProduct(product: ManagedProductItem) {
     // Produk mitra: harga (riwayat harga mitra), foto, deskripsi dan Tersedia/Habis diatur di Partner Hub.
+    if (saving.current || productAction) return;
     if ((product.productType as string | undefined) === "partner") {
       setProductNotice(null);
       setProductError(
@@ -912,7 +913,7 @@ export function InventoryView({
       return;
     }
 
-    const confirmed = window.confirm(`Hapus produk "${product.name}"?\n\nProduk hilang dari POS & menu digital.`);
+    const confirmed = window.confirm(`Hapus permanen "${product.name}"?\n\nJika belum pernah terjual, produk tidak bisa dipulihkan. Gunakan arsip di Dashboard Produk jika hanya ingin menonaktifkan.`);
     if (!confirmed) return;
 
     saving.current = true;
@@ -924,6 +925,7 @@ export function InventoryView({
       const response = await garageApi.delete<{
         deleted: { id: string; name: string; usedInOrders: number; status: string };
       }>(`/api/menu/${encodeURIComponent(product.id)}?guard=1`);
+      productDrafts.delete(product.id);
       setProductNotice(`${response.deleted.name} dihapus.`);
       await onMenuChanged();
       await loadProductItems();
@@ -964,7 +966,7 @@ export function InventoryView({
         `/api/menu/${encodeURIComponent(product.id)}`,
         { status: "active" },
       );
-      setProductNotice(`${response.product?.name ?? product.name} aktif kembali di POS dan QR menu.`);
+      setProductNotice(`${response.product?.name ?? product.name} aktif kembali. Periksa stok dan pengaturan menu digital.`);
       await onMenuChanged();
       await loadProductItems();
     } catch (err) {
@@ -1132,7 +1134,7 @@ export function InventoryView({
                 <Button
                   type="button"
                   className="garage-press h-8 gap-1.5 bg-[#d11a2a] px-3 text-xs text-white hover:bg-[#b91524]"
-                  onClick={openAddProductDialog}
+                  disabled={Boolean(productAction)} onClick={openAddProductDialog}
                 >
                   <Plus className="size-3.5" />
                   Tambah Produk
@@ -1471,6 +1473,7 @@ export function InventoryView({
             {/* Toolbar filter & sort produk (B2) */}
             <div className="grid gap-2 rounded-md border border-[#34343c] bg-white/[0.03] p-2 sm:grid-cols-2 lg:grid-cols-[1fr_150px_140px_160px]">
               <Input
+                type="search" aria-label="Cari nama atau SKU produk"
                 value={productSearch}
                 onChange={(event) => setProductSearch(event.target.value)}
                 placeholder="Cari nama atau SKU produk…"
@@ -1572,7 +1575,9 @@ export function InventoryView({
             )}
 
             <div className="overflow-hidden rounded-md border border-[#34343c]">
-              {visibleProductItems.length === 0 ? (
+              {productLoading && visibleProductItems.length === 0 ? (
+                <p role="status" className="p-4 text-sm">Memuat daftar produk…</p>
+              ) : visibleProductItems.length === 0 ? (
                 <div className="p-4 text-center text-sm text-[#888]">
                   {baseProductItems.length === 0
                     ? productListMode === "active"
@@ -1651,7 +1656,7 @@ export function InventoryView({
                             value as "ready" | "limited" | "sold_out",
                           )
                         }
-                        disabled={productAction === `stock:${item.id}` || item.status === "archived"}
+                        disabled={Boolean(productAction) || item.status === "archived"}
                       >
                         <SelectTrigger className="h-9 border-[#34343c] bg-black/20 text-xs">
                           <SelectValue />
@@ -1688,7 +1693,7 @@ export function InventoryView({
                               variant="outline"
                               className="garage-press h-9 gap-1.5 border-[#d11a2a]/55 bg-[#d11a2a]/10 px-3 text-xs text-[#ffc2c8] hover:bg-[#d11a2a]/18"
                               onClick={() => void archiveProduct(item)}
-                              disabled={productAction === `archive:${item.id}`}
+                              aria-label={`Hapus ${item.name}`} disabled={Boolean(productAction)}
                             >
                               <Archive className="size-3.5" />
                               Hapus
@@ -1710,10 +1715,10 @@ export function InventoryView({
                               variant="outline"
                               className="garage-press h-9 gap-1.5 border-[#22c55e]/45 bg-[#22c55e]/12 px-3 text-xs text-[#bbf7d0]"
                               onClick={() => void restoreProduct(item)}
-                              disabled={productAction === `restore:${item.id}`}
+                              aria-label={`Pulihkan ${item.name}`} disabled={Boolean(productAction)}
                             >
                               <Check className="size-3.5" />
-                              Restore
+                              Pulihkan
                             </Button>
                           </>
                         )}

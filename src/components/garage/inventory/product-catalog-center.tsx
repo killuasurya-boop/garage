@@ -433,7 +433,7 @@ export function ProductCatalogCenter({
       </div>
       {activeFilterCount ? (
         <div className="flex flex-wrap items-center gap-2 text-xs text-[#d4d4d8]">
-          <span>{activeFilterCount} filter aktif · {data?.total ?? 0} produk cocok</span>
+          <span>{activeFilterCount} filter aktif · {loadFailed ? "data belum tersedia" : !data || loading ? "mencari…" : `${data.total} produk cocok`}</span>
           <button
             type="button"
             className="inline-flex items-center gap-1 font-semibold text-[#ffd08a] hover:underline"
@@ -461,7 +461,7 @@ export function ProductCatalogCenter({
       {/* Aksi massal */}
       {selected.size ? (
         <div className="sticky top-0 z-10 flex flex-col gap-2 rounded-md border border-[#f5a742]/50 bg-[#1f1a12] p-2 sm:flex-row sm:flex-wrap sm:items-center">
-          <span className="text-xs font-bold text-[#ffd08a]">{selected.size} produk dipilih</span>
+          <span className="text-xs font-bold text-[#ffd08a]">{selected.size} produk dipilih · {pageIds.filter((id) => selected.has(id)).length} di halaman ini</span>
           <Select value={bulkAction || "none"} onValueChange={(v) => { setBulkAction(v === "none" ? "" : (v as CatalogBulkAction)); setBulkValue(""); }}>
             <SelectTrigger className={`${fieldClass} sm:w-[200px]`} aria-label="Aksi massal"><SelectValue placeholder="Pilih aksi" /></SelectTrigger>
             <SelectContent>

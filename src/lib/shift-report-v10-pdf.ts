@@ -57,7 +57,7 @@ export async function renderShiftReportV10Pdf(report: ShiftReportV10): Promise<B
     w.cards([["Penjualan item siap", pdfRp(t.sales)], ["Hak mitra", pdfRp(t.payable)], ["Bagian Garage", pdfRp(t.garageProfit)]], 3);
     w.paragraph("Angka Partner Hub mencakup item siap, termasuk bill belum lunas. Lihat rincian mitra pada halaman berikut; tidak dijumlah ulang ke omzet.", {color: PDF_MUTED});
   } else w.paragraph(report.partnerSalesAvailable ? "Tidak ada baris Partner Hub pada order shift ini." : "Rincian Partner Hub belum tersedia. Verifikasi di Keuangan Mitra; jangan menganggap hak mitra nol.", {color: PDF_AMBER, bold: true});
-  w.paragraph("Setoran bank adalah perpindahan kas. Bagian Garage dari mitra belum dikurangi HPP produk sendiri dan biaya usaha.", {size: 9, bold: true});
+  w.paragraph("Setoran bank adalah perpindahan kas. Bagian Garage dari mitra masih sebelum diskon dan biaya usaha. Laba bersih mengikuti laporan Keuangan.", {size: 9, bold: true});
   w.page();
   renderV13Partners(w, report);
   w.page();
@@ -342,7 +342,8 @@ function renderV13Partners(w: Writer, report: ShiftReportV10) {
   w.table([
     {label: "Mitra", width: 3}, {label: "Refund", width: 1.8, align: "right"},
     {label: "Penyesuaian", width: 2, align: "right"}, {label: "Bill belum lunas", width: 2.2, align: "right"}, {label: "Belum siap / batal", width: 2.3},
-  ], data.partners.map((p) => [p.partnerName, pdfRp(p.refunds), signed(p.payable - p.partnerCost), pdfRp(p.unpaidBill.sales), `${pdfNum(p.pending.qty)} / ${pdfNum(p.cancelled.qty)} item`]));
+  ], data.partners.map((p) => [p.partnerName, pdfRp(p.refunds), signed(p.payable - p.partnerCost), pdfRp(p.unpaidBill.sales), `${pdfNum(p.pending.qty)} / ${pdfNum(p.cancelled.qty)} item`]),
+  { totals: ["Total", pdfRp(t.refunds), signed(t.payable - t.partnerCost), pdfRp(t.unpaidBillSales), `${pdfNum(t.pendingQty)} / ${pdfNum(t.cancelledQty)} item`] });
   w.paragraph("Hak mitra = modal item siap + penyesuaian kewajiban. Bagian Garage = penjualan - hak mitra - refund.", {bold: true, size: 9});
   w.paragraph(data.payoutNote, {color: PDF_MUTED, size: 9});
   w.paragraph("Harga snapshot sebelum diskon Garage. Bagian Garage adalah margin mitra sebelum biaya lainnya; bukan laba bersih. Laporan ini bukan perintah transfer.", {color: PDF_MUTED, size: 9});

@@ -203,13 +203,19 @@ describe("Format closing V13", () => {
     expect(build(raw).partnerSalesAvailable).toBe(false);
   });
 
-  it("merender PDF V13 dengan lampiran QRIS AcroForm tanpa mengubah identitas laporan", async () => {
+  it.each([true, false])("merender PDF V13 dengan lampiran QRIS AcroForm, mitra %s", async (withPartner) => {
     const raw = fixture();
+    if (withPartner) raw.partnerSales = { itemKeys: [], ...partnerShiftSales([{
+      id: "p-line", partnerId: "p", partnerName: "Mitra Uji", itemName: "Kopi", variantLabel: "Es",
+      orderNo: "TEST", orderPayment: "pending", createdAt: at("12:30"), qty: 1, unitPrice: 15000,
+      unitCost: 10000, status: "ready", cancelledQty: 0, fulfilledQty: 1,
+    }]) };
     const report = buildShiftReportV10(buildShiftAccountability(raw), {
       history: [], hpp: null, generatedAt: at("16:05"),
       v101: { ledgerLines: null, tickets: [], audits: [], comparison: [] },
     });
     const { renderShiftReportV10Pdf } = await import("@/lib/shift-report-v10-pdf");
+    if (withPartner) expect(report.partners?.totals).toMatchObject({ payable: 10000, garageProfit: 5000, unpaidBillSales: 15000 });
     const pdf = await renderShiftReportV10Pdf(report);
     expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
     expect(pdf.toString("latin1")).toContain("/AcroForm");

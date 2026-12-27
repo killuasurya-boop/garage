@@ -4288,6 +4288,8 @@ export async function getFinanceOverview() {
       // Rincian laba hari ini: penjualan bersih − HPP − tiap baris biaya = net profit.
       netSales: engine.today.netSales,
       cogs: dailyCogs,
+      cogsPartner: engine.today.cogsPartner,
+      otherIncome: engine.today.otherIncome,
       cogsBasis: engine.config.cogsBasis ?? "purchase",
       purchases: {
         bar: engine.today.purchaseBar,

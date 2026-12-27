@@ -107,6 +107,16 @@ const line = (over: Partial<PartnerShiftLine> = {}): PartnerShiftLine => ({
 });
 
 describe("partnerShiftSales", () => {
+  it("hak mitra dan bagian Garage memakai penyesuaian disetujui tepat sekali", () => {
+    const correction = { orderLineId: "l1", partnerId: "p1", kind: "correction", salesDelta: 0, liabilityDelta: -2000, status: "approved" };
+    const { totals } = partnerShiftSales([line()], [
+      correction, { ...correction, status: "pending" },
+      { ...correction, kind: "refund", salesDelta: -5000, liabilityDelta: 0 },
+    ]);
+    expect(totals).toMatchObject({ sales: 50000, partnerCost: 44000, refunds: 5000, payable: 42000, garageProfit: 3000 });
+    expect(totals.sales).toBe(totals.refunds + totals.payable + totals.garageProfit);
+  });
+
   it("per mitra & produk: penjualan, modal mitra (wajib bayar), profit Garage", () => {
     const result = partnerShiftSales([line(), line({ id: "l2", orderNo: "ORD-2", qty: 1, fulfilledQty: 1, status: "delivered" })]);
     expect(result.partners).toHaveLength(1);

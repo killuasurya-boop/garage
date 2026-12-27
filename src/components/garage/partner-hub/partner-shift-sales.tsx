@@ -6,7 +6,7 @@
 // Tidak memuat uang laci / kas seharusnya (blind count tetap utuh).
 
 import { Handshake, ListTree, RefreshCw } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -19,7 +19,7 @@ const currency = new Intl.NumberFormat("id-ID", { style: "currency", currency: "
 const num = new Intl.NumberFormat("id-ID");
 
 function Tile({ label, value, tone, testId }: { label: string; value: string; tone?: "warn" | "good" | "bad"; testId?: string }) {
-  const color = tone === "warn" ? "text-[#ffd08a]" : tone === "good" ? "text-[#86efac]" : tone === "bad" ? "text-[#ff8a94]" : "text-white";
+  const color = tone === "warn" ? "text-[#ffd08a]" : tone === "good" ? "text-[#c4d9ff]" : tone === "bad" ? "text-[#ff8a94]" : "text-white";
   return (
     <div className="min-w-0 rounded-md border border-[#3a3a44] bg-white/[0.05] p-2.5" data-testid={testId}>
       <p className="truncate text-xs font-semibold text-[#d4d4d8]">{label}</p>
@@ -38,28 +38,41 @@ export function PartnerShiftSalesCard({
   /** Sembunyikan kartu bila shift tidak punya produk mitra (detail shift di outlet tanpa Partner Hub). */
   hideWhenEmpty?: boolean;
 }) {
+  return <ShiftSales key={sessionId} sessionId={sessionId} title={title} hideWhenEmpty={hideWhenEmpty} />;
+}
+
+function ShiftSales({ sessionId, title, hideWhenEmpty }: { sessionId: string; title: string; hideWhenEmpty: boolean }) {
+  const active = useRef<AbortController | null>(null);
   const [data, setData] = useState<PartnerShiftSalesData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
 
   const load = useCallback(() => {
+    if (active.current) return;
+    const request = new AbortController();
+    active.current = request;
+    setData(null);
+    setOpen(false);
     setLoading(true);
     setError(null);
     garageApi
-      .get<PartnerShiftSalesData>(`/api/finance/cash-sessions/${sessionId}/partner-sales`, { cache: "no-store" })
-      .then(setData)
+      .get<PartnerShiftSalesData>(`/api/finance/cash-sessions/${sessionId}/partner-sales`, { cache: "no-store", signal: request.signal })
+      .then(result => {
+        if (!Array.isArray(result?.partners) || !result.totals) throw new Error("Rincian mitra tidak lengkap. Muat ulang.");
+        setData(result);
+      })
       .catch((err: unknown) => setError(err instanceof Error ? err.message : "Penjualan mitra gagal dimuat."))
-      .finally(() => setLoading(false));
+      .finally(() => { active.current = null; setLoading(false); });
   }, [sessionId]);
 
   useEffect(() => {
     const timer = window.setTimeout(load, 0);
-    return () => window.clearTimeout(timer);
+    return () => { window.clearTimeout(timer); active.current?.abort(); };
   }, [load]);
 
   const t = data?.totals;
-  if (hideWhenEmpty && (!data || !data.partners.length)) return null;
+  if (hideWhenEmpty && data && !data.partners.length) return null;
   return (
     <section className="space-y-2 rounded-md border border-[#ff5a66]/35 bg-[#ff5a66]/[0.05] p-3" data-testid="partner-shift-sales">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -67,7 +80,7 @@ export function PartnerShiftSalesCard({
           <p className="flex items-center gap-1.5 text-sm font-black text-white">
             <Handshake className="size-4 text-[#ff8a94]" aria-hidden /> {title}
           </p>
-          <p className="text-xs text-[#d4d4d8]">Produk mitra yang sudah siap · modal mitra = wajib bayar ke mitra</p>
+          <p className="text-xs text-[#d4d4d8]">Item siap termasuk tagihan belum lunas. Cek sisa pembayaran di Keuangan Mitra.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button type="button" size="sm" variant="outline" className="h-9" disabled={loading} onClick={load} aria-label="Muat ulang penjualan mitra">
@@ -89,16 +102,19 @@ export function PartnerShiftSalesCard({
           <>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <Tile label="Penjualan mitra" value={currency.format(t.sales)} testId="partner-shift-sales-total" />
-              <Tile label="Wajib bayar ke mitra" value={currency.format(t.payable)} tone="warn" testId="partner-shift-payable" />
-              <Tile label="Profit Garage" value={currency.format(t.garageProfit)} tone={t.garageProfit < 0 ? "bad" : "good"} testId="partner-shift-profit" />
+              <Tile label="Hak mitra" value={currency.format(t.payable)} tone="warn" testId="partner-shift-payable" />
+              <Tile label="Bagian Garage" value={currency.format(t.garageProfit)} tone={t.garageProfit < 0 ? "bad" : "good"} testId="partner-shift-profit" />
               <Tile label="Item mitra siap" value={num.format(t.qty)} />
             </div>
+            <p className="text-xs text-[#d4d4d8]">
+              Bagian Garage = penjualan item siap − hak mitra − refund. Nilai sebelum diskon Garage dan biaya usaha.
+            </p>
             <ul className="grid gap-1 text-xs text-[#d4d4d8]">
               {data.partners.map((p) => (
                 <li key={p.partnerId} className="flex flex-wrap justify-between gap-x-3">
                   <span className="min-w-0 break-words font-semibold text-white">{p.partnerName}</span>
                   <span className="tabular-nums text-[#d4d4d8]">
-                    {num.format(p.qty)} item · jual {currency.format(p.sales)} · bayar mitra {currency.format(p.payable)} · profit {currency.format(p.garageProfit)}
+                    {num.format(p.qty)} item · jual {currency.format(p.sales)} · bayar mitra {currency.format(p.payable)} · bagian Garage {currency.format(p.garageProfit)}
                   </span>
                 </li>
               ))}
@@ -141,7 +157,7 @@ export function PartnerShiftSalesCard({
                         <th className="px-2 py-2 text-right font-semibold">Harga</th>
                         <th className="px-2 py-2 text-right font-semibold">Penjualan</th>
                         <th className="px-2 py-2 text-right font-semibold">Modal mitra</th>
-                        <th className="px-2 py-2 text-right font-semibold">Profit Garage</th>
+                        <th className="px-2 py-2 text-right font-semibold">Bagian awal</th>
                       </tr>
                     </thead>
                     <tbody className="tabular-nums">
@@ -155,7 +171,7 @@ export function PartnerShiftSalesCard({
                           <td className="px-2 py-1.5 text-right">{currency.format(row.unitPrice)}</td>
                           <td className="px-2 py-1.5 text-right">{currency.format(row.sales)}</td>
                           <td className="px-2 py-1.5 text-right text-[#ffd08a]">{currency.format(row.partnerCost)}</td>
-                          <td className="px-2 py-1.5 text-right text-[#86efac]">{currency.format(row.garageProfit)}</td>
+                          <td className="px-2 py-1.5 text-right text-[#c4d9ff]">{currency.format(row.garageProfit)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -166,25 +182,31 @@ export function PartnerShiftSalesCard({
                         <td />
                         <td className="px-2 py-2 text-right">{currency.format(p.sales)}</td>
                         <td className="px-2 py-2 text-right text-[#ffd08a]">{currency.format(p.partnerCost)}</td>
-                        <td className="px-2 py-2 text-right text-[#86efac]">{currency.format(p.sales - p.partnerCost)}</td>
+                        <td className="px-2 py-2 text-right text-[#c4d9ff]">{currency.format(p.sales - p.partnerCost)}</td>
                       </tr>
                     </tfoot>
                   </table>
                 </div>
                 <dl className="grid gap-1 text-xs">
+                  {p.payable !== p.partnerCost && (
+                    <div className="flex justify-between gap-3">
+                      <dt>Penyesuaian hak mitra</dt>
+                      <dd className="tabular-nums">{currency.format(p.payable - p.partnerCost)}</dd>
+                    </div>
+                  )}
                   {p.refunds ? (
                     <div className="flex justify-between gap-3">
-                      <dt className="text-[#d4d4d8]">Refund pelanggan (mengurangi profit)</dt>
+                      <dt className="text-[#d4d4d8]">Refund pelanggan</dt>
                       <dd className="tabular-nums">− {currency.format(p.refunds)}</dd>
                     </div>
                   ) : null}
                   <div className="flex justify-between gap-3 font-bold">
-                    <dt>Wajib bayar ke {p.partnerName}</dt>
+                    <dt>Hak {p.partnerName}</dt>
                     <dd className="tabular-nums text-[#ffd08a]">{currency.format(p.payable)}</dd>
                   </div>
                   <div className="flex justify-between gap-3 font-bold">
-                    <dt>Profit Garage</dt>
-                    <dd className="tabular-nums text-[#86efac]">{currency.format(p.garageProfit)}</dd>
+                    <dt>Bagian Garage</dt>
+                    <dd className="tabular-nums text-[#c4d9ff]">{currency.format(p.garageProfit)}</dd>
                   </div>
                   {p.unpaidBill.qty ? (
                     <p className="text-[#ffd08a]">
@@ -204,12 +226,12 @@ export function PartnerShiftSalesCard({
                   <span className="tabular-nums">{currency.format(t.sales)}</span>
                 </div>
                 <div className="flex justify-between gap-3">
-                  <span>Wajib bayar ke mitra</span>
+                  <span>Hak mitra sebelum pembayaran</span>
                   <span className="tabular-nums font-bold text-[#ffd08a]">{currency.format(t.payable)}</span>
                 </div>
                 <div className="flex justify-between gap-3">
-                  <span>Profit Garage</span>
-                  <span className="tabular-nums font-bold text-[#86efac]">{currency.format(t.garageProfit)}</span>
+                  <span>Bagian Garage</span>
+                  <span className="tabular-nums font-bold text-[#c4d9ff]">{currency.format(t.garageProfit)}</span>
                 </div>
                 <p className="pt-1 text-xs text-[#c4c4cc]">{data.payoutNote}</p>
               </section>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Activity,
@@ -36,6 +36,8 @@ type FinanceOverview = {
     nonCashCollected: number;
     netSales?: number;
     cogs?: number;
+    cogsPartner?: number;
+    otherIncome?: number;
     cogsBasis?: "purchase" | "recipe";
     purchases?: { bar: number; dapur: number; umum: number };
     netProfitTargetDaily?: number | null;
@@ -51,7 +53,7 @@ type FinanceOverview = {
     level: string;
     brief: string;
   };
-  paymentSettlement?: Array<{ status: string }>;
+  paymentSettlement?: Array<{ method?: string; status: string }>;
   recentOrders: Array<{
     id: string;
     orderNo: string;
@@ -123,7 +125,6 @@ const compactCurrency = (value: number) => {
 
 const time = new Intl.DateTimeFormat("id-ID", { timeStyle: "short" });
 
-const signedCompact = (value: number) => (value < 0 ? `-${compactCurrency(-value)}` : compactCurrency(value));
 const sumLines = (lines?: Array<{ amount: number }>) => (lines ?? []).reduce((sum, line) => sum + line.amount, 0);
 
 export function DashboardOwnerSnapshot({
@@ -147,17 +148,22 @@ export function DashboardOwnerSnapshot({
     error: null,
   });
 
+  const active = useRef<AbortController | null>(null);
   const load = useCallback(async () => {
+    active.current?.abort();
+    const controller = new AbortController();
+    active.current = controller;
+    const timeout = window.setTimeout(() => controller.abort(), 25_000);
+    const read = (url: string) => fetch(url, { signal: controller.signal, cache: "no-store" });
     try {
-      const [financeRes, guardRes, approvalsRes, auditRes, inventoryRes, ordersRes, capitalRes] =
+      const [financeRes, approvalsRes, auditRes, inventoryRes, ordersRes, capitalRes] =
         await Promise.allSettled([
-          fetch("/api/finance/overview"),
-          fetch("/api/finance/guard"),
-          fetch("/api/approvals/stats"),
-          fetch("/api/audit/stats"),
-          fetch("/api/inventory"),
-          fetch("/api/orders"),
-          fetch("/api/finance/capital-recovery?period=today"),
+          read("/api/finance/overview"),
+          read("/api/approvals/stats"),
+          read("/api/audit/stats"),
+          read("/api/inventory"),
+          read("/api/orders"),
+          read("/api/finance/capital-recovery?period=today"),
         ]);
 
       const parse = async <T,>(
@@ -172,28 +178,27 @@ export function DashboardOwnerSnapshot({
         }
       };
 
-      const finance = await parse<FinanceOverview>(financeRes);
-      const guardPayload = await parse<{
-        guard: { healthScore: number; level: string; brief: string };
-        paymentSettlement: Array<{ status: string }>;
-      }>(guardRes);
-      const financeGuard = guardPayload?.guard ?? finance?.financeGuard ?? null;
-      const pendingSettlements =
-        guardPayload?.paymentSettlement?.filter(
-          (row) => row.status !== "Settled" && row.status !== "Verified",
-        ).length ??
-        finance?.paymentSettlement?.filter(
-          (row) => row.status !== "Settled" && row.status !== "Verified",
-        ).length ??
-        0;
+      const overview = await parse<FinanceOverview>(financeRes);
+      const day = overview?.today;
+      const finance = day && [day.revenue, day.expense, day.orderCount, day.cashCollected, day.nonCashCollected,
+        day.netProfit, day.netSales, day.cogs, day.averageOrderValue].every(Number.isFinite) &&
+        Array.isArray(day.costLines) && day.costLines.every(line => Number.isFinite(line?.amount))
+        ? overview : null;
+      const financeGuard = finance?.financeGuard ?? null;
+      const settlements = finance?.paymentSettlement;
+      const pendingSettlements = Array.isArray(settlements) ? settlements.filter(row =>
+        !/^(cash|tunai)$/i.test(row.method?.trim() ?? "") &&
+        !/^(settled|verified)$/i.test(row.status)
+      ).length : 0;
       const approvals = await parse<ApprovalStats>(approvalsRes);
       const audit = await parse<AuditStats>(auditRes);
       const inventoryData =
-        (await parse<InventoryItem[] | { rows: InventoryItem[] }>(inventoryRes)) ?? [];
+        await parse<InventoryItem[] | { rows: InventoryItem[] }>(inventoryRes);
       const inventory = Array.isArray(inventoryData)
         ? inventoryData
-        : inventoryData.rows ?? [];
-      const orders = (await parse<OrderRow[]>(ordersRes)) ?? [];
+        : inventoryData?.rows ?? [];
+      const orderData = await parse<OrderRow[]>(ordersRes);
+      const orders = Array.isArray(orderData) ? orderData : [];
       const capital = (await parse<{ capital: CapitalSnapshot }>(capitalRes))?.capital ?? null;
 
       const pendingCustomerOrders = orders.filter(
@@ -202,6 +207,13 @@ export function DashboardOwnerSnapshot({
           o.status === "awaiting_payment",
       ).length;
 
+      if (active.current !== controller) return;
+      const missing = [
+        !finance && "keuangan", !finance?.profitLoss && "laba bulanan",
+        !financeGuard && "indikator keuangan", !Array.isArray(settlements) && "rekonsiliasi",
+        !approvals && "persetujuan", !audit && "audit", !inventoryData && "stok",
+        !Array.isArray(orderData) && "pesanan",
+      ].filter(Boolean);
       setData({
         finance,
         financeGuard,
@@ -213,22 +225,28 @@ export function DashboardOwnerSnapshot({
         pendingCustomerOrders,
         capital,
         loading: false,
-        error: null,
+        error: missing.length ? "Data belum tersedia — " + missing.join(", ") + ". Coba muat ulang." : null,
       });
-    } catch (err) {
-      setData((d) => ({
-        ...d,
-        loading: false,
-        error: err instanceof Error ? err.message : "Gagal memuat snapshot",
-      }));
+    } catch {
+      if (active.current !== controller) return;
+      setData(d => ({ ...d, loading: false, finance: null, financeGuard: null, pendingSettlements: 0,
+        error: "Pembaruan gagal. Data lain mungkin sudah berubah. Coba muat ulang." }));
+    } finally {
+      window.clearTimeout(timeout);
+      if (active.current === controller) active.current = null;
     }
   }, []);
 
   useEffect(() => {
-    void load();
+    const initial = window.setTimeout(() => void load(), 0);
     // Auto-refresh tiap 30 detik supaya snapshot tetap fresh
     const id = window.setInterval(() => void load(), 30_000);
-    return () => window.clearInterval(id);
+    return () => {
+      window.clearTimeout(initial);
+      window.clearInterval(id);
+      active.current?.abort();
+      active.current = null;
+    };
   }, [load]);
 
   // Critical alerts dihitung di client dari hasil agregat
@@ -295,7 +313,7 @@ export function DashboardOwnerSnapshot({
     if (cash + nonCash === 0) return null;
     return {
       cashPct: Math.round((cash / (cash + nonCash)) * 100),
-      nonCashPct: Math.round((nonCash / (cash + nonCash)) * 100),
+      nonCashPct: 100 - Math.round((cash / (cash + nonCash)) * 100),
     };
   }, [data.finance]);
 
@@ -309,7 +327,7 @@ export function DashboardOwnerSnapshot({
   }
 
   return (
-    <section className="min-w-0 space-y-3">
+    <section data-testid="owner-live" className="min-w-0 space-y-3">
       {role && onNavigateModule ? (
         <GarageConnectedNav
           role={role}
@@ -331,7 +349,7 @@ export function DashboardOwnerSnapshot({
               Auto-refresh tiap 30 detik · klik kartu untuk drill-down ke modul terkait.
             </p>
           </div>
-          <Button aria-label="Muat ulang"
+          <Button data-testid="snapshot-refresh" aria-label="Muat ulang"
             type="button"
             variant="outline"
             size="sm"
@@ -343,6 +361,7 @@ export function DashboardOwnerSnapshot({
           </Button>
         </div>
 
+        {data.error && <p role="alert" data-testid="snapshot-missing" className="mt-3 rounded-md border border-[#f5a742]/45 p-3 text-sm text-[#ffd79a]">{data.error}</p>}
         {/* Critical alerts strip */}
         {alerts.length > 0 && (
           <div className="mt-3 space-y-1.5">
@@ -366,10 +385,10 @@ export function DashboardOwnerSnapshot({
           </div>
         )}
 
-        {alerts.length === 0 && !data.loading && (
-          <div className="mt-3 flex items-center gap-2 rounded-md border border-[#22c55e]/40 bg-[#22c55e]/10 px-3 py-1.5 text-[#86efac]">
+        {alerts.length === 0 && !data.error && !data.loading && (
+          <div className="mt-3 flex items-center gap-2 rounded-md border border-[#638dd9]/40 bg-[#638dd9]/10 px-3 py-1.5 text-[#c4d9ff]">
             <ShieldCheck className="size-3.5" />
-            <p className="text-xs">Semua sistem aman — tidak ada alert kritis.</p>
+            <p className="text-xs">Tidak ada peringatan pada data yang diperiksa.</p>
           </div>
         )}
       </div>
@@ -377,16 +396,16 @@ export function DashboardOwnerSnapshot({
       {/* KPI Grid */}
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         <SnapshotCard
-          label="Revenue Hari Ini"
-          value={compactCurrency(data.finance?.today.revenue ?? 0)}
-          sub={`${data.finance?.today.orderCount ?? 0} order paid`}
+          label="Omzet Hari Ini"
+          value={data.finance ? currency.format(data.finance.today.revenue) : "—"}
+          sub={data.finance ? `${data.finance.today.orderCount} pesanan lunas` : "Data belum tersedia"}
           icon={<DollarSign className="size-4" />}
           tone={(data.finance?.today.revenue ?? 0) > 0 ? "good" : "muted"}
         />
         <SnapshotCard
           label="Omzet Bulan Ini"
-          value={compactCurrency(data.finance?.profitLoss?.grossRevenue ?? 0)}
-          sub={`Net ${compactCurrency(data.finance?.profitLoss?.netProfit ?? 0)} (MTD)`}
+          value={data.finance?.profitLoss ? currency.format(data.finance.profitLoss.grossRevenue) : "—"}
+          sub={data.finance?.profitLoss ? `Laba bersih ${currency.format(data.finance.profitLoss.netProfit)}` : "Data belum tersedia"}
           icon={<DollarSign className="size-4" />}
           tone={(data.finance?.profitLoss?.grossRevenue ?? 0) > 0 ? "good" : "muted"}
         />
@@ -396,7 +415,7 @@ export function DashboardOwnerSnapshot({
           sub={data.financeGuard?.level ?? data.finance?.financeGuard?.level ?? "—"}
           icon={<ShieldCheck className="size-4" />}
           tone={
-            (data.financeGuard?.level ?? data.finance?.financeGuard?.level) === "critical"
+            !data.financeGuard ? "muted" : data.financeGuard.level === "critical"
               ? "danger"
               : (data.financeGuard?.level ?? data.finance?.financeGuard?.level) === "watch"
                 ? "amber"
@@ -404,23 +423,23 @@ export function DashboardOwnerSnapshot({
           }
         />
         <SnapshotCard
-          label="Net Profit Hari Ini"
-          value={signedCompact(data.finance?.today.netProfit ?? 0)}
-          sub={`Biaya hari ini ${compactCurrency(sumLines(data.finance?.today.costLines) + (data.finance?.today.cogs ?? 0))} · AOV ${compactCurrency(data.finance?.today.averageOrderValue ?? 0)}`}
+          label="Laba Bersih Hari Ini"
+          value={data.finance ? currency.format(data.finance.today.netProfit) : "—"}
+          sub={data.finance ? `Total biaya ${currency.format(data.finance.today.expense)}` : "Data belum tersedia"}
           icon={
-            (data.finance?.today.netProfit ?? 0) >= 0 ? (
+            !data.finance ? null : data.finance.today.netProfit >= 0 ? (
               <TrendingUp className="size-4" />
             ) : (
               <TrendingDown className="size-4" />
             )
           }
-          tone={(data.finance?.today.netProfit ?? 0) >= 0 ? "good" : "danger"}
+          tone={!data.finance ? "muted" : data.finance.today.netProfit >= 0 ? "good" : "danger"}
         />
         <SnapshotCard
           label="Pending Approval"
-          value={String(data.approvals?.pending ?? 0)}
+          value={String(data.approvals?.pending ?? "—")}
           sub={
-            data.approvals?.pendingHighRisk
+            !data.approvals ? "Data belum tersedia" : data.approvals.pendingHighRisk
               ? `${data.approvals.pendingHighRisk} high risk`
               : data.approvals?.avgDecideMinutes
                 ? `avg ${data.approvals.avgDecideMinutes}m`
@@ -437,8 +456,8 @@ export function DashboardOwnerSnapshot({
         />
         <SnapshotCard
           label="Audit Events"
-          value={String(data.audit?.eventsToday ?? 0)}
-          sub={`${data.audit?.criticalToday ?? 0} crit · ${data.audit?.warningsToday ?? 0} warn`}
+          value={String(data.audit?.eventsToday ?? "—")}
+          sub={data.audit ? `${data.audit.criticalToday} kritis · ${data.audit.warningsToday} peringatan` : "Data belum tersedia"}
           icon={<Activity className="size-4" />}
           tone={
             (data.audit?.criticalToday ?? 0) > 0
@@ -467,38 +486,38 @@ export function DashboardOwnerSnapshot({
           <div className="rounded-lg border border-[#34343c] bg-[#111116] p-4">
             <div className="flex items-center justify-between">
               <p className="garage-mono text-[10px] uppercase tracking-wide text-[#8f8f99]">
-                Payment Method Mix · Today
+                Penerimaan hari ini
               </p>
               <Link
-                href="/os"
+                href="/os" onClick={(event) => { if (onNavigateModule) { event.preventDefault(); onNavigateModule("finance"); } }}
                 className="text-[10px] text-[#f5a742] underline hover:text-[#ffba5a]"
               >
-                Detail Finance →
+                Buka Keuangan →
               </Link>
             </div>
             <div className="mt-2 flex h-3 overflow-hidden rounded-full border border-[#34343c] bg-[#17171c]">
               <div
-                className="h-full bg-[#22c55e]/70 transition-all"
+                className="h-full bg-[#638dd9]/70 transition-all"
                 style={{ width: `${topPaymentMethod.cashPct}%` }}
                 title={`Cash ${topPaymentMethod.cashPct}%`}
               />
               <div
-                className="h-full bg-[#3b82f6]/70 transition-all"
+                className="h-full bg-[#f5a742]/70 transition-all"
                 style={{ width: `${topPaymentMethod.nonCashPct}%` }}
                 title={`Non-Cash ${topPaymentMethod.nonCashPct}%`}
               />
             </div>
-            <div className="mt-2 flex justify-between text-[11px]">
-              <span className="flex items-center gap-1 text-[#86efac]">
-                <span className="size-2 rounded-full bg-[#22c55e]" />
+            <div className="mt-2 flex flex-wrap justify-between gap-2 text-[11px]">
+              <span className="flex items-center gap-1 text-[#c4d9ff]">
+                <span className="size-2 rounded-full bg-[#638dd9]" />
                 Cash{" "}
                 <span className="font-mono font-bold">
                   {compactCurrency(data.finance?.today.cashCollected ?? 0)}
                 </span>{" "}
                 ({topPaymentMethod.cashPct}%)
               </span>
-              <span className="flex items-center gap-1 text-[#93c5fd]">
-                <span className="size-2 rounded-full bg-[#3b82f6]" />
+              <span className="flex items-center gap-1 text-[#ffd79a]">
+                <span className="size-2 rounded-full bg-[#f5a742]" />
                 Non-Cash{" "}
                 <span className="font-mono font-bold">
                   {compactCurrency(data.finance?.today.nonCashCollected ?? 0)}
@@ -542,7 +561,7 @@ export function DashboardOwnerSnapshot({
                 ))}
               {data.inventory.filter((i) => i.status === "low" || i.status === "watch")
                 .length === 0 && (
-                <li className="text-[11px] text-[#86efac]">
+                <li className="text-[11px] text-[#c4d9ff]">
                   Semua stok aman ✓
                 </li>
               )}
@@ -634,13 +653,13 @@ function SnapshotCard({
   tone?: "good" | "amber" | "danger" | "muted";
 }) {
   const toneCls = {
-    good: "border-[#22c55e]/45 bg-[#22c55e]/8",
+    good: "border-[#638dd9]/45 bg-[#638dd9]/8",
     amber: "border-[#f5a742]/45 bg-[#f5a742]/10",
     danger: "border-[#d11a2a]/45 bg-[#d11a2a]/10",
     muted: "border-[#34343c] bg-[#17171c]",
   }[tone];
   const valueCls = {
-    good: "text-[#86efac]",
+    good: "text-[#c4d9ff]",
     amber: "text-[#ffd79a]",
     danger: "text-[#ffc2c8]",
     muted: "text-white",
@@ -651,7 +670,7 @@ function SnapshotCard({
         {icon}
         <p className="garage-mono text-[10px] uppercase tracking-wide">{label}</p>
       </div>
-      <p className={`mt-1 garage-display text-xl font-bold ${valueCls}`}>{value}</p>
+      <p className={`mt-1 break-words garage-display text-lg font-bold ${valueCls}`}>{value}</p>
       {sub && <p className="mt-0.5 text-[10px] text-[#8f8f99]">{sub}</p>}
     </div>
   );
@@ -665,27 +684,33 @@ function ProfitBreakdown({ today }: { today: FinanceOverview["today"] }) {
   const purchaseMode = (today.cogsBasis ?? "purchase") === "purchase";
   const purchases = today.purchases ?? { bar: 0, dapur: 0, umum: 0 };
   const totalCost = sumLines(lines) + cogs;
+  const partner = today.cogsPartner ?? 0;
+  const other = today.otherIncome ?? 0;
   const materialRows = purchaseMode
     ? [
         { label: "Belanja bahan Bar", amount: purchases.bar },
         { label: "Belanja bahan Dapur", amount: purchases.dapur },
         ...(purchases.umum ? [{ label: "Belanja umum", amount: purchases.umum }] : []),
       ]
-    : cogs
-      ? [{ label: "HPP bahan baku", amount: cogs }]
+    : cogs !== partner
+      ? [{ label: "HPP resep dan susut", amount: cogs - partner }]
       : [];
   const rows: Array<{ label: string; amount: number; tone: "plus" | "minus" }> = [
     { label: "Omzet bersih", amount: netSales, tone: "plus" },
+    ...(other ? [{ label: "Pendapatan sponsor", amount: other, tone: "plus" as const }] : []),
+    ...(partner ? [{ label: "Biaya mitra tercatat", amount: partner, tone: "minus" as const }] : []),
     ...materialRows.map((row) => ({ ...row, tone: "minus" as const })),
     ...lines.map((line) => ({ label: line.label, amount: line.amount, tone: "minus" as const })),
   ];
+  const difference = today.netProfit - rows.reduce((sum, row) =>
+    sum + (row.tone === "plus" ? row.amount : -row.amount), 0);
   const target = today.netProfitTargetDaily ?? null;
   const gap = target !== null ? today.netProfit - target : null;
   return (
     <section className="rounded-md border border-[#34343c] bg-[#17171c] p-3" aria-label="Rincian profit bersih hari ini">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="garage-mono text-[11px] uppercase tracking-wide text-[#c9c9d1]">
-          Profit bersih hari ini = omzet − belanja bahan − biaya tetap
+          Laba bersih hari ini = omzet bersih + pendapatan lain − HPP − biaya lainnya
         </p>
         <p className="text-[11px] text-[#a6a6b0]">
           Total biaya hari ini <span className="font-semibold text-[#ffd79a]">{currency.format(totalCost)}</span>
@@ -696,30 +721,33 @@ function ProfitBreakdown({ today }: { today: FinanceOverview["today"] }) {
           <div key={row.label} className="flex items-baseline justify-between gap-3 border-b border-[#26262d] py-1 text-xs">
             <dt className="min-w-0 truncate text-[#c9c9d1]">{row.label}</dt>
             <dd className={`shrink-0 font-mono font-semibold ${row.tone === "plus" ? "text-white" : "text-[#ffc2c8]"}`}>
-              {row.tone === "minus" ? "−" : "+"}
-              {currency.format(row.amount)}
+              {(row.tone === "minus" ? -row.amount : row.amount) < 0 ? "−" : "+"}
+              {currency.format(Math.abs(row.amount))}
             </dd>
           </div>
         ))}
       </dl>
       <div className="mt-2 flex items-baseline justify-between gap-3 text-sm">
-        <span className="font-semibold text-white">Profit bersih</span>
-        <span className={`font-mono font-bold ${today.netProfit < 0 ? "text-[#ffc2c8]" : "text-[#86efac]"}`}>
+        <span className="font-semibold text-white">Laba bersih</span>
+        <span className={`font-mono font-bold ${today.netProfit < 0 ? "text-[#ffc2c8]" : "text-[#c4d9ff]"}`}>
           {today.netProfit < 0 ? "−" : ""}
           {currency.format(Math.abs(today.netProfit))}
         </span>
       </div>
+      {difference !== 0 && <p role="alert" className="mt-2 text-xs text-[#ffd79a]">
+        Selisih laba dengan rincian {currency.format(difference)}. Periksa laporan Keuangan sebelum membagikan laba.
+      </p>}
       {target !== null && gap !== null ? (
         <div className="mt-1 flex flex-wrap items-baseline justify-between gap-2 text-xs">
           <span className="text-[#c9c9d1]">Target profit hari ini {currency.format(target)}</span>
-          <span className={`font-mono font-semibold ${gap >= 0 ? "text-[#86efac]" : "text-[#ffd79a]"}`}>
+          <span className={`font-mono font-semibold ${gap >= 0 ? "text-[#c4d9ff]" : "text-[#ffd79a]"}`}>
             {gap >= 0 ? `Di atas target +${currency.format(gap)}` : `Kurang ${currency.format(-gap)} dari target`}
           </span>
         </div>
       ) : null}
       {purchaseMode ? (
         <p className="mt-1 text-[11px] text-[#a6a6b0]">
-          Belanja bahan = barang yang diterima gudang hari ini (dibayar cash). Upah memakai upah harian standar bila absensi belum
+          Belanja bahan mengikuti penerimaan gudang. Setoran bank tidak menambah laba. Upah memakai upah harian standar bila absensi belum
           mencatat upah aktual.
         </p>
       ) : null}
@@ -831,7 +859,7 @@ function CapitalRecoveryStrip({ capital }: { capital: CapitalSnapshot }) {
       sub: "belanja gudang sebelum mulai usaha",
     },
   ];
-  const toneCls = { danger: "text-[#ffc2c8]", good: "text-[#86efac]", amber: "text-[#ffd79a]" } as const;
+  const toneCls = { danger: "text-[#ffc2c8]", good: "text-[#c4d9ff]", amber: "text-[#ffd79a]" } as const;
   return (
     <section className="rounded-lg border border-[#34343c] bg-[#111116] p-4" aria-label="Balik modal">
       <div className="flex flex-wrap items-center justify-between gap-2">

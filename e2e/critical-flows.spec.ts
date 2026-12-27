@@ -278,3 +278,45 @@ test("Owner: pelunasan tunai dan pergantian metode", async ({ page }, info) => {
   expect(requests).toEqual([{ paymentMethod: "Cash", cashReceived: 10000, reason: "Uji pelunasan" }]);
   check();
 });
+
+test("Owner: gangguan keuangan, rekonsiliasi dan rincian laba di HP", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-1366", "uji ukuran HP dalam alur Owner");
+  const check = failOnPageErrors(page);
+  await login(page, "owner@garage.id");
+  await page.setViewportSize({ width: 390, height: 844 });
+  let mode = "down";
+  await page.route("**/api/finance/overview", async route => {
+    if (mode === "down") return route.fulfill({ status: 503, json: {} });
+    if (mode === "real") return route.continue();
+    await route.fulfill({ json: { data: {
+      today: { revenue: 100000, netSales: 100000, expense: 45000, orderCount: 2, averageOrderValue: 50000,
+        cashCollected: 50000, nonCashCollected: 50000, cogs: 40000, cogsPartner: 10000, otherIncome: 5000,
+        purchases: { bar: 30000, dapur: 0, umum: 0 }, costLines: [{ label: "Listrik", amount: 5000 }],
+        netProfit: mode === "match" ? 60000 : 61000 },
+      profitLoss: { grossRevenue: 100000, netProfit: 60000 }, recentOrders: [],
+      financeGuard: { healthScore: 80, level: "watch" },
+      paymentSettlement: [{ method: "Cash", status: "Pending" }, { method: "QRIS", status: "Pending" }],
+    } } });
+  });
+  await page.goto("/dashboard");
+  const panel = page.getByTestId("owner-live");
+  const refresh = panel.getByTestId("snapshot-refresh");
+  await expect(panel.getByTestId("snapshot-missing")).toContainText("keuangan", { timeout: 60000 });
+  await expect(panel.getByText("Laba Bersih Hari Ini", { exact: true }).locator("..").locator("..")).toContainText("—");
+  await expect(panel.getByText(/Tidak ada peringatan/)).toHaveCount(0);
+  mode = "mismatch";
+  await refresh.click();
+  await expect(panel.getByText(/Selisih laba dengan rincian/)).toContainText("1.000");
+  await expect(panel.getByText("1 settlement non-cash belum final")).toBeVisible();
+  mode = "match";
+  await refresh.click();
+  await expect(panel.getByText(/Selisih laba dengan rincian/)).toHaveCount(0);
+  await expect(panel.getByText("Biaya mitra tercatat")).toBeVisible();
+  await expect(panel.getByText("Pendapatan sponsor")).toBeVisible();
+  await expect(panel.getByText("Laba Bersih Hari Ini", { exact: true }).locator("..").locator("..")).toContainText("60.000");
+  mode = "real";
+  await refresh.click();
+  await expect(panel.getByText("Pendapatan sponsor")).toHaveCount(0, { timeout: 60000 });
+  await expect(panel.getByLabel("Rincian profit bersih hari ini")).toBeVisible();
+  check();
+});

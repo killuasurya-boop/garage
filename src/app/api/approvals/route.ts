@@ -1,3 +1,4 @@
+import { approvalView } from "@/lib/approval-view";
 import { ok } from "@/lib/api-response";
 import { getApprovalData } from "@/lib/garage-service";
 import { requirePermission } from "@/lib/server-auth";
@@ -16,5 +17,6 @@ export async function GET(request: Request) {
       status: url.searchParams.get("status") ?? undefined,
       viewer: session.data,
     }),
+    { headers: { "Cache-Control": "private, no-store", "X-Approval-View": approvalView(session.data) } },
   );
 }

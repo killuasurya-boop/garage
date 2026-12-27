@@ -1,3 +1,4 @@
+import { changedApprovalView } from "@/lib/approval-view";
 import { z } from "zod";
 
 import { fail, ok, readJson } from "@/lib/api-response";
@@ -33,12 +34,15 @@ export async function POST(request: Request) {
   const session = await requirePermission("approvals:decide");
   if (session.response) return session.response;
 
+  if (changedApprovalView(request, session.data)) {
+    return fail(409, "VIEW_CHANGED", "Akun atau outlet berubah. Muat ulang dan periksa pengajuan.");
+  }
   const body = await readJson(request, bulkSchema);
   if (body.error) return body.error;
 
   const key = readIdempotencyKey(request);
   const cache = key
-    ? checkIdempotency<BulkDecisionResult>(`approvals-bulk:${session.data.user.id}`, key)
+    ? checkIdempotency<BulkDecisionResult>(`approvals-bulk:${session.data.user.id}:${session.data.profile.outlet.id}`, key)
     : null;
 
   if (cache?.kind === "hit") return ok(cache.result);

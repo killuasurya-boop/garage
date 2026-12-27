@@ -658,3 +658,41 @@ test("PIN: halaman HTML sukses palsu tidak mengaktifkan PIN", async ({ page }) =
   await expect(page.getByText("Gagal menyimpan PIN.")).toBeVisible();
   for (let i = 0; i < 3; i++) await expect(fields.nth(i)).toHaveValue("");
 });
+
+test("Persetujuan HP: pilihan tersembunyi dikecualikan dan preview gagal mengunci aksi", async ({ page }) => {
+  const check = failOnPageErrors(page);
+  await login(page, "owner@garage.id");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const rows = ["Alfa", "Beta"].map(name => ({
+    id: "UJI-" + name, requester: name, requesterPhone: null, type: "Pengeluaran", category: "pengeluaran",
+    categoryLabel: "Pengeluaran", amount: "Rp 10.000", reason: "Uji " + name, status: "pending", age: "baru",
+    risk: "medium", riskTier: "R2", createdAt: new Date().toISOString(), payload: {},
+  }));
+  const submitted: string[][] = [];
+  await page.route("**/api/approvals?*", route => route.fulfill({
+    headers: { "x-approval-view": "view-test" }, json: { data: rows },
+  }));
+  await page.route("**/api/approvals/stats", route => route.fulfill({ json: {} }));
+  await page.route("**/api/approvals/UJI-*", route => route.fulfill({ status: 503, json: {} }));
+  await page.route("**/api/approvals/bulk", route => {
+    const ids = route.request().postDataJSON().ids;
+    submitted.push(ids);
+    return route.fulfill({ json: { data: { results: ids.map((id: string) => ({ id, ok: true })) } } });
+  });
+  await page.goto("/os?module=approvals");
+  const first = page.getByLabel("Pilih UJI-Alfa");
+  await expect(first).toBeVisible({ timeout: 60000 });
+  await first.check();
+  await page.getByLabel("Pilih UJI-Beta").check();
+  await page.getByPlaceholder("Cari pengaju", { exact: false }).fill("Alfa");
+  await page.getByRole("button", { name: "Setujui 1", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Setujui 1", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(submitted).toEqual([["UJI-Alfa"]]);
+  await page.getByText("Uji Alfa", { exact: true }).click();
+  await expect(dialog.getByText(/Belum bisa diverifikasi/)).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Setujui", exact: true })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Tolak", exact: true })).toBeDisabled();
+  check();
+});

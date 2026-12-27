@@ -1,3 +1,4 @@
+import { changedApprovalView } from "@/lib/approval-view";
 import { z } from "zod";
 
 import { fail, ok, readJson } from "@/lib/api-response";
@@ -35,6 +36,7 @@ export async function GET(
   }
 
   const { id } = await context.params;
+  if (changedApprovalView(_request, session.data)) return fail(409, "VIEW_CHANGED", "Muat ulang daftar pengajuan.");
   const approval = await getApprovalById(id);
   if (!approval) {
     return fail(404, "APPROVAL_NOT_FOUND", "Pengajuan tidak ditemukan.");
@@ -47,7 +49,7 @@ export async function GET(
   ) {
     return ok({ id: approval.id, type: approval.type, status: approval.status });
   }
-  return ok({ ...approval, snapshotHash: await getApprovalSnapshotHash(id) });
+  return ok({ ...approval, snapshotHash: await getApprovalSnapshotHash(id) }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 export async function PATCH(
@@ -59,6 +61,9 @@ export async function PATCH(
     return session.response;
   }
 
+  if (changedApprovalView(request, session.data)) {
+    return fail(409, "VIEW_CHANGED", "Akun atau outlet berubah. Muat ulang dan periksa pengajuan.");
+  }
   const body = await readJson(request, approvalSchema);
   if (body.error) {
     return body.error;

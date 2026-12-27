@@ -123,8 +123,14 @@ export function buildShiftReportV10(acc: ShiftAccountability, ctx: V10Context) {
   });
 
   // ── 2. Non-tunai ─────────────────────────────────────────────────────────
-  const nonCash = acc.methods
-    .filter((m) => m.group !== "Tunai")
+  // Satu angka BNI per shift, termasuk saat belum ada QRIS di POS.
+  const qrMethods = acc.methods.filter(m => m.group === "QRIS");
+  const nonCashMethods = acc.methods.filter(m => m.group !== "Tunai" && m.group !== "QRIS");
+  if (qrMethods.length || (session.qrisCounted ?? 0) > 0) {
+    nonCashMethods.unshift({ method: "QRIS", group: "QRIS", count: sum(qrMethods.map(m => m.count)),
+      total: sum(qrMethods.map(m => m.total)) });
+  }
+  const nonCash = nonCashMethods
     .map((m) => {
       const isQris = m.group === "QRIS";
       const counted = isQris ? session.qrisCounted : null;
@@ -243,7 +249,7 @@ export function buildShiftReportV10(acc: ShiftAccountability, ctx: V10Context) {
   if (qris && qris.counted === null) {
     findings.push({ severity: "sedang", title: `QRIS ${rp(qris.recorded)} belum dicocokkan dengan aplikasi BNI`, detail: "Kasir tidak mengisi total BNI saat tutup.", pic: "Owner / Manajer", action: "Cocokkan dengan mutasi BNI" });
   } else if (qris && qris.difference) {
-    findings.push({ severity: "sedang", title: `QRIS beda ${signedRp(qris.difference)}`, detail: `Tercatat ${rp(qris.recorded)} · BNI ${rp(qris.counted ?? 0)}`, pic: "Kasir + Owner", action: "Koreksi metode bayar transaksi bernominal sama" });
+    findings.push({ severity: "sedang", title: `QRIS beda ${signedRp(qris.difference)}`, detail: `Tercatat ${rp(qris.recorded)} · BNI ${rp(qris.counted ?? 0)}`, pic: "Kasir + Owner", action: closed ? "Periksa bukti lalu cocokkan ulang QRIS dengan mutasi BNI" : "Periksa metode bayar dan bukti transaksi" });
   }
   if (moneyFlow.depositConfirmed === false) {
     findings.push({ severity: "sedang", title: `Setoran ${rp(moneyFlow.deposit ?? 0)} belum dikonfirmasi masuk rekening`, detail: moneyFlow.depositRef ?? "—", pic: "Owner / Manajer lain", action: "Konfirmasi dengan nominal mutasi bank" });

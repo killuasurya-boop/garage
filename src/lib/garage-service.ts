@@ -19892,7 +19892,7 @@ async function qrisRecordedForSession(
   const rows = await db
     .select({ method: payments.method, amount: payments.amount })
     .from(payments)
-    .where(and(eq(payments.cashSessionId, cashSessionId), eq(payments.status, "captured")));
+    .where(and(eq(payments.cashSessionId, cashSessionId), inArray(payments.status, shiftPaymentStatuses)));
   return rows
     .filter((row) => normalizePaymentMethod(row.method) === "qris")
     .reduce((sum, row) => sum + row.amount, 0);
@@ -20579,6 +20579,9 @@ export async function closeCashSession(
 
     const qrisRecorded = await qrisRecordedForSession(tx, id);
     const qrisCounted = input.qrisCounted ?? null;
+    if (qrisCounted !== null && qrisCounted !== qrisRecorded && (input.closingNote?.trim().length ?? 0) < 5) {
+      throw new CashSessionInputError("Selisih QRIS masih ada. Periksa mutasi dan tulis catatan minimal 5 karakter sebelum menutup shift.");
+    }
     const floatLeft = splitGiven ? closeFloat : null;
 
     const [closedSession] = await tx
@@ -21097,10 +21100,12 @@ export type CashSessionTransactionsResult = {
   }>;
 };
 
+const shiftPaymentStatuses = ["captured", "paid", "settled", "success"];
+
 export async function getCashSessionTransactions(
   sessionId: string,
   cashierUserId: string,
-  options: { allowAll?: boolean } = {},
+  options: { allowAll?: boolean; outletId?: string } = {},
 ): Promise<CashSessionTransactionsResult | null> {
   const db = getDb();
   const [session] = await db
@@ -21113,6 +21118,7 @@ export async function getCashSessionTransactions(
     .where(eq(cashSessions.id, sessionId))
     .limit(1);
   if (!session) return null;
+  if (options.outletId !== undefined && session.session.outletId !== options.outletId) return null;
   if (!options.allowAll && session.session.openedBy !== cashierUserId) return null;
   const [labeledSession] = await withDailyShiftLabels([session.session]);
   if (!labeledSession) return null;
@@ -21194,7 +21200,8 @@ export async function getCashSessionTransactions(
         metadata: payments.metadata,
       })
       .from(payments)
-      .where(inArray(payments.orderId, orderIds));
+      .where(inArray(payments.orderId, orderIds))
+      .orderBy(asc(payments.createdAt), asc(payments.id));
     for (const p of paymentRows) {
       if (!p.orderId) continue;
       const list = paymentMap.get(p.orderId) ?? [];
@@ -21252,19 +21259,14 @@ export async function getCashSessionTransactions(
 export async function getCashSessionSummary(
   sessionId: string,
   cashierUserId: string,
-  options: { allowAll?: boolean } = {},
+  options: { allowAll?: boolean; outletId?: string } = {},
 ) {
   const data = await getCashSessionTransactions(sessionId, cashierUserId, options);
   if (!data) return null;
 
-  // Lunas = order berstatus paid yang pembayarannya masuk ke sesi ini (order
-  // buatan kasir ini yang dibayar di shift lain tidak dihitung dua kali).
-  const paid = data.orders.filter(
-    (o) =>
-      o.status === "paid" &&
-      (o.payments.length === 0 ||
-        o.payments.some((p) => p.cashSessionId === sessionId || p.cashSessionId === null)),
-  );
+  // Penjualan mengikuti pelunasan terakhir. Penerimaan mengikuti setiap pembayaran per shift.
+  const paid = data.orders.filter(o => o.status === "paid" &&
+    o.payments.filter(p => shiftPaymentStatuses.includes(p.status)).at(-1)?.cashSessionId === sessionId);
   const refunded = data.orders.filter((o) =>
     ["refunded", "void", "voided", "cancelled"].includes(o.status),
   );
@@ -21275,10 +21277,9 @@ export async function getCashSessionSummary(
   const discountSum = paid.reduce((sum, o) => sum + o.discount, 0);
 
   const methodMap = new Map<string, { count: number; total: number }>();
-  for (const order of paid) {
+  for (const order of data.orders) {
     for (const p of order.payments) {
-      if (p.status === "refunded" || p.status === "void" || p.status === "voided") continue;
-      if (p.cashSessionId && p.cashSessionId !== sessionId) continue;
+      if (!shiftPaymentStatuses.includes(p.status) || p.cashSessionId !== sessionId) continue;
       const cur = methodMap.get(p.method) ?? { count: 0, total: 0 };
       cur.count += 1;
       cur.total += p.amount;
@@ -21292,7 +21293,7 @@ export async function getCashSessionSummary(
       total: sql<number>`coalesce(sum(case when lower(${payments.method}) like '%cash%' or lower(${payments.method}) like '%tunai%' then ${payments.amount} else 0 end), 0)::int`,
     })
     .from(payments)
-    .where(and(eq(payments.cashSessionId, sessionId), eq(payments.status, "captured")));
+    .where(and(eq(payments.cashSessionId, sessionId), inArray(payments.status, shiftPaymentStatuses)));
   const cashSales = Number(cashSalesRow?.total ?? 0);
 
   // Kas akhir = modal + tunai penjualan + kas masuk − kas keluar + penyesuaian

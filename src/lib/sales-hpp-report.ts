@@ -1,7 +1,7 @@
 // Loader DB untuk ringkasan penjualan + HPP produk (Owner 24 Nov 2026).
 // Aturan & hitungan murni ada di `sales-hpp-summary.ts`.
 
-import { and, eq, gte, inArray, lt, lte } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lt, lte } from "drizzle-orm";
 
 import { getDb } from "@/db";
 import { financeDailyClosings, menuItems, menuVariants, orderItems, orders, payments } from "@/db/schema";
@@ -60,13 +60,14 @@ export async function salesHppForCashSession(sessionId: string) {
   const touched = await db
     .selectDistinct({ orderId: payments.orderId })
     .from(payments)
-    .where(and(eq(payments.cashSessionId, sessionId), eq(payments.status, "captured")));
+    .where(and(eq(payments.cashSessionId, sessionId), inArray(payments.status, ["captured", "paid", "settled", "success"])));
   const candidateIds = touched.map((row) => row.orderId).filter((id): id is string => Boolean(id));
   if (!candidateIds.length) return summarizeSalesHpp([]);
   const captured = await db
     .select({ orderId: payments.orderId, cashSessionId: payments.cashSessionId, createdAt: payments.createdAt })
     .from(payments)
-    .where(and(inArray(payments.orderId, candidateIds), eq(payments.status, "captured")));
+    .where(and(inArray(payments.orderId, candidateIds), inArray(payments.status, ["captured", "paid", "settled", "success"])))
+    .orderBy(asc(payments.createdAt), asc(payments.id));
   const latest = new Map<string, { sessionId: string | null; at: number }>();
   for (const row of captured) {
     if (!row.orderId) continue;

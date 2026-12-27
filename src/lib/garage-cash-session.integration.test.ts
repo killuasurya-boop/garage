@@ -193,6 +193,10 @@ describe("Tutup shift — hak akses & sign-off", () => {
 
   it("pecahan uang yang dihitung menjadi kas aktual", async () => {
     const other = await openSessionFor(KASIR_LAIN);
+    await expect(svc.closeCashSession(other.id, {
+      actualCash: 100000, denominations: cashCount(100000), recountDenominations: cashCount(100000),
+      qrisCounted: 12000, closingNote: "  ",
+    }, sessionFor(KASIR_LAIN, "Kasir"))).rejects.toThrow(/Selisih QRIS/);
     const closed: any = await svc.closeCashSession(
       other.id,
       { actualCash: 999, denominations: { "50000": 1, "20000": 2, "5000": 2 }, recountDenominations: { "50000": 1, "20000": 2, "5000": 2 } },

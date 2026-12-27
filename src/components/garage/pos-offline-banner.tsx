@@ -7,7 +7,8 @@
 // Tidak tampil saat online dan antrean kosong.
 
 import { AlertTriangle, CloudOff, RefreshCw, Wifi } from "lucide-react";
-import { useState } from "react";
+import { reconcileOfflineCash } from "@/lib/pos-offline-queue";
+import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { currency } from "@/lib/garage-data";
@@ -23,7 +24,32 @@ export function PosOfflineBanner({ status, context }: { status: PosOfflineStatus
   const needsReview = own.filter((row) => row.status === "failed" && row.permanent);
   const waiting = own.length - needsReview.length;
 
-  if (online && pendingCount === 0) return null;
+  const [checking, setChecking] = useState(false);
+  const [notice, setNotice] = useState("");
+  const locked = useRef(false);
+  const candidates = queue.filter(row => (!row.context || (row.context === context && row.permanent)) &&
+    row.kind !== "open-bill" && (row.status === "pending" || row.status === "failed"));
+  async function verify() {
+    if (!context || locked.current) return;
+    locked.current = true;
+    setChecking(true);
+    setNotice("");
+    let matched = 0;
+    try {
+      for (const row of candidates) {
+        if (await reconcileOfflineCash(row, context)) matched++;
+      }
+      setNotice(`${matched} dari ${candidates.length} transaksi tunai cocok dengan server. Yang belum cocok tetap tersimpan untuk pemeriksaan Owner. Jangan tagih ulang.`);
+    } catch {
+      setNotice("Pemeriksaan belum selesai. Data tanpa konfirmasi tetap tersimpan. Periksa koneksi dan coba lagi.");
+    } finally {
+      locked.current = false;
+      setChecking(false);
+      refresh();
+    }
+  }
+
+  if (online && pendingCount === 0 && !notice && !checking) return null;
 
   return (
     <div
@@ -64,6 +90,12 @@ export function PosOfflineBanner({ status, context }: { status: PosOfflineStatus
               {needsReview.length} perlu ditinjau
             </Button>
           ) : null}
+          {online && context && candidates.length > 0 && (
+            <Button type="button" variant="outline" onClick={() => void verify()} disabled={checking}
+              className="min-h-11 border-[#f5a742]/60 text-sm text-[#ffd79a]">
+              {checking ? "Memeriksa…" : "Cocokkan struk tunai"}
+            </Button>
+          )}
           {online && waiting > 0 ? (
             <Button
               type="button"
@@ -81,6 +113,7 @@ export function PosOfflineBanner({ status, context }: { status: PosOfflineStatus
           ) : null}
         </div>
       </div>
+      {notice && <p className="mt-2 text-sm">{notice} <button type="button" className="min-h-11 px-2 underline" onClick={() => setNotice("")}>Tutup</button></p>}
       {showReview && needsReview.length ? (
         <ul className="mt-2 max-h-[35svh] space-y-1.5 overflow-y-auto break-words border-t border-current/20 pt-2" data-testid="pos-offline-review-list">
           {needsReview.map((row) => (

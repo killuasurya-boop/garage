@@ -458,6 +458,7 @@ export const API_ROUTE_CATALOG: ApiRouteEntry[] = [
   {"path":"/api/orders/{id}/void","methods":["POST"],"note":""},
   {"path":"/api/orders/{id}/void-request","methods":["POST"],"note":""},
   {"path":"/api/orders/history","methods":["GET"],"note":""},
+  {"path":"/api/orders/offline-proof","methods":["POST"],"note":""},
   {"path":"/api/orders/open-bill","methods":["POST"],"note":""},
   {"path":"/api/orders","methods":["GET","POST"],"note":""},
   {"path":"/api/outlets/list","methods":["GET"],"note":""},

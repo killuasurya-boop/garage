@@ -186,6 +186,8 @@ export async function renderShiftReportV10Pdf(report: ShiftReportV10): Promise<B
         ? ` · ${pdfNum(report.sales.paidElsewhere.count)} order dibuat di sini tetapi dilunasi di shift lain (${pdfRp(report.sales.paidElsewhere.total)}, tidak dihitung)`
         : ""),
   );
+  w.paragraph(`Bruto ${pdfRp(report.sales.grossSales)} | Diskon ${pdfRp(report.sales.discountTotal)} | Biaya tambahan ${pdfRp(report.sales.extraCharges)}`, { size: 9, bold: true });
+  w.paragraph(`Refund item sesuai audit ${pdfRp(report.sales.refundTotal)} | Void ${pdfNum(report.sales.voidCount)} order. Jangan potong ulang dari penjualan bersih.`, { size: 8.5, color: PDF_MUTED });
   w.table(
     [
       { label: "Saluran", width: 4 },

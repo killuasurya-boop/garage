@@ -149,6 +149,32 @@ describe("Laporan Kas Kasir V10 — builder", () => {
     expect(report.unpaid).toEqual([expect.objectContaining({ orderNo: "POS-o3", due: 15_000 })]);
   });
 
+  it("satu perbandingan BNI untuk seluruh nama QRIS, tanpa pembayaran gagal atau refund", () => {
+    const raw = fixture();
+    const qr = raw.payments[1];
+    raw.payments = [raw.payments[0], { ...qr, amount: 8000 },
+      { ...qr, id: "q2", method: "QRIS BNI", amount: 12000 },
+      ...["pending", "failed", "refunded", "voided"].map(status => ({ ...qr, status, id: status }))];
+    const report = build(raw);
+    expect(report.nonCash).toEqual([expect.objectContaining({ method: "QRIS", count: 2, recorded: 20000, difference: 0 })]);
+    expect(report.sales.paymentsReceived).toBe(80000);
+  });
+
+  it("BNI berisi nominal meski POS tanpa QRIS tetap menampilkan selisih", () => {
+    const raw = fixture({ qrisRecorded: 0, qrisCounted: 12000 });
+    raw.payments[1].method = "Transfer";
+    expect(build(raw).nonCash).toContainEqual(expect.objectContaining({ group: "QRIS", recorded: 0, counted: 12000, difference: 12000, status: "Beda" }));
+  });
+
+  it("diskon dan bruto hanya di shift pelunasan, penerimaan per bagian tetap di shift asal", () => {
+    const raw = fixture();
+    raw.orders[0].discount = 5000;
+    raw.orders[0].subtotal = 65000;
+    raw.payments[0].amount = 10000;
+    raw.payments.push({ ...raw.payments[0], id: "p3", cashSessionId: "s2", createdAt: at("12:00"), amount: 50000 });
+    expect(build(raw).sales).toMatchObject({ netSales: 20000, grossSales: 20000, discountTotal: 0, paymentsReceived: 30000 });
+  });
+
   it("review #302: order lunas di shift lain (pembayaran terakhir di shift B) tidak dihitung penjualan shift ini", () => {
     const raw = fixture();
     // POS-o1 (Rp60.000) dibuat di shift ini, tetapi pembayarannya tercatat di shift berikutnya.

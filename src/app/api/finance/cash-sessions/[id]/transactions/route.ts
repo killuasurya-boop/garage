@@ -17,6 +17,7 @@ export async function GET(
 
   const { id } = await context.params;
   const data = await getCashSessionTransactions(id, session.data.user.id, {
+    outletId: session.data.profile.role === "Owner" ? undefined : session.data.profile.outlet.id,
     allowAll: canUseApi(session.data.profile.role, "finance:read"),
   });
   if (!data) {

@@ -308,7 +308,9 @@ export function buildShiftAccountability(raw: ShiftRaw) {
       };
     });
 
-  const paidTx = transactions.filter((tx) => tx.payStatus === "paid");
+  const paidTx = transactions.filter(tx => tx.payStatus === "paid" &&
+    tx.payments.filter(p => LIVE_PAYMENT.has(p.status)).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).at(-1)?.cashSessionId === session.id);
+  const paidIds = new Set(paidTx.map(tx => tx.id));
   const sum = (list: number[]) => list.reduce((acc, value) => acc + value, 0);
   const itemsSold = sum(paidTx.flatMap((tx) => tx.items.map((item) => item.qty)));
   const netSales = sum(paidTx.map((tx) => tx.total));
@@ -424,7 +426,7 @@ export function buildShiftAccountability(raw: ShiftRaw) {
   // ── Produk terjual ──
   const productMap = new Map<string, { name: string; variant: string; category: string; unit: string; sold: number; cancelled: number; price: number; total: number }>();
   for (const tx of transactions) {
-    const counted = tx.payStatus === "paid";
+    const counted = paidIds.has(tx.id);
     const cancelled = tx.voided || tx.payStatus === "cancelled" || tx.payStatus === "refund";
     if (!counted && !cancelled) continue;
     for (const item of tx.items) {
@@ -754,7 +756,7 @@ export async function loadShiftRaw(sessionId: string): Promise<ShiftRaw | null> 
       .select()
       .from(payments)
       .where(orderIds.length ? or(inArray(payments.orderId, orderIds), eq(payments.cashSessionId, sessionId)) : eq(payments.cashSessionId, sessionId))
-      .orderBy(asc(payments.createdAt)),
+      .orderBy(asc(payments.createdAt), asc(payments.id)),
     db
       .select({
         id: cashMovements.id,

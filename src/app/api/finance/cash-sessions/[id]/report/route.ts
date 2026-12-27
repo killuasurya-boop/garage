@@ -1,3 +1,4 @@
+import { hidesOpenShiftCash } from "@/lib/cash-blind";
 import { fail } from "@/lib/api-response";
 import { getCashSessionSummary } from "@/lib/garage-service";
 import { canUseApi } from "@/lib/role-access";
@@ -24,7 +25,9 @@ export async function GET(
   const { id } = await context.params;
   const allowAll = canUseApi(session.data.profile.role, "finance:read");
   // Cek kepemilikan (Kasir = shift sendiri) memakai ringkasan sesi yang sama dengan POS.
-  const summary = await getCashSessionSummary(id, session.data.user.id, { allowAll });
+  const summary = await getCashSessionSummary(id, session.data.user.id, { allowAll,
+    outletId: session.data.profile.role === "Owner" ? undefined : session.data.profile.outlet.id,
+  });
   if (!summary) {
     return fail(
       404,
@@ -35,7 +38,7 @@ export async function GET(
 
   // Blind count: PDF memuat kas seharusnya, jadi Kasir baru bisa mengunduhnya
   // setelah shift ditutup.
-  if (session.data.profile.role === "Kasir" && summary.session.status === "open") {
+  if (hidesOpenShiftCash(session.data.profile.role) && summary.session.status === "open") {
     return fail(
       409,
       "CASH_SESSION_STILL_OPEN",

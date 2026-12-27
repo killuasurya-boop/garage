@@ -74,6 +74,13 @@ describe("laporan pertanggungjawaban kasir", () => {
     );
 
     const data = await report.getShiftAccountability(sessionId);
+    expect(await svc.getCashSessionSummary(sessionId, USER, { allowAll: true, outletId: "other" })).toBeNull();
+    const summary = await svc.getCashSessionSummary(sessionId, USER, { outletId });
+    const { loadShiftReportV10 } = await import("./shift-report-v10-data");
+    const closing = await loadShiftReportV10(sessionId, { showHpp: false });
+    expect(closing?.sales.netSales).toBe(summary.sales.gross);
+    expect(closing?.sales.paymentsReceived).toBe(summary.byMethod.reduce((n: number, row: { total: number }) => n + row.total, 0));
+    expect(closing?.nonCash.find(row => row.group === "QRIS")?.recorded).toBe(30000);
     expect(data.sales).toMatchObject({ paidCount: 2, itemsSold: 3, netSales: 70_000, grossSales: 70_000, paymentsReceived: 70_000, unpaidTotal: 0 });
     expect(data.cash).toMatchObject({ openingCash: 100_000, cashSales: 40_000, cashOut: 15_000, cashRefundsVoids: 0, expected: 125_000, actual: 125_000, variance: 0, qris: 30_000, otherAdjustments: 0, deposit: 25_000 });
     expect(data.methods.map((m: any) => m.group).sort()).toEqual(["QRIS", "Tunai"]);
@@ -119,5 +126,28 @@ describe("laporan pertanggungjawaban kasir", () => {
     expect(data.session.shiftStatus).toBe("Diverifikasi");
     expect(data.session.reviewedByName).toBe("Manajer Lain");
     expect(data.session.discrepancyAcknowledged).toBe(false);
+  });
+
+  it("dua shift: satu omzet saat lunas dan masing-masing hanya menerima bagiannya", async () => {
+    const db = t.getDb();
+    const { cashSessions, orders, payments } = t.schema;
+    const [next] = await db.insert(cashSessions).values({ code: "SHIFT-SPLIT", openedBy: USER, outletId,
+      openingCash: 0, expectedCash: 0, status: "open" }).returning();
+    const [sale] = await db.insert(orders).values({ orderNo: "SPLIT-TEST", outletId, status: "paid",
+      channel: "pos", subtotal: 50000, discount: 5000, service: 0, tax: 0, total: 45000 }).returning();
+    const line = { orderId: sale.id, method: "QRIS", status: "captured" };
+    await db.insert(payments).values([
+      { ...line, cashSessionId: sessionId, amount: 15000, createdAt: new Date(1000) },
+      { ...line, cashSessionId: next.id, amount: 30000, createdAt: new Date(2000) },
+      { ...line, cashSessionId: sessionId, amount: 45000, status: "failed", createdAt: new Date(3000) },
+    ]);
+    const { loadShiftReportV10 } = await import("./shift-report-v10-data");
+    for (const [id, sales, received, discount] of [[sessionId, 70000, 85000, 0], [next.id, 45000, 30000, 5000]] as const) {
+      const summary = await svc.getCashSessionSummary(id, USER);
+      const closing = await loadShiftReportV10(id, { showHpp: false });
+      expect(summary.sales).toMatchObject({ gross: sales, discount });
+      expect(summary.byMethod.reduce((n: number, row: { total: number }) => n + row.total, 0)).toBe(received);
+      expect(closing?.sales).toMatchObject({ netSales: sales, paymentsReceived: received, discountTotal: discount });
+    }
   });
 });

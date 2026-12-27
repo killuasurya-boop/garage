@@ -66,6 +66,9 @@ describe("Purchase Order", () => {
     expect(rec1).toMatchObject({ supplier: "CV Susu Segar", supplierId, purchaseOrderId: order.id, poNumber: order.doc });
     const { eq } = await import("drizzle-orm");
     await t.getDb().update(t.schema.wmsReceivingItem).set({ receivedQty: 1900, orderedQty: 2000 }).where(eq(t.schema.wmsReceivingItem.receivingId, rec1.id));
+    const retry = await po.createReceivingFromPurchaseOrder(order.id);
+    expect(retry.id).toBe(rec1.id);
+    expect((await po.getPurchaseOrder(order.id)).receivings).toHaveLength(1);
     // Sengaja kurang sedikit (<10%) → penerimaan tetap selesai tanpa approval.
     await wms.completeReceiving(rec1.id);
     let detail = await po.getPurchaseOrder(order.id);
@@ -111,7 +114,12 @@ describe("Purchase Order", () => {
   it("PO tidak bisa dibatalkan selama ada penerimaan draft", async () => {
     const order = await po.createPurchaseOrder({ supplierId, items: [{ productId: milkId, orderedQty: 10, unitPrice: 30 }] });
     await approve(order.id);
-    await po.createReceivingFromPurchaseOrder(order.id);
+    const [first, second] = await Promise.all([
+      po.createReceivingFromPurchaseOrder(order.id),
+      po.createReceivingFromPurchaseOrder(order.id),
+    ]);
+    expect(second.id).toBe(first.id);
+    expect((await po.getPurchaseOrder(order.id)).receivings).toHaveLength(1);
     await expect(po.setPurchaseOrderStatus(order.id, "cancel")).rejects.toThrow(/penerimaan draft/);
   });
 });

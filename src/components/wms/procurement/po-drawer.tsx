@@ -25,7 +25,7 @@ import { ConfirmDialog } from "@/components/wms/master/master-shared";
 import { garageApi } from "@/lib/api-client";
 import { unitCostCurrency } from "@/lib/garage-data";
 import { formatPacks, type PackUom } from "@/lib/stock-uom";
-import { parseIdNumber } from "@/lib/wms-master-form";
+import { parsePoNumber, supplierPaymentAmount } from "@/lib/wms-master-form";
 import { FUND_SOURCE_LABEL, PAYMENT_STATUS_META, PO_EDITABLE, PO_STEPS, poPdfFileName, poStatusMeta, poStepIndex, type FundSource } from "@/lib/wms-procurement-meta";
 import { Skeleton, TonePill, proc, rupiah, tanggal, waktu } from "./proc-ui";
 
@@ -258,7 +258,7 @@ export function PoDrawer({ poId, onClose, onChanged }: { poId: string; onClose: 
                 {["approved", "wa_opened", "sent", "confirmed", "processing", "partial"].includes(po.status) && (
                   <>
                     <button type="button" disabled={!!busy} onClick={() => void receive()} className={`${proc.btn} ${proc.outline}`}>
-                      <Truck className="size-4 text-[#C8102E]" aria-hidden="true" /> Terima barang
+                      <Truck className="size-4 text-[#C8102E]" aria-hidden="true" /> {po.receivings.some(r => r.status === "draft") ? "Lanjutkan penerimaan" : "Terima barang"}
                     </button>
                     <button type="button" disabled={!!busy} onClick={() => setDpOpen(true)} className={`${proc.btn} ${proc.outline}`}>
                       <Wallet className="size-4" aria-hidden="true" /> Catat DP
@@ -517,13 +517,16 @@ function ReviseForm({ po, dispatched, onDone }: { po: PoDetail; dispatched: bool
   const [showPrices, setShowPrices] = useState(po.showPrices);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const n = (s: string) => {
-    const v = parseIdNumber(s);
-    return Number.isFinite(v) ? v : 0;
-  };
-  const invalid = rows.some((r) => !(n(r.qty) > 0) || n(r.price) < 0);
+  const n = parsePoNumber;
+  const invalid = rows.some(r => {
+    const qty = r.qty === r.initQty ? r.origQty : Math.round(n(r.qty) * r.factor * 10_000) / 10_000;
+    const price = r.price === r.initPrice ? r.origPrice : n(r.price) / r.factor;
+    return !(qty > 0 && qty <= 10_000_000 && price >= 0 && price <= 100_000_000) ||
+      (price > 0 && Math.round(price * 10_000) === 0);
+  });
 
   async function save() {
+    if (busy || invalid) return;
     setBusy(true);
     try {
       await garageApi.patch(`/api/wms/purchase-orders/${po.id}`, {
@@ -557,8 +560,8 @@ function ReviseForm({ po, dispatched, onDone }: { po: PoDetail; dispatched: bool
       <p className="text-[13px] font-bold">{dispatched ? `Revisi PO → menjadi REVISI ${po.revision + 1}` : "Edit PO"}</p>
       <div className="space-y-2">
         {rows.map((r, i) => (
-          <div key={`${r.productId}-${i}`} className="grid grid-cols-[1fr_96px_120px] items-end gap-2">
-            <p className="truncate pb-2 text-[13px] font-semibold">{r.name}</p>
+          <div key={`${r.productId}-${i}`} className="grid grid-cols-2 sm:grid-cols-[1fr_96px_120px] items-end gap-2">
+            <p className="col-span-2 break-words pb-2 text-[13px] font-semibold sm:col-span-1">{r.name}</p>
             <label className="text-[11.5px] font-semibold text-[#374151]">
               Jumlah ({r.unit})
               <input aria-label={`Jumlah ${r.name}`} value={r.qty} inputMode="decimal" onChange={(e) => setRows((c) => c.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} className={`${proc.input} text-right`} />
@@ -579,6 +582,7 @@ function ReviseForm({ po, dispatched, onDone }: { po: PoDetail; dispatched: bool
       <label className="flex items-center gap-2 text-[12.5px] font-semibold text-[#374151]">
         <input type="checkbox" checked={showPrices} onChange={(e) => setShowPrices(e.target.checked)} className="size-4 accent-[#C8102E]" /> Tampilkan harga estimasi di PDF
       </label>
+      {invalid && <p role="alert" className="text-sm text-[#B91C1C]">Periksa jumlah dan harga. Gunakan koma untuk desimal dan titik untuk ribuan. Harga per satuan dasar harus 0 atau minimal 0,0001.</p>}
       <div className="flex justify-end">
         <button type="button" disabled={busy || invalid} onClick={() => (po.status === "draft" && !dispatched ? void save() : setConfirmOpen(true))} className={`${proc.btn} ${proc.primary}`}>
           {busy ? "Menyimpan…" : "Simpan perubahan"}
@@ -609,10 +613,12 @@ function DpDialog({ poId, onClose, onDone }: { poId: string; onClose: () => void
   const [fund, setFund] = useState<FundSource>("bank_jago");
   const [reference, setReference] = useState("");
   const [busy, setBusy] = useState(false);
-  const value = Number(amount.replace(/\D/g, "")) || 0;
+  const saving = useRef(false);
+  const value = supplierPaymentAmount(amount);
   const funds: FundSource[] = method === "cash" ? ["petty", "external"] : ["bank_jago", "bank_bni", "external"];
   async function save() {
-    if (busy) return;
+    if (saving.current || !value || (method === "transfer" && !reference.trim())) return;
+    saving.current = true;
     setBusy(true);
     try {
       await garageApi.post("/api/wms/supplier-payments", { purchaseOrderId: poId, kind: "dp", amount: value, method, fundSource: fund, reference });
@@ -621,6 +627,7 @@ function DpDialog({ poId, onClose, onDone }: { poId: string; onClose: () => void
     } catch (e) {
       toast.push({ tone: "error", title: "Gagal mencatat DP", body: e instanceof Error ? e.message : "" });
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   }
@@ -631,7 +638,9 @@ function DpDialog({ poId, onClose, onDone }: { poId: string; onClose: () => void
           <DialogTitle className="text-[16px] font-bold">Catat DP ke supplier</DialogTitle>
           <DialogDescription className="text-[12.5px] text-[#4B5563]">DP tidak membuat pengeluaran baru dan tidak memotong laci kasir. Nanti otomatis dihitung saat tagihan dibuat dari penerimaan tempo.</DialogDescription>
         </DialogHeader>
-        <PaymentFields amount={amount} setAmount={setAmount} method={method} setMethod={(m) => { setMethod(m); setFund(m === "cash" ? "petty" : "bank_jago"); }} fund={fund} setFund={setFund} funds={funds} reference={reference} setReference={setReference} />
+        <fieldset disabled={busy} className="min-w-0 space-y-2">
+        <PaymentFields amount={amount} setAmount={setAmount} method={method} setMethod={(m) => { setReference(""); setMethod(m); setFund(m === "cash" ? "petty" : "bank_jago"); }} fund={fund} setFund={setFund} funds={funds} reference={reference} setReference={setReference} />
+        </fieldset>
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} disabled={busy} className={`${proc.btn} ${proc.outline}`}>Batal</button>
           <button type="button" onClick={() => void save()} disabled={busy || value <= 0 || (method === "transfer" && !reference.trim())} className={`${proc.btn} ${proc.primary}`}>{busy ? "Menyimpan…" : "Simpan DP"}</button>
@@ -652,12 +661,13 @@ export function PaymentFields(props: {
   reference: string;
   setReference: (v: string) => void;
 }) {
-  const value = Number(props.amount.replace(/\D/g, "")) || 0;
+  const value = supplierPaymentAmount(props.amount);
   return (
     <div className="grid gap-2 sm:grid-cols-2">
       <label className={`${proc.label} sm:col-span-2`}>
         Nominal (Rp)
         <input inputMode="numeric" value={props.amount} onChange={(e) => props.setAmount(e.target.value)} placeholder="mis. 150.000" className={`${proc.input} text-right font-mono`} />
+        {props.amount && !value && <span role="alert" className="block text-xs text-[#B91C1C]">Masukkan Rp1 hingga Rp2.000.000.000, misalnya 150000 atau 150.000.</span>}
         {value > 0 && <span className="mt-0.5 block text-right text-[11.5px] text-[#4B5563]">{rupiah(value)}</span>}
       </label>
       <label className={proc.label}>

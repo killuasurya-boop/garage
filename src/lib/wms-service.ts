@@ -2293,8 +2293,7 @@ export async function supplierIdForName(db: Db, name: string): Promise<string | 
   return row?.id ?? null;
 }
 
-export async function createReceiving(
-  input: {
+type CreateReceivingInput = {
     supplier?: string;
     poNumber?: string;
     additionalCost?: number;
@@ -2303,10 +2302,16 @@ export async function createReceiving(
     receivedDate?: string | null;
     purchaseOrderId?: string | null;
     items: ReceivingItemInput[];
-  },
+  };
+
+export async function createReceiving(
+  input: CreateReceivingInput,
   userId?: string | null,
 ) {
-  const db = getDb();
+  return runInTx(tx => createReceivingInTx(tx, input, userId));
+}
+
+export async function createReceivingInTx(db: Db, input: CreateReceivingInput, userId?: string | null) {
   const whId = input.warehouseId ?? (await primaryWarehouseId(db));
   const receivedDate = normalizeReceivedDate(input.receivedDate);
   const supplierName = input.supplier?.trim() ?? "";

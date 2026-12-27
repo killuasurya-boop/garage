@@ -8,6 +8,7 @@ import { useGarageToast } from "@/components/garage/garage-toast";
 import { ConfirmDialog } from "@/components/wms/master/master-shared";
 import { garageApi } from "@/lib/api-client";
 import { BILL_STATUS_META, FUND_SOURCE_LABEL, PAYMENT_STATUS_META, type FundSource } from "@/lib/wms-procurement-meta";
+import { supplierPaymentAmount } from "@/lib/wms-master-form";
 import { PaymentFields } from "./po-drawer";
 import { Skeleton, TonePill, proc, rupiah, tanggal } from "./proc-ui";
 
@@ -243,12 +244,14 @@ function PayDialog({ bill, role, onClose, onDone }: { bill: Bill; role: string; 
   const [reference, setReference] = useState("");
   const [proof, setProof] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
-  const value = Number(amount.replace(/\D/g, "")) || 0;
+  const saving = useRef(false);
+  const value = supplierPaymentAmount(amount);
   const funds: FundSource[] = method === "cash" ? ["petty", "external"] : ["bank_jago", "bank_bni", "external"];
   const over = value > bill.outstanding;
 
   async function save() {
-    if (busy) return;
+    if (saving.current || !value || over || (method === "transfer" && !reference.trim())) return;
+    saving.current = true;
     setBusy(true);
     try {
       const proofUrl = proof ? await upload(proof) : null;
@@ -262,6 +265,7 @@ function PayDialog({ bill, role, onClose, onDone }: { bill: Bill; role: string; 
     } catch (e) {
       toast.push({ tone: "error", title: "Gagal mencatat pembayaran", body: e instanceof Error ? e.message : "" });
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   }
@@ -285,12 +289,14 @@ function PayDialog({ bill, role, onClose, onDone }: { bill: Bill; role: string; 
             )}
           </p>
         )}
-        <PaymentFields amount={amount} setAmount={setAmount} method={method} setMethod={(m) => { setMethod(m); setFund(m === "cash" ? "petty" : "bank_jago"); }} fund={fund} setFund={setFund} funds={funds} reference={reference} setReference={setReference} />
+        <fieldset disabled={busy} className="min-w-0 space-y-2">
+        <PaymentFields amount={amount} setAmount={setAmount} method={method} setMethod={(m) => { setReference(""); setMethod(m); setFund(m === "cash" ? "petty" : "bank_jago"); }} fund={fund} setFund={setFund} funds={funds} reference={reference} setReference={setReference} />
         {over && <p role="alert" className="text-[12px] font-semibold text-[#B91C1C]">Melebihi sisa tagihan.</p>}
         <label className={proc.label}>
           Bukti bayar (foto / PDF, opsional)
           <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(e) => setProof(e.target.files?.[0] ?? null)} className="mt-1 block w-full text-[12.5px]" />
         </label>
+        </fieldset>
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} disabled={busy} className={`${proc.btn} ${proc.outline}`}>Batal</button>
           <button type="button" onClick={() => void save()} disabled={busy || value <= 0 || over || (method === "transfer" && !reference.trim())} className={`${proc.btn} ${proc.primary}`}>

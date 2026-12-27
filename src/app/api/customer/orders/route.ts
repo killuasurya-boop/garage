@@ -109,6 +109,10 @@ export async function POST(request: Request) {
       return fail(401, "MEMBER_LOGIN_REQUIRED", "Login member diperlukan untuk checkout member.");
     }
     memberCustomerId = member.data.customer.id;
+    const expectedMember = request.headers.get("X-Checkout-Member");
+    if (expectedMember && expectedMember !== memberCustomerId) {
+      return fail(409, "CHECKOUT_ACCOUNT_CHANGED", "Akun berganti. Masuk dengan akun pemesan untuk memeriksa pesanan.");
+    }
   } else if (!body.data.guestName) {
     // Nomor WhatsApp opsional untuk guest — cukup nama untuk lanjut transaksi.
     return fail(400, "GUEST_REQUIRED", "Nama customer wajib diisi.");

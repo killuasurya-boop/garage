@@ -1,7 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { checkoutNeedsRecovery, checkoutRejectionIsDefinitive, freezeEventSubmission, restoreEventSubmission } from "@/lib/event-checkout-submission";
+import { requireOrderAck, checkoutNeedsRecovery, checkoutRejectionIsDefinitive, freezeEventSubmission, restoreEventSubmission } from "@/lib/event-checkout-submission";
 
 describe("uncertain event checkout recovery", () => {
+  it("recovers ordinary QR orders and keeps member retries bound to the account", () => {
+    const guest = { items: [{ itemId: "tea", variantId: "iced", qty: 2 }], customerMode: "guest" };
+    const saved = freezeEventSubmission(guest, "qr-order-123", "basket");
+    expect(restoreEventSubmission(JSON.stringify(saved))).toEqual(saved);
+    const member = { ...guest, customerMode: "member" };
+    expect(restoreEventSubmission(JSON.stringify(freezeEventSubmission(member, "qr-order-123", "basket")))).toBeNull();
+    const bound = freezeEventSubmission(member, "qr-order-123", "basket", "member-one");
+    expect(restoreEventSubmission(JSON.stringify(bound))).toEqual(bound);
+    for (const items of [[], [{}], [{ ...guest.items[0], qty: -1 }]]) {
+      expect(restoreEventSubmission(JSON.stringify(freezeEventSubmission({ ...guest, items }, "qr-order-123", "basket")))).toBeNull();
+    }
+  });
+  it("does not clear the original basket on a partial acknowledgement", () => {
+    const order = { id: "one", orderNo: "QR-1", total: 12000, status: "awaiting_payment" };
+    for (const bad of [null, {}, { order: {} }, { order: { ...order, id: "" } }, { order: { ...order, total: null } }]) {
+      expect(() => requireOrderAck(bad)).toThrow();
+    }
+    expect(requireOrderAck({ order })).toEqual({ order });
+    expect(checkoutNeedsRecovery(408)).toBe(true);
+  });
   it("retains the original event payload and key after clock/context and cart edits", () => {
     const payload = { eventId: "active-event", items: [{ itemId: "coffee", variantId: "cold", qty: 1 }], eventItems: [], guestName: "Tamu" };
     const frozen = freezeEventSubmission(payload, "original-durable-key", "original-cart");

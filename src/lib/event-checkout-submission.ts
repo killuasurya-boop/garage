@@ -1,4 +1,5 @@
 export type FrozenEventSubmission = {
+  memberId?: string;
   fingerprint: string;
   key: string;
   payload: Record<string, unknown>;
@@ -6,14 +7,25 @@ export type FrozenEventSubmission = {
 };
 
 /** Snapshot the JSON actually sent, so timers or later form edits cannot mutate a retry. */
-export function freezeEventSubmission(payload: Record<string, unknown>, key: string, cartSignature: string): FrozenEventSubmission {
+export function freezeEventSubmission(payload: Record<string, unknown>, key: string, cartSignature: string, memberId?: string): FrozenEventSubmission {
   const fingerprint = JSON.stringify(payload);
-  return { fingerprint, key, payload: JSON.parse(fingerprint) as Record<string, unknown>, cartSignature };
+  return { ...(memberId ? { memberId } : {}), fingerprint, key, payload: JSON.parse(fingerprint) as Record<string, unknown>, cartSignature };
+}
+
+/** Never release a basket on a malformed 2xx acknowledgement. */
+export function requireOrderAck<T>(result: T): T {
+  const order = (result as { order?: { id?: unknown; orderNo?: unknown; status?: unknown; total?: unknown } } | null)?.order;
+  if (typeof order?.id !== "string" || !order.id.trim() || typeof order.orderNo !== "string" || !order.orderNo.trim() ||
+      typeof order.status !== "string" || !order.status.trim() || typeof order.total !== "number" ||
+      !Number.isFinite(order.total) || order.total < 0) {
+    throw new Error("Konfirmasi pesanan belum lengkap. Periksa pesanan yang sama.");
+  }
+  return result;
 }
 
 /** A server may have committed before a transport/5xx error reached the customer. */
 export function checkoutNeedsRecovery(status?: number) {
-  return status === undefined || status >= 500;
+  return status === undefined || status === 408 || status >= 500;
 }
 
 // These errors originate after durable replay lookup in createCustomerOrder;
@@ -45,7 +57,19 @@ export function restoreEventSubmission(value: string | null): FrozenEventSubmiss
   if (!value) return null;
   try {
     const parsed = JSON.parse(value) as Partial<FrozenEventSubmission>;
-    if (typeof parsed.key !== "string" || parsed.key.length < 8 || typeof parsed.fingerprint !== "string" || typeof parsed.cartSignature !== "string" || !parsed.payload || typeof parsed.payload !== "object" || Array.isArray(parsed.payload) || typeof parsed.payload.eventId !== "string" || !parsed.payload.eventId || JSON.stringify(parsed.payload) !== parsed.fingerprint) return null;
+    if (typeof parsed.key !== "string" || parsed.key.length < 8 || typeof parsed.fingerprint !== "string" || typeof parsed.cartSignature !== "string" || !parsed.payload || typeof parsed.payload !== "object" || Array.isArray(parsed.payload) || JSON.stringify(parsed.payload) !== parsed.fingerprint) return null;
+    const body = parsed.payload;
+    if (body.eventId !== undefined) {
+      if (typeof body.eventId !== "string" || !body.eventId.trim()) return null;
+    } else {
+      if (body.eventItems !== undefined || !Array.isArray(body.items) || !body.items.length ||
+        !body.items.every(line => typeof line?.itemId === "string" && line.itemId.trim() &&
+          typeof line.variantId === "string" && line.variantId.trim() &&
+          Number.isInteger(line.qty) && line.qty > 0 && line.qty <= 25)) return null;
+      if (body.customerMode !== "guest" && body.customerMode !== "member") return null;
+      if (body.customerMode === "member" && !parsed.memberId) return null;
+    }
+    if (parsed.memberId !== undefined && (typeof parsed.memberId !== "string" || !parsed.memberId.trim())) return null;
     return parsed as FrozenEventSubmission;
   } catch { return null; }
 }

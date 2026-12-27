@@ -7,10 +7,14 @@ import type { ApiEnvelope, DisplayQueueOrder } from "@/lib/garage-api-types";
 import { formatTableDuration } from "@/lib/garage-tables";
 import { TablePlate } from "@/components/garage/table-plate";
 
-async function getQueue() {
-  const response = await fetch("/api/display/customer-queue", { cache: "no-store" });
+async function getQueue(signal: AbortSignal) {
+  const response = await fetch("/api/display/customer-queue", { cache: "no-store", signal });
   const json = (await response.json()) as ApiEnvelope<DisplayQueueOrder[]>;
-  if (!response.ok || json.error || !json.data) {
+  if (!response.ok || json.error || !Array.isArray(json.data) ||
+      !json.data.every(row => row && typeof row.ticketNo === "string" && row.ticketNo.trim() &&
+        (row.tableLabel == null || typeof row.tableLabel === "string") &&
+        (row.orderNo == null || typeof row.orderNo === "string") && Number.isFinite(row.elapsed) &&
+        ["queue", "cooking", "ready", "delivered"].includes(row.status))) {
     throw new Error(json.error?.message ?? "Display queue gagal dimuat.");
   }
   return json.data;
@@ -83,24 +87,35 @@ export function CustomerQueueDisplay() {
 
   useEffect(() => {
     let alive = true;
+    let request: AbortController | null = null;
     const load = async () => {
+      if (!alive || request || document.visibilityState === "hidden") return;
+      request = new AbortController();
+      const timer = window.setTimeout(() => request?.abort(), 12000);
       try {
-        const next = await getQueue();
+        const next = await getQueue(request.signal);
         if (alive) {
           setOrders(next);
           setUpdatedAt(new Date());
           setError(null);
         }
-      } catch (caught) {
-        if (alive) setError(caught instanceof Error ? caught.message : "Display queue gagal dimuat.");
+      } catch {
+        if (alive) setError("Antrean belum bisa diperbarui. Konfirmasi ke kasir sebelum mengambil pesanan.");
       } finally {
+        window.clearTimeout(timer);
+        request = null;
         if (alive) setLoading(false);
       }
     };
     void load();
     const intervalId = window.setInterval(load, 8_000);
+    window.addEventListener("online", load);
+    document.addEventListener("visibilitychange", load);
     return () => {
       alive = false;
+      request?.abort();
+      window.removeEventListener("online", load);
+      document.removeEventListener("visibilitychange", load);
       window.clearInterval(intervalId);
     };
   }, []);
@@ -125,12 +140,12 @@ export function CustomerQueueDisplay() {
     // Layar TV: tinggi pas layar, setiap kolom scroll sendiri (kartu tidak hilang
     // di bawah). Layar kecil: halaman biasa yang bisa di-scroll.
     <main className="flex min-h-screen flex-col bg-[#0b0b0f] px-6 py-5 text-white lg:h-[100svh] lg:overflow-hidden">
-      <header className="flex items-end justify-between border-b border-[#2a2a32] pb-4">
+      <header className="flex flex-wrap items-end justify-between border-b border-[#2a2a32] pb-4">
         <div>
           <p className="font-mono text-sm uppercase tracking-[0.3em] text-[#f5a742]">
             GARAGE COFFEE
           </p>
-          <h1 className="mt-1 text-[clamp(40px,6vw,84px)] font-black leading-none tracking-tight">
+          <h1 className="mt-1 text-[clamp(28px,6vw,84px)] font-black leading-none tracking-tight">
             ANTREAN PESANAN
           </h1>
         </div>
@@ -143,11 +158,12 @@ export function CustomerQueueDisplay() {
       </header>
 
       {error ? (
-        <div className="mt-4 rounded-md border border-[#d11a2a]/45 bg-[#d11a2a]/12 p-4 text-lg text-[#ffc2c8]">
-          {error} · terakhir sync {updatedAt ? updatedAt.toLocaleTimeString("id-ID") : "-"}
+        <div role="alert" className="mt-4 rounded-md border border-[#d11a2a]/45 bg-[#d11a2a]/12 p-4 text-lg text-[#ffc2c8]">
+          {error} {updatedAt ? `Data terakhir pukul ${updatedAt.toLocaleTimeString("id-ID")}.` : ""}
         </div>
       ) : null}
 
+      {loading ? <p role="status" className="mt-5">Memuat antrean…</p> : error ? null : (
       <section className="mt-5 grid gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-[1.15fr_1fr_0.9fr]">
         <QueueColumn
           title="SIAP DIAMBIL / DIANTAR"
@@ -169,6 +185,7 @@ export function CustomerQueueDisplay() {
           emptyText="Tidak ada antrean."
         />
       </section>
+      )}
     </main>
   );
 }

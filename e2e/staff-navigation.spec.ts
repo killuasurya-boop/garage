@@ -524,3 +524,68 @@ test("Gudang: pemeriksaan batch gagal tidak ditampilkan sebagai sehat", async ({
   await expect(panel.getByText(/Tidak ada masalah terbuka/)).toBeVisible();
   check();
 });
+
+test("QR: pemulihan setelah respons kosong dan refresh, tanpa ajakan bayar saat ditolak", async ({ page }) => {
+  const check = failOnPageErrors(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const payload = { customerMode: "guest", guestName: "Tamu Uji", orderType: "takeaway", paymentMethod: "QRIS",
+    items: [{ itemId: "coffee", variantId: "iced", qty: 1 }] };
+  const key = "test-qr-recover-123456";
+  const id = "10000000-0000-4000-8000-000000000001";
+  const sent: unknown[] = [];
+  await page.route("**/api/customer/orders", async route => {
+    if (route.request().method() !== "POST") return route.continue();
+    sent.push({ key: route.request().headers()["x-idempotency-key"], payload: route.request().postDataJSON() });
+    if (sent.length === 1) return route.fulfill({ status: 201, json: { data: {} } });
+    await route.fulfill({ status: 201, json: { data: { order: { id, orderNo: "QR-101", digitalMenu: true,
+      total: 15000, status: "rejected", paymentMethod: "QRIS", fulfillment: "takeaway" } } } });
+  });
+  await page.route("**/api/customer/orders/*/public-status", route => route.fulfill({ json: { data: {
+    id, orderNo: "QR-101", digitalMenu: true, orderStatus: "rejected", kitchenStatus: "rejected", closedReason: "rejected",
+  } } }));
+  await page.goto("/order?source=qr_takeaway");
+  await page.evaluate(({ key, payload }) => {
+    sessionStorage.setItem("garage:menu-welcome:v1", "1");
+    sessionStorage.setItem("garage:eventCheckout:pending:default", JSON.stringify({
+      key, payload, fingerprint: JSON.stringify(payload), cartSignature: "{}",
+    }));
+  }, { key, payload });
+  await page.reload();
+  const retry = page.getByRole("button", { name: "Periksa pesanan sebelumnya", exact: true }).first();
+  await expect(retry).toBeVisible({ timeout: 60000 });
+  expect(sent).toHaveLength(0);
+  await retry.click();
+  await expect.poll(() => sent.length).toBe(1);
+  await expect(retry).toBeEnabled();
+  await page.reload();
+  await retry.click();
+  await expect(page.getByTestId("order-payment-hold")).toContainText("QR-101");
+  await expect(page.getByText(/Tinggal bayar/)).toHaveCount(0);
+  expect(sent).toEqual([{ key, payload }, { key, payload }]);
+  expect(await page.evaluate(() => sessionStorage.getItem("garage:eventCheckout:pending:default"))).toBeNull();
+  check();
+});
+
+test("Antrean pelanggan: gangguan dan tiket gabungan Bar dan Dapur", async ({ page }) => {
+  const check = failOnPageErrors(page);
+  let phase = 0;
+  await page.route("**/api/display/customer-queue", route => {
+    if (!phase) return route.fulfill({ status: 503, json: {} });
+    const base = { orderNo: "TEST-137", elapsed: 5, tableLabel: "Take Away" };
+    return route.fulfill({ json: { data: [
+      { ...base, station: "Bar", ticketNo: "T-1", status: "ready" },
+      { ...base, station: "Dapur", ticketNo: "T-2", status: phase === 1 ? "cooking" : "ready" },
+    ] } });
+  });
+  await page.goto("/display/customer-queue");
+  await expect(page.getByText(/Antrean belum bisa diperbarui/)).toBeVisible({ timeout: 60000 });
+  await expect(page.getByText("Tidak ada antrean.")).toHaveCount(0);
+  phase = 1;
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(page.getByText("SEDANG DIPROSES").locator("..").locator("..").getByRole("article")).toContainText("137");
+  phase = 2;
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(page.getByText("SIAP DIAMBIL / DIANTAR").locator("..").locator("..").getByRole("article")).toContainText("137");
+  await expect(page.getByRole("article")).toHaveCount(1);
+  check();
+});

@@ -217,3 +217,49 @@ test("Riwayat: filter dan fokus setelah Back di HP dan tablet", async ({ page },
   }
   check();
 });
+
+test("Owner: pelunasan tunai dan pergantian metode", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-1366", "memakai transaksi sintetis dari tes kasir");
+  const check = failOnPageErrors(page);
+  await login(page, "owner@garage.id");
+  await page.route("**/api/orders/*/receipt", async route => {
+    const response = await route.fetch();
+    const body = await response.json();
+    Object.assign(body.data.order, { paymentStatus: "pending", total: 5000 });
+    await route.fulfill({ response, json: body });
+  });
+  const requests: unknown[] = [];
+  await page.route("**/api/orders/*/payment/confirm", async route => {
+    requests.push(route.request().postDataJSON());
+    await route.fulfill({ status: 409, json: { error: { code: "IN_PROGRESS", message: "Masih diproses." } } });
+  });
+  await page.goto("/sales-history");
+  await page.getByRole("button", { name: "Detail", exact: true }).first().click({ timeout: 60000 });
+  await page.getByTestId("order-admin-actions").getByTestId("order-admin-confirm").click();
+  const form = page.getByTestId("order-admin-dialog");
+  await form.getByTestId("order-admin-reason").fill("Uji pelunasan");
+  await form.getByRole("radio", { name: "Tunai (Cash)" }).click();
+  const cash = form.getByLabel("Uang diterima (Rp)");
+  const submit = form.getByTestId("order-admin-submit");
+  for (const value of ["", "0", "-5000", "4999", "5.000", "100000001"]) {
+    await cash.fill(value);
+    await expect(submit).toBeDisabled();
+  }
+  await form.getByRole("button", { name: /Uang pas/ }).click();
+  await expect(cash).toHaveValue("5000");
+  await expect(submit).toBeEnabled();
+  await form.getByRole("radio", { name: "QRIS" }).click();
+  await form.getByTestId("order-admin-reference").fill("TEST-123456");
+  await form.getByTestId("order-admin-bni-checked").check();
+  await form.getByRole("radio", { name: "Transfer Bank" }).click();
+  await expect(form.getByTestId("order-admin-reference")).toHaveValue("");
+  await expect(form.getByTestId("order-admin-bni-checked")).not.toBeChecked();
+  await form.getByRole("radio", { name: "Tunai (Cash)" }).click();
+  await expect(cash).toHaveValue("");
+  await cash.fill("10000");
+  await expect(form.getByRole("status")).toContainText(/Kembalian.*5\.000/);
+  await submit.click();
+  await expect(form.getByRole("alert")).toBeVisible();
+  expect(requests).toEqual([{ paymentMethod: "Cash", cashReceived: 10000, reason: "Uji pelunasan" }]);
+  check();
+});

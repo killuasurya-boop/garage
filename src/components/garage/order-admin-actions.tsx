@@ -13,7 +13,7 @@ import {
   Trash2,
   Undo2,
 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { PosInvoiceDeleteDialog, type InvoiceDeleteTarget } from "@/components/garage/pos-invoice-delete-dialog";
 import { Button } from "@/components/ui/button";
@@ -152,8 +152,15 @@ export function OrderAdminActions({
     onChanged(message);
   }
 
+  const submitting = useRef(false);
+  const cash = mode === "confirm" && method === "Cash" ? Number(cashReceived) : null;
+  const cashError = cash === null ? "" :
+    !/^\d+$/.test(cashReceived) || cash > 100_000_000 ? "Masukkan angka tanpa pemisah, maksimal Rp100.000.000." :
+    cash < target.total ? `Kurang ${currency.format(target.total - cash)}` : "";
+
   async function submit() {
-    if (!mode || mode === "history") return;
+    if (!mode || mode === "history" || submitting.current || !ready) return;
+    submitting.current = true;
     setBusy(true);
     setError(null);
     const base = `/api/orders/${encodeURIComponent(target.id)}`;
@@ -174,8 +181,6 @@ export function OrderAdminActions({
         await garageApi.post(`${base}/payment/revert`, { reason });
         done(`Pelunasan ${target.orderNo} dibatalkan — status kembali Pending.`);
       } else if (mode === "confirm") {
-        const cash = method === "Cash" ? Number(cashReceived.replace(/\D/g, "")) || target.total : null;
-        if (cash != null && cash < target.total) throw new Error("Uang diterima kurang dari total.");
         await garageApi.post(`${base}/payment/confirm`, {
           paymentMethod: method,
           cashReceived: cash,
@@ -195,6 +200,7 @@ export function OrderAdminActions({
     } catch (err) {
       setError(err instanceof Error ? err.message : "Aksi gagal.");
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
@@ -247,7 +253,7 @@ export function OrderAdminActions({
   const minReason = mode === "revert" || mode === "cancel" ? 5 : 3;
   const ready =
     reason.trim().length >= minReason &&
-    (mode !== "cancel" || reason.trim().length >= 5);
+    !cashError;
 
   return (
     <>
@@ -301,7 +307,7 @@ export function OrderAdminActions({
         }}
       />
 
-      <Dialog open={mode !== null} onOpenChange={(value) => (!value ? setMode(null) : null)}>
+      <Dialog open={mode !== null} onOpenChange={(value) => (!value && !submitting.current ? setMode(null) : null)}>
         {mode ? (
           <DialogContent className="max-h-[90svh] overflow-y-auto border-[#34343c] bg-[#111116] sm:max-w-lg" data-testid="order-admin-dialog">
             <DialogHeader>
@@ -339,7 +345,7 @@ export function OrderAdminActions({
                 })}
               </ol>
             ) : (
-              <div className="space-y-3">
+              <fieldset disabled={busy} className="min-w-0 space-y-3">
                 {mode === "edit" ? (
                   <>
                     <label className="block space-y-1 text-sm font-semibold text-[#e4e4ea]">
@@ -379,7 +385,14 @@ export function OrderAdminActions({
                         type="button"
                         role="radio"
                         aria-checked={method === option.value}
-                        onClick={() => setMethod(option.value)}
+                        onClick={() => {
+                          if (option.value === method) return;
+                          setMethod(option.value);
+                          setCashReceived("");
+                          setReference("");
+                          setBniChecked(false);
+                          setError(null);
+                        }}
                         className={`garage-press min-h-11 rounded-md border px-3 text-sm font-bold ${
                           method === option.value
                             ? "border-[#e5484d] bg-[#e5484d]/20 text-white"
@@ -392,16 +405,26 @@ export function OrderAdminActions({
                   </div>
                 ) : null}
                 {mode === "confirm" && method === "Cash" ? (
-                  <label className="block space-y-1 text-sm font-semibold text-[#e4e4ea]">
-                    Uang diterima (kosong = uang pas)
-                    <Input
-                      value={cashReceived}
-                      onChange={(e) => setCashReceived(e.target.value)}
-                      inputMode="numeric"
-                      placeholder={String(target.total)}
-                      className="h-11"
-                    />
-                  </label>
+                  <div className="space-y-2 text-sm font-semibold text-[#e4e4ea]">
+                    <label className="block space-y-1">
+                      Uang diterima (Rp)
+                      <Input
+                        value={cashReceived}
+                        onChange={(e) => setCashReceived(e.target.value)}
+                        inputMode="numeric"
+                        autoComplete="off"
+                        aria-invalid={Boolean(cashReceived && cashError)}
+                        placeholder="Ketik nominal atau pilih Uang pas"
+                        className="h-11"
+                      />
+                    </label>
+                    <Button type="button" variant="outline" className="h-11" onClick={() => setCashReceived(String(target.total))}>
+                      Uang pas · {currency.format(target.total)}
+                    </Button>
+                    <p role="status" className={cashError ? "text-[#ffd08a]" : "text-white"}>
+                      {cashError || `Kembalian ${currency.format(Number(cashReceived) - target.total)}`}
+                    </p>
+                  </div>
                 ) : null}
                 {mode === "confirm" && method !== "Cash" ? (
                   <div className="space-y-2" data-testid="order-admin-bni">
@@ -409,7 +432,7 @@ export function OrderAdminActions({
                       Referensi transaksi dari BNI Merchant / DANA
                       <Input
                         value={reference}
-                        onChange={(e) => setReference(e.target.value)}
+                        onChange={(e) => { setReference(e.target.value); setBniChecked(false); }}
                         className="h-11 font-mono"
                         maxLength={80}
                         autoComplete="off"
@@ -439,7 +462,7 @@ export function OrderAdminActions({
                     data-testid="order-admin-reason"
                   />
                 </label>
-              </div>
+              </fieldset>
             )}
 
             {error ? (
@@ -459,7 +482,7 @@ export function OrderAdminActions({
                   {busy ? "Menyimpan..." : "Konfirmasi"}
                 </Button>
               ) : null}
-              <Button type="button" variant="outline" className="garage-press h-11 flex-1" onClick={() => setMode(null)}>
+              <Button type="button" variant="outline" className="garage-press h-11 flex-1" disabled={busy} onClick={() => setMode(null)}>
                 {mode === "history" ? "Tutup" : "Batal"}
               </Button>
             </div>

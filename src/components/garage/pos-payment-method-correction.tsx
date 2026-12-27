@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRightLeft, KeyRound, Loader2, RefreshCw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -162,7 +162,18 @@ export function PaymentMethodCorrectionDialog({
     setDone(null);
   }
 
+  const submitting = useRef(false);
+  function cancelCorrection() {
+    if (submitting.current) return;
+    setTarget(null);
+    setPin("");
+    setReason("");
+    setNewMethod(null);
+    setError(null);
+  }
+
   async function submit() {
+    if (submitting.current) return;
     if (!target || !newMethod) {
       setError("Pilih metode yang benar.");
       return;
@@ -175,6 +186,8 @@ export function PaymentMethodCorrectionDialog({
       setError("Minta Manajer/Owner memasukkan PIN (4–8 digit).");
       return;
     }
+    submitting.current = true;
+    setPin("");
     setSaving(true);
     setError(null);
     try {
@@ -191,12 +204,17 @@ export function PaymentMethodCorrectionDialog({
     } catch (err) {
       setError(err instanceof Error ? err.message : "Koreksi gagal.");
     } finally {
+      submitting.current = false;
       setSaving(false);
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => {
+      if (submitting.current) return;
+      if (!next) cancelCorrection();
+      onOpenChange(next);
+    }}>
       <DialogContent className="flex max-h-[88svh] flex-col overflow-hidden border-[#34343c] bg-[#111116] sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Koreksi metode bayar</DialogTitle>
@@ -216,7 +234,7 @@ export function PaymentMethodCorrectionDialog({
         ) : null}
 
         {target ? (
-          <div className="space-y-3 rounded-md border border-[#f5a742]/50 bg-[#f5a742]/10 p-3">
+          <fieldset disabled={saving} className="min-w-0 space-y-3 rounded-md border border-[#f5a742]/50 bg-[#f5a742]/10 p-3">
             <p className="text-sm text-white">
               <strong>{target.orderNo}</strong> · {rupiah(target.amount)} · tercatat{" "}
               <strong>{target.method}</strong>
@@ -226,7 +244,7 @@ export function PaymentMethodCorrectionDialog({
                 <button
                   key={method}
                   type="button"
-                  onClick={() => setNewMethod(method)}
+                  onClick={() => { if (method !== newMethod) setPin(""); setNewMethod(method); }}
                   className={`garage-press min-h-11 rounded-md border px-2 text-sm font-bold transition ${
                     newMethod === method
                       ? "border-[#f5a742] bg-[#f5a742] text-[#111116]"
@@ -239,7 +257,7 @@ export function PaymentMethodCorrectionDialog({
             </div>
             <Input
               value={reason}
-              onChange={(event) => setReason(event.target.value)}
+              onChange={(event) => { setReason(event.target.value); setPin(""); }}
               placeholder="Alasan, mis. pelanggan bayar QRIS, salah tekan Tunai"
               maxLength={200}
               className="h-11 border-[#4a4a54] bg-black/30"
@@ -268,7 +286,7 @@ export function PaymentMethodCorrectionDialog({
               </p>
             ) : null}
             <div className="flex gap-2">
-              <Button type="button" variant="outline" className="h-11 flex-1" onClick={() => setTarget(null)}>
+              <Button type="button" variant="outline" className="h-11 flex-1" onClick={cancelCorrection}>
                 Batal
               </Button>
               <Button
@@ -281,7 +299,7 @@ export function PaymentMethodCorrectionDialog({
                 Simpan koreksi
               </Button>
             </div>
-          </div>
+          </fieldset>
         ) : (
           <div className="flex gap-2">
             <Input

@@ -19,6 +19,11 @@ describe("qris-reconcile", () => {
     expect(parseQrisInput("-5")).toBeNull();
     expect(parseQrisInput("abc")).toBeNull();
     expect(parseQrisInput("660000")).toBe(660_000);
+    expect(parseQrisInput("0")).toBe(0);
+    expect(parseQrisInput("1000000000")).toBe(1_000_000_000);
+    for (const input of ["-0.1", "5.000", "5,5", "1e5", "1000000001"]) {
+      expect(parseQrisInput(input)).toBeNull();
+    }
   });
 
   it("status per perbandingan", () => {

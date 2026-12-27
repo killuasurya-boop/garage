@@ -280,6 +280,7 @@ import { useMountAfterFirstOpen } from "@/lib/use-mount-after-open";
 import type { BestsellerRow } from "@/lib/pos-insights";
 import { stepBackInKiosk } from "@/lib/pos-panel-navigation";
 import { countPending, enqueueOrder } from "@/lib/pos-offline-queue";
+import { menuPriceSummary, posVariantPrice } from "@/lib/pos-menu-price";
 import { takeReload, saveForReload, type Recovery } from "@/lib/pos-recovery";
 import { saleContext, confirmedSale, makeOfflineNo, OFFLINE_RECEIPT_NOTE, offlineSaleBlockReason } from "@/lib/pos-offline-rules";
 import { usePosOfflineStatus } from "@/lib/pos-offline-status";
@@ -1190,14 +1191,9 @@ export function PosView({
           // Promo produk (harga tetap) meng-override harga varian saat di cart,
           // sinkron dengan perhitungan server (effectiveMenuPrice). Promo hanya
           // mendiskon: dipakai bila lebih murah dari harga varian.
-          const variant =
-            rawVariant &&
-            item?.promoActive &&
-            item.promoPrice &&
-            item.promoPrice > 0 &&
-            item.promoPrice < rawVariant.price
-              ? { ...rawVariant, price: item.promoPrice }
-              : rawVariant;
+          const variant = rawVariant && item
+            ? { ...rawVariant, price: posVariantPrice(rawVariant.price, item) }
+            : rawVariant;
 
           return {
             ...line,
@@ -2334,7 +2330,15 @@ export function PosView({
       setPosNotice("Draft tidak ditambahkan ke transaksi yang sudah aktif.");
       return;
     }
-    if (!recovered.items.every(line => menuItemsById.get(line.itemId)?.variants.some(v => v.id === line.variantId))) {
+    if (!canTransact || locked) {
+      setPosNotice("Pastikan shift aktif dan layar kasir terbuka.");
+      return;
+    }
+    if (!recovered.items.every(line => {
+      const item = menuItemsById.get(line.itemId);
+      return item && !soldOutIds.has(item.id) && item.stock !== "sold_out" &&
+        item.variants.some(v => v.id === line.variantId);
+    })) {
       setPosNotice("Ada menu atau varian yang tidak tersedia. Masukkan ulang pesanan.");
       return;
     }
@@ -2993,7 +2997,7 @@ export function PosView({
     return lines.reduce((sum, line) => {
       const item = menuItemsById.get(line.itemId);
       const variant = item?.variants.find((v) => v.id === line.variantId);
-      return sum + (variant?.price ?? 0) * line.qty;
+      return sum + (variant && item ? posVariantPrice(variant.price, item) : 0) * line.qty;
     }, 0);
   }
 
@@ -8393,7 +8397,7 @@ export function PosView({
                         >
                           <span className="truncate text-xs font-bold leading-4 text-white">{item.name}</span>
                           <span className="truncate text-[11px] font-semibold leading-4 text-[#ffd08a]">
-                            {soldOut ? "HABIS" : currency.format(item.variants[0]?.price ?? 0)}
+                            {soldOut ? "HABIS" : currency.format(menuPriceSummary(item).minimum)}
                             {item.variants.length > 1 && !soldOut ? "+" : ""}
                           </span>
                         </button>
@@ -8407,13 +8411,8 @@ export function PosView({
             <div className="garage-scroll min-h-[260px] flex-1 overflow-y-auto pb-20 pr-1 md:min-h-0 md:max-h-none md:pb-1">
               <div className="pos-product-grid grid gap-2">
                 {filteredMenu.length ? visibleProducts.map((item) => {
-                  const baseVariant = item.variants[0];
-                  const priceRange = item.variants.length > 1
-                    ? `${currency.format(
-                        Math.min(...item.variants.map((variant) => variant.price)),
-                      )}+`
-                    : currency.format(baseVariant.price);
-                  const hasPromo = Boolean(item.promoActive && item.promoPrice);
+                  const { minimum, original, hasPromo } = menuPriceSummary(item);
+                  const priceRange = currency.format(minimum) + (item.variants.length > 1 ? "+" : "");
                   const isSoldOut = soldOutIds.has(item.id);
                   const shortcode = shortcodeById.get(item.id);
 
@@ -8442,8 +8441,8 @@ export function PosView({
                               : item.category
                       }
                       soldOutLabel={item.partner?.label ?? undefined}
-                      price={hasPromo ? currency.format(item.promoPrice as number) : priceRange}
-                      strikePrice={hasPromo ? priceRange : null}
+                      price={priceRange}
+                      strikePrice={minimum < original ? currency.format(original) : null}
                       imageUrl={item.imageUrl}
                       fallbackIcon={posV6CategoryIcon(item.category || "")}
                       soldOut={isSoldOut}

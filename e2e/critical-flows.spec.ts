@@ -91,7 +91,13 @@ test("3. tutup shift: hitung sekali, transfer uang bulat, setoran BNI masuk antr
   await expect(dialog).toBeVisible();
 
   // Fase 1.4 (10 Des 2026): cek QRIS buta — angka sistem baru tampil setelah total BNI diketik & "Cocokkan".
-  await dialog.getByTestId("close-qris-input").fill("5000");
+  const qris = dialog.getByTestId("close-qris-input");
+  for (const value of ["-5000", "5.000", "5e3", "1000000001"]) {
+    await qris.fill(value);
+    await expect(qris).toHaveAttribute("aria-invalid", "true");
+    await expect(dialog.getByTestId("close-qris-check")).toBeDisabled();
+  }
+  await qris.fill("5000");
   await expect(dialog.getByTestId("close-qris-status")).toHaveCount(0);
   await expect(dialog.getByText(/QRIS tercatat Rp/)).toHaveCount(0);
   await dialog.getByTestId("close-qris-check").click();
@@ -103,7 +109,16 @@ test("3. tutup shift: hitung sekali, transfer uang bulat, setoran BNI masuk antr
   await dialog.getByTestId("close-denom-5000").fill("1");
   // Fase 2 (Owner 10 Des 2026): kasir isi nominal yang BENAR-BENAR ditransfer; sisa = modal besok.
   await expect(dialog.getByRole("radio", { name: "Rekening BNI" })).toHaveCount(0);
-  await dialog.getByTestId("close-transfer-amount").fill("5000");
+  const transfer = dialog.getByTestId("close-transfer-amount");
+  for (const value of ["-5000", "5.00", "5,000", "100000001"]) {
+    await transfer.fill(value);
+    await expect(transfer).toHaveValue(value);
+    await expect(transfer).toHaveAttribute("aria-invalid", "true");
+    await expect(dialog.getByTestId("close-float-left")).toHaveCount(0);
+  }
+  await dialog.getByRole("button", { name: /Periksa & tutup shift/ }).click();
+  await expect(dialog.getByText(/Periksa nominal transfer/)).toBeVisible();
+  await transfer.fill("5.000");
   await expect(dialog.getByTestId("close-float-left")).toHaveText(/Rp\s?100\.000/);
   await dialog.getByRole("radio", { name: "Rekening BNI" }).click();
   // Checklist wajib: tanpa centang, form menolak lanjut.

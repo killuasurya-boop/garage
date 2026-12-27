@@ -74,6 +74,13 @@ describe("laporan pertanggungjawaban kasir", () => {
     );
 
     const data = await report.getShiftAccountability(sessionId);
+    expect(await svc.getCashSessionSummary(sessionId, USER, { allowAll: true, outletId: "other" })).toBeNull();
+    const summary = await svc.getCashSessionSummary(sessionId, USER, { outletId });
+    const { loadShiftReportV10 } = await import("./shift-report-v10-data");
+    const closing = await loadShiftReportV10(sessionId, { showHpp: false });
+    expect(closing?.sales.netSales).toBe(summary.sales.gross);
+    expect(closing?.sales.paymentsReceived).toBe(summary.byMethod.reduce((n: number, row: { total: number }) => n + row.total, 0));
+    expect(closing?.nonCash.find(row => row.group === "QRIS")?.recorded).toBe(30000);
     expect(data.sales).toMatchObject({ paidCount: 2, itemsSold: 3, netSales: 70_000, grossSales: 70_000, paymentsReceived: 70_000, unpaidTotal: 0 });
     expect(data.cash).toMatchObject({ openingCash: 100_000, cashSales: 40_000, cashOut: 15_000, cashRefundsVoids: 0, expected: 125_000, actual: 125_000, variance: 0, qris: 30_000, otherAdjustments: 0, deposit: 25_000 });
     expect(data.methods.map((m: any) => m.group).sort()).toEqual(["QRIS", "Tunai"]);

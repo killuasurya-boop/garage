@@ -73,6 +73,14 @@ describe("tunai offline", () => {
     expect((await openSession()).expectedCash).toBe(before + 40_000);
 
     const [payment] = await rowsWhere(t.schema.payments, t.schema.payments.orderId, created.orderId);
+    const { hasCashProof, cashProofSchema } = await import("./pos-offline-proof");
+    const proof = cashProofSchema.parse({ orderType: body.orderType, paymentMethod: body.paymentMethod,
+      items: body.items, offline: body.offline, total: 40000 });
+    expect(await hasCashProof("off-0001", proof, as("Kasir"))).toBe(true);
+    expect(await hasCashProof("off-0002", proof, as("Kasir"))).toBe(false);
+    expect(await hasCashProof("off-0001", { ...proof, total: 30000 }, as("Kasir"))).toBe(false);
+    expect(await hasCashProof("off-0001", { ...proof, offline: { ...proof.offline, cashSessionId: "other" } }, as("Kasir"))).toBe(false);
+    expect(await hasCashProof("off-0001", { ...proof, items: [{ ...proof.items[0], qty: 1 }] }, as("Kasir"))).toBe(false);
     expect(payment.status).toBe("captured");
     expect(payment.cashSessionId).toBe(session.id);
     expect(payment.metadata).toMatchObject({ offlineSale: true, offlineNo: "OFF-KASIR1-0001", offlineDevice: "Kasir-1" });

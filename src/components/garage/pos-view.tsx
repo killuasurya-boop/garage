@@ -8246,7 +8246,7 @@ export function PosView({
         <div className="pos-main-layout grid min-h-0 flex-1 gap-2 md:grid-cols-[minmax(0,1fr)_286px] md:items-stretch lg:grid-cols-[minmax(0,1fr)_330px] min-[1200px]:grid-cols-[minmax(0,1fr)_360px]">
           <div className="flex min-h-0 min-w-0 flex-col gap-2">
             {/* Fase 4: status mode jual offline (tidak tampil saat online & antrean kosong). */}
-            <PosOfflineBanner status={offlineStatus} context={saleOwner} />
+            <PosOfflineBanner key={saleOwner} status={offlineStatus} context={saleOwner} />
             {recovered && !locked && (recovered.review || !cart.length) && (
               <div role="status" className="flex shrink-0 flex-wrap items-center gap-2 rounded-lg border border-[var(--pos-warning)] bg-[var(--pos-surface)] p-2 text-sm text-[var(--pos-text)]">
                 <span className="min-w-0 flex-1">

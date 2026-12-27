@@ -123,8 +123,14 @@ export function buildShiftReportV10(acc: ShiftAccountability, ctx: V10Context) {
   });
 
   // ── 2. Non-tunai ─────────────────────────────────────────────────────────
-  const nonCash = acc.methods
-    .filter((m) => m.group !== "Tunai")
+  // Satu angka BNI per shift, termasuk saat belum ada QRIS di POS.
+  const qrMethods = acc.methods.filter(m => m.group === "QRIS");
+  const nonCashMethods = acc.methods.filter(m => m.group !== "Tunai" && m.group !== "QRIS");
+  if (qrMethods.length || (session.qrisCounted ?? 0) > 0) {
+    nonCashMethods.unshift({ method: "QRIS", group: "QRIS", count: sum(qrMethods.map(m => m.count)),
+      total: sum(qrMethods.map(m => m.total)) });
+  }
+  const nonCash = nonCashMethods
     .map((m) => {
       const isQris = m.group === "QRIS";
       const counted = isQris ? session.qrisCounted : null;

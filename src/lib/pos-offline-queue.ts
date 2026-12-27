@@ -214,6 +214,35 @@ export async function markFailed(id: string, errorMessage: string, permanent = f
   });
 }
 
+/** Pemeriksaan manual hanya untuk tunai yang tertahan. Tidak memanggil API pembuatan order. */
+export async function reconcileOfflineCash(row: QueuedOrder, context: string): Promise<boolean> {
+  if (!context || (row.context && row.context !== context) || row.kind === "open-bill" ||
+      row.status === "syncing" || row.status === "synced" || (row.context && !row.permanent)) return false;
+  const sale = row.payload as {
+    paymentMethod?: string; orderType?: string; offline?: { offlineNo?: string; soldAt?: string; cashSessionId?: string };
+    items?: Array<{ itemId: string; variantId: string; qty: number }>;
+  } | null;
+  if (sale?.paymentMethod !== "Cash" || !sale.offline?.cashSessionId || !row.summary?.total ||
+      !Array.isArray(sale.items) || !sale.offline.offlineNo || sale.offline.offlineNo !== row.offlineNo) return false;
+  const { cashSessionId, soldAt, offlineNo } = sale.offline;
+  const response = await fetch("/api/orders/offline-proof", {
+    method: "POST", signal: AbortSignal.timeout(15000), cache: "no-store", redirect: "error",
+    headers: { "Content-Type": "application/json", "X-Garage-POS-Context": context, "X-Idempotency-Key": row.id },
+    body: JSON.stringify({ total: row.summary.total, orderType: sale.orderType, paymentMethod: sale.paymentMethod,
+      items: sale.items.map(({ itemId, variantId, qty }) => ({ itemId, variantId, qty })),
+      offline: { cashSessionId, soldAt, offlineNo } }),
+  });
+  if (!response.ok) return false;
+  const result = await response.json().catch(() => null);
+  if (result?.error || result?.data?.verified !== true || result.data.key !== row.id) return false;
+  return tx("readwrite", async store => {
+    const current = await req(store.get(row.id)) as QueuedOrder | undefined;
+    if (!current || JSON.stringify(current) !== JSON.stringify(row)) return false;
+    await req(store.delete(row.id));
+    return true;
+  });
+}
+
 /** Hapus order (mis. user batal). */
 export async function removeOrder(id: string): Promise<void> {
   await tx("readwrite", (store) => req(store.delete(id)));

@@ -238,10 +238,11 @@ export function DashboardOwnerSnapshot({
   }, []);
 
   useEffect(() => {
-    void load();
+    const initial = window.setTimeout(() => void load(), 0);
     // Auto-refresh tiap 30 detik supaya snapshot tetap fresh
     const id = window.setInterval(() => void load(), 30_000);
     return () => {
+      window.clearTimeout(initial);
       window.clearInterval(id);
       active.current?.abort();
       active.current = null;

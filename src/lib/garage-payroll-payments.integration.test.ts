@@ -91,7 +91,11 @@ describe("Gajian", () => {
     const row = (await getPayables("2026-09-03", NOW)).find((r) => r.code === "PAY1")!;
     expect(row).toMatchObject({ gaji: 180_000, fee: 10_000, advance: 100_000, deduction: 100_000, net: 90_000, carryOver: 0 });
 
-    const res = await payEmployee({ code: "PAY1", until: "2026-09-03", method: "Cash" }, manajer(), NOW);
+    const input = { code: "PAY1", until: "2026-09-03", method: "Cash" as const };
+    await expect(payEmployee({ ...input, expected: { ...row, advance: 0, deduction: 0, net: 190_000 } }, manajer(), NOW))
+      .rejects.toMatchObject({ code: "PAYROLL_CHANGED" });
+    expect((await getPayables(input.until, NOW)).find(r => r.code === input.code)).toEqual(row);
+    const res = await payEmployee({ ...input, expected: row }, manajer(), NOW);
     expect(res).toMatchObject({ grossGaji: 180_000, grossFee: 10_000, advanceDeducted: 100_000, netPaid: 90_000 });
     // Satu pengeluaran per gajian = uang yang benar-benar diserahkan.
     expect(res.expenses.map((e) => [e.amount, e.status])).toEqual([[90_000, "recorded"]]);

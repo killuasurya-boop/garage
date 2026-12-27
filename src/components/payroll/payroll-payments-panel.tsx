@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { AlertTriangle, Banknote, DatabaseBackup, HandCoins, Undo2, X } from "lucide-react";
 
 import type { PayableRow } from "@/lib/garage-payroll-payments";
@@ -54,11 +54,17 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
   });
   const json = await res.json().catch(() => null);
   if (!res.ok) throw new Error(json?.error?.message ?? "Permintaan gagal.");
+  if (res.redirected || json?.data == null || json.error) throw new Error("Respons belum terverifikasi. Periksa riwayat sebelum mencoba lagi.");
   return json.data as T;
 }
 
 const rupiah = (n: number) => `Rp ${new Intl.NumberFormat("id-ID").format(n)}`;
-const digits = (s: string) => s.replace(/\D/g, "");
+function advanceAmount(raw: string) {
+  const value = raw.trim();
+  if (!/^(?:\d+|[1-9]\d{0,2}(?:\.\d{3})+)$/.test(value)) return 0;
+  const n = Number(value.replaceAll(".", ""));
+  return n >= 1000 && n <= 50000000 ? n : 0;
+}
 const dateLabel = (dateKey: string) =>
   new Date(`${dateKey}T12:00:00+07:00`).toLocaleDateString("id-ID", {
     day: "numeric",
@@ -117,7 +123,10 @@ function StatusBadge({ status, expenseStatus }: { status: string; expenseStatus:
 
 export function PayrollPaymentsPanel() {
   const [until, setUntil] = useState(endOfLastMonthKey);
-  const [data, setData] = useState<Data | null>(null);
+  const [snapshot, setData] = useState<Data | null>(null);
+  const data = snapshot?.until === until ? snapshot : null;
+  const active = useRef<AbortController | null>(null);
+  const savingRef = useRef(false);
   const [backups, setBackups] = useState<Backup[] | null>(null);
   const [backupError, setBackupError] = useState(false);
   const [offsite, setOffsite] = useState<{ dir: string | null; last: Offsite | null } | null>(null);
@@ -131,18 +140,33 @@ export function PayrollPaymentsPanel() {
   const [formError, setFormError] = useState<string | null>(null);
 
   const load = useCallback(async (u: string) => {
+    active.current?.abort();
+    const request = new AbortController();
+    active.current = request;
+    const timeout = window.setTimeout(() => request.abort(), 25000);
     setLoading(true);
+    setError(null);
+    setData(null);
     try {
-      setData(await api<Data>(`/api/payroll/payments?until=${u}`));
-      setError(null);
+      const next = await api<Data>("/api/payroll/payments?until=" + encodeURIComponent(u), {
+        signal: request.signal, cache: "no-store",
+      });
+      if (active.current !== request) return;
+      if (next.until !== u || ![next.payables, next.payments, next.advances, next.pendingDates].every(Array.isArray)
+        || !next.payables.every(r => r && typeof r.code === "string" &&
+          [r.gaji, r.fee, r.advance, r.deduction, r.net].every(Number.isSafeInteger))) {
+        throw new Error("Periode atau rincian gaji tidak sesuai. Muat ulang.");
+      }
+      setData(next);
     } catch (err) {
-      setError((err as Error).message);
+      if (active.current === request) setError(request.signal.aborted ? "Waktu muat habis." : (err as Error).message);
     } finally {
-      setLoading(false);
+      window.clearTimeout(timeout);
+      if (active.current === request) setLoading(false);
     }
   }, []);
 
-  const loadBackups = useCallback(async () => {
+    const loadBackups = useCallback(async () => {
     try {
       const res = await api<{ backups: Backup[]; offsite?: { dir: string | null; last: Offsite | null } }>(
         "/api/payroll/backup",
@@ -158,6 +182,10 @@ export function PayrollPaymentsPanel() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load(until);
+    return () => {
+      active.current?.abort();
+      active.current = null;
+    };
   }, [load, until]);
 
   useEffect(() => {
@@ -172,8 +200,22 @@ export function PayrollPaymentsPanel() {
     if (next !== "cancel") setCancel(null);
   };
 
+  const changeUntil = (value: string) => {
+    if (savingRef.current || value === until) return;
+    setConfirm(null);
+    setCancel(null);
+    setAdvanceForm(null);
+    setFormError(null);
+    setNotice(null);
+    setData(null);
+    setUntil(value);
+  };
+
   const pay = async (row: PayableRow) => {
-    if (!confirm) return;
+    if (!confirm || !data || loading || confirm.code !== row.code) return;
+    const { gaji, fee, advance, deduction, net } = row;
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     setFormError(null);
     try {
@@ -184,18 +226,21 @@ export function PayrollPaymentsPanel() {
         expenses: Array<{ amount: number; status: string }>;
       }>("/api/payroll/payments", {
         method: "POST",
-        body: JSON.stringify({ code: row.code, until, method: confirm.method, note: confirm.note || null }),
+        body: JSON.stringify({ code: row.code, until, expected: { gaji, fee, advance, deduction, net }, method: confirm.method, note: confirm.note || null }),
       });
       setNotice(
-        `Gaji ${res.name} s/d ${dateLabel(until)} dibayar ${rupiah(res.netPaid)}${
+        `Gaji ${res.name} s/d ${dateLabel(until)} ${res.expenses[0]?.status === "pending_approval" ? "diajukan" : "dibayar"} ${rupiah(res.netPaid)}${
           res.advanceDeducted ? ` (sudah dipotong kasbon ${rupiah(res.advanceDeducted)})` : ""
         }.${expenseNote(res.expenses[0]?.status)}`,
       );
       setConfirm(null);
       await Promise.all([load(until), loadBackups()]);
     } catch (err) {
-      setFormError((err as Error).message);
+      setConfirm(null);
+      setNotice((err as Error).message + " Periksa kembali rincian dan riwayat gajian.");
+      await load(until);
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -203,8 +248,10 @@ export function PayrollPaymentsPanel() {
   const submitAdvance = async (e: FormEvent) => {
     e.preventDefault();
     if (!advanceForm) return;
-    const amount = Number(advanceForm.amount || 0);
+    const amount = advanceAmount(advanceForm.amount);
     if (amount < 1_000) return setFormError("Isi nominal kasbon.");
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     setFormError(null);
     try {
@@ -222,6 +269,7 @@ export function PayrollPaymentsPanel() {
     } catch (err) {
       setFormError((err as Error).message);
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -230,6 +278,8 @@ export function PayrollPaymentsPanel() {
     e.preventDefault();
     if (!cancel) return;
     if (cancel.reason.trim().length < 3) return setFormError("Tulis alasan pembatalan.");
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     setFormError(null);
     try {
@@ -248,11 +298,14 @@ export function PayrollPaymentsPanel() {
     } catch (err) {
       setFormError((err as Error).message);
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
 
   const backupNow = async () => {
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     try {
       const b = await api<Backup>("/api/payroll/backup", { method: "POST" });
@@ -266,6 +319,7 @@ export function PayrollPaymentsPanel() {
     } catch (err) {
       setError((err as Error).message);
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -302,7 +356,7 @@ export function PayrollPaymentsPanel() {
     ) : null;
 
   return (
-    <section className="space-y-4">
+    <fieldset className="min-w-0 space-y-4" disabled={saving}>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-[var(--garage-fg)]">Gajian</h1>
@@ -331,14 +385,14 @@ export function PayrollPaymentsPanel() {
             type="date"
             value={until}
             max={todayKey()}
-            onChange={(e) => e.target.value && setUntil(e.target.value)}
+            onChange={(e) => e.target.value && changeUntil(e.target.value)}
             className={input}
           />
         </label>
-        <button type="button" onClick={() => setUntil(endOfLastMonthKey())} className={btnGhost}>
+        <button type="button" onClick={() => changeUntil(endOfLastMonthKey())} className={btnGhost}>
           Akhir bulan lalu
         </button>
-        <button type="button" onClick={() => setUntil(yesterdayKey())} className={btnGhost}>
+        <button type="button" onClick={() => changeUntil(yesterdayKey())} className={btnGhost}>
           Sampai kemarin
         </button>
       </div>
@@ -355,7 +409,7 @@ export function PayrollPaymentsPanel() {
         </div>
       )}
 
-      {error && <p role="alert" className={alertBox}>{error}</p>}
+      {error && <p role="alert" className={alertBox}>{error} {!data && <button type="button" className={btnGhost} onClick={() => void load(until)}>Coba lagi</button>}</p>}
       {notice && (
         <div role="status" className="flex items-start justify-between gap-3 rounded-xl border border-[var(--garage-amber)] bg-[var(--garage-bg-3)] px-4 py-3 text-base text-[var(--garage-fg)]">
           <span>{notice}</span>
@@ -380,12 +434,16 @@ export function PayrollPaymentsPanel() {
             <label className="block space-y-1">
               <span className={label}>Nominal</span>
               <input
-                value={advanceForm.amount ? new Intl.NumberFormat("id-ID").format(Number(advanceForm.amount)) : ""}
-                onChange={(e) => setAdvanceForm({ ...advanceForm, amount: digits(e.target.value).slice(0, 8) })}
+                value={advanceForm.amount}
+                aria-invalid={!!advanceForm.amount && !advanceAmount(advanceForm.amount)}
+                onChange={(e) => setAdvanceForm({ ...advanceForm, amount: e.target.value })}
                 inputMode="numeric"
                 placeholder="mis. 200.000"
                 className={`${input} tabular-nums`}
               />
+              <span className="block text-sm" aria-live="polite">
+                {advanceAmount(advanceForm.amount) ? rupiah(advanceAmount(advanceForm.amount)) : "Isi Rp 1.000 hingga Rp 50.000.000 tanpa desimal."}
+              </span>
             </label>
             <label className="block space-y-1">
               <span className={label}>Metode</span>
@@ -402,7 +460,7 @@ export function PayrollPaymentsPanel() {
           {formError && <p role="alert" className={alertBox}>{formError}</p>}
           <div className="flex flex-wrap justify-end gap-2">
             <button type="button" onClick={() => setAdvanceForm(null)} className={btnGhost} disabled={saving}>Batal</button>
-            <button type="submit" className={btnPrimary} disabled={saving}>{saving ? "Menyimpan…" : "Catat kasbon"}</button>
+            <button type="submit" className={btnPrimary} disabled={saving || !advanceAmount(advanceForm.amount)}>{saving ? "Menyimpan…" : "Catat kasbon"}</button>
           </div>
         </form>
       )}
@@ -416,7 +474,7 @@ export function PayrollPaymentsPanel() {
         ].map((x) => (
           <div key={x.k} className={card}>
             <div className={label}>{x.k}</div>
-            <div className={`mt-1 break-words text-xl font-bold tabular-nums ${x.tone}`}>{rupiah(x.v)}</div>
+            <div className={`mt-1 break-words text-xl font-bold tabular-nums ${x.tone}`}>{data ? rupiah(x.v) : "—"}</div>
           </div>
         ))}
       </div>
@@ -676,6 +734,6 @@ export function PayrollPaymentsPanel() {
           {saving ? "Memproses…" : "Backup sekarang"}
         </button>
       </section>
-    </section>
+    </fieldset>
   );
 }

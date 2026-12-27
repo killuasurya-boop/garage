@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { previousStaffEntry } from "@/lib/staff-history";
+import { useRef, useState } from "react";
 import { ArrowLeft, CheckCircle2, Eye, EyeOff, KeyRound, Loader2, ShieldCheck } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -30,7 +32,12 @@ export function PinChangePanel({
   const [saved, setSaved] = useState(false);
   const [hasPin, setHasPin] = useState(pinConfigured);
 
+  const router = useRouter();
+  const busy = useRef(false);
+
   async function submit() {
+    if (busy.current) return;
+    setSaved(false);
     setError(null);
     const pinError = validateApprovalPin(newPin);
     if (pinError) {
@@ -41,6 +48,7 @@ export function PinChangePanel({
       setError("Konfirmasi PIN tidak sama.");
       return;
     }
+    busy.current = true;
     setSubmitting(true);
     try {
       const res = await fetch("/api/account/pin", {
@@ -49,25 +57,28 @@ export function PinChangePanel({
         body: JSON.stringify({ currentPassword, newPin }),
       });
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) {
+      if (!res.ok || res.redirected || json?.error || json?.data?.pinConfigured !== true) {
         setError(json?.error?.message ?? "Gagal menyimpan PIN.");
         return;
       }
       setSaved(true);
       setHasPin(true);
-      setCurrentPassword("");
-      setNewPin("");
-      setConfirmPin("");
     } catch {
       setError("Gagal terhubung ke server. Cek koneksi lalu coba lagi.");
     } finally {
+      busy.current = false;
+      setShow(false);
+      setCurrentPassword("");
+      setNewPin("");
+      setConfirmPin("");
       setSubmitting(false);
     }
   }
 
   function goBack() {
-    if (window.history.length > 1) window.history.back();
-    else window.location.assign("/os");
+    if (busy.current) return;
+    if (previousStaffEntry()) router.back();
+    else router.replace("/os");
   }
 
   return (
@@ -141,7 +152,7 @@ export function PinChangePanel({
               {show ? "Sembunyikan isian" : "Tampilkan isian"}
             </Button>
             {error ? (
-              <div className="rounded-md border border-[#d11a2a]/55 bg-[#d11a2a]/12 px-3 py-2 text-sm text-[#ffc2c8]">
+              <div role="alert" className="rounded-md border border-[#d11a2a]/55 bg-[#d11a2a]/12 px-3 py-2 text-sm text-[#ffc2c8]">
                 {error}
               </div>
             ) : null}

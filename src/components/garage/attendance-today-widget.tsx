@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { staffAttendanceSummary, validAttendanceLogs } from "@/lib/staff-attendance-summary";
 import Link from "next/link";
 import {
   Clock,
@@ -12,6 +13,7 @@ import {
 } from "lucide-react";
 
 type AttendanceLog = {
+  staffId: string;
   id: string;
   action: "in" | "out";
   timestamp: string;
@@ -21,6 +23,7 @@ type AttendanceLog = {
 };
 
 const timeFmt = new Intl.DateTimeFormat("id-ID", {
+  timeZone: "Asia/Jakarta",
   hour: "2-digit",
   minute: "2-digit",
 });
@@ -31,32 +34,39 @@ export function AttendanceTodayWidget({
   onOpenAdminLog?: () => void;
 } = {}) {
   const [logs, setLogs] = useState<AttendanceLog[]>([]);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(true);
   const [forbidden, setForbidden] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const active = useRef<AbortController | null>(null);
 
   const load = useCallback(async () => {
+    if (active.current) return;
+    const request = new AbortController();
+    active.current = request;
+    setBusy(true);
+    const timer = window.setTimeout(() => request.abort(), 15000);
     try {
-      const res = await fetch("/api/hr/attendance/logs", { cache: "no-store" });
+      const res = await fetch("/api/hr/attendance/logs?view=summary", { cache: "no-store", signal: request.signal });
       if (res.status === 401 || res.status === 403) {
         setForbidden(true);
+        setLogs([]);
         return;
       }
+      if (!res.ok) throw new Error();
       const json = (await res.json()) as { logs?: AttendanceLog[] };
-      setLogs(json.logs ?? []);
+      if (!validAttendanceLogs(json?.logs)) throw new Error();
+      setLogs(json.logs);
       setForbidden(false);
+      setFailed(false);
     } catch {
-      // diamkan; UI tetap pakai data sebelumnya
-    }
-  }, []);
-
-  const refresh = useCallback(async () => {
-    setBusy(true);
-    try {
-      await load();
+      setLogs([]);
+      setFailed(true);
     } finally {
+      window.clearTimeout(timer);
+      active.current = null;
       setBusy(false);
     }
-  }, [load]);
+  }, []);
 
   useEffect(() => {
     const id0 = window.setTimeout(() => void load(), 0);
@@ -64,44 +74,25 @@ export function AttendanceTodayWidget({
     return () => {
       window.clearTimeout(id0);
       window.clearInterval(id);
+      active.current?.abort();
     };
   }, [load]);
 
-  const stats = useMemo(() => {
-    // Hari ini staff dianggap "hadir" jika punya minimal 1 punch (in atau out).
-    const seenIds = new Map<string, AttendanceLog>(); // nama → last punch
-    let lateCount = 0;
-    let currentlyIn = 0;
-    for (const log of logs) {
-      const prev = seenIds.get(log.name);
-      if (!prev || new Date(log.timestamp) > new Date(prev.timestamp)) {
-        seenIds.set(log.name, log);
-      }
-      if (log.action === "in" && log.status === "late") lateCount += 1;
-    }
-    for (const last of seenIds.values()) {
-      if (last.action === "in") currentlyIn += 1;
-    }
-    return {
-      present: seenIds.size,
-      currentlyIn,
-      late: lateCount,
-    };
-  }, [logs]);
+  const stats = useMemo(() => staffAttendanceSummary(logs), [logs]);
 
   if (forbidden) return null;
 
   return (
-    <div className="rounded-lg border border-[#34343c] bg-[#111116] p-4">
+    <div data-testid="attendance-today" className="rounded-lg border border-[#34343c] bg-[#111116] p-4">
       <div className="flex items-center justify-between">
         <p className="garage-mono text-[10px] uppercase tracking-wide text-[#8f8f99]">
           <UserCheck className="mr-1 inline-block size-3" />
-          Kehadiran Hari Ini
+          Kehadiran Hari Ini · WIB
         </p>
         <div className="flex items-center gap-1">
           <button
             type="button"
-            onClick={() => void refresh()}
+            aria-label="Muat ulang absensi" onClick={() => void load()}
             disabled={busy}
             className="rounded-md border border-[#34343c] bg-[#17171c] p-1 text-[#8f8f99] hover:text-white"
             title="Refresh"
@@ -111,9 +102,12 @@ export function AttendanceTodayWidget({
         </div>
       </div>
 
+      {busy ? <p role="status">Memuat absensi…</p> : failed ? (
+        <p role="alert" className="mt-3 text-sm text-[#ffd79a]">Absensi belum bisa dimuat. Coba muat ulang.</p>
+      ) : <>
       <div className="mt-2 grid grid-cols-3 gap-1.5">
         <Stat label="Hadir" value={stats.present} tone="muted" />
-        <Stat label="Sedang IN" value={stats.currentlyIn} tone="good" />
+        <Stat label="Sedang masuk" value={stats.currentlyIn} tone="good" />
         <Stat
           label="Telat"
           value={stats.late}
@@ -135,7 +129,7 @@ export function AttendanceTodayWidget({
           >
             <div className="flex min-w-0 items-center gap-2">
               {log.action === "in" ? (
-                <LogIn className="size-3 shrink-0 text-emerald-400" />
+                <LogIn className="size-3 shrink-0 text-[#b7ceff]" />
               ) : (
                 <LogOut className="size-3 shrink-0 text-orange-400" />
               )}
@@ -160,6 +154,7 @@ export function AttendanceTodayWidget({
         ))}
       </div>
 
+      </>}
       {/* Action buttons */}
       <div className="mt-3 grid grid-cols-2 gap-1.5">
         <Link
@@ -200,7 +195,7 @@ function Stat({
   tone: "good" | "amber" | "muted";
 }) {
   const toneCls = {
-    good: "border-[#22c55e]/40 bg-[#22c55e]/10 text-[#86efac]",
+    good: "border-[#739eff]/40 bg-[#739eff]/10 text-[#b7ceff]",
     amber: "border-[#f5a742]/40 bg-[#f5a742]/10 text-[#ffd79a]",
     muted: "border-[#34343c] bg-[#17171c] text-white",
   }[tone];

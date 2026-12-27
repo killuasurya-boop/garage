@@ -589,3 +589,60 @@ test("Antrean pelanggan: gangguan dan tiket gabungan Bar dan Dapur", async ({ pa
   await expect(page.getByRole("article")).toHaveCount(1);
   check();
 });
+
+test("Gajian: validasi kasbon dan tutup periode lama ketika pemuatan gagal", async ({ page }) => {
+  const check = failOnPageErrors(page);
+  await login(page, "owner@garage.id");
+  let failed = false;
+  await page.route("**/api/payroll/backup", route => route.fulfill({ json: { data: { backups: [] } } }));
+  await page.route("**/api/payroll/payments?*", route => {
+    const until = new URL(route.request().url()).searchParams.get("until");
+    if (failed) return route.fulfill({ status: 503, json: { error: { message: "Periode gagal dimuat" } } });
+    return route.fulfill({ json: { data: {
+      until, pendingDates: [], payments: [], advances: [],
+      payables: [{ code: "TEST", name: "Staf Uji", gaji: 60000, fee: 5000, net: 65000,
+        deduction: 0, advance: 0, carryOver: 0, active: true, pendingDays: 0, advancePending: 0 }],
+    } } });
+  });
+  await page.goto("/owner/payroll/pay");
+  const staff = page.getByText("Staf Uji", { exact: true });
+  await expect(staff).toBeVisible({ timeout: 60000 });
+  await page.getByRole("button", { name: "Beri kasbon" }).click();
+  const nominal = page.getByPlaceholder("mis. 200.000");
+  const submit = page.getByRole("button", { name: "Catat kasbon" });
+  for (const value of ["-5000", "100000000", "1.20"]) {
+    await nominal.fill(value);
+    await expect(submit).toBeDisabled();
+  }
+  await nominal.fill("200.000");
+  await expect(submit).toBeEnabled();
+  failed = true;
+  await page.locator('input[type="date"]').fill("2025-01-05");
+  await expect(page.getByText("Periode gagal dimuat", { exact: false }).first()).toBeVisible();
+  await expect(staff).toHaveCount(0);
+  await expect(nominal).toHaveCount(0);
+  failed = false;
+  await page.getByRole("button", { name: "Coba lagi" }).click();
+  await expect(staff).toBeVisible();
+  check();
+});
+
+test("Waiter tidak berhak melihat log staf atau gajian", async ({ page }) => {
+  await login(page, "waiter@garage.id");
+  for (const path of ["/api/hr/attendance/logs?scope=all", "/api/payroll/payments"]) {
+    expect((await page.request.get(path, { timeout: 60000 })).status()).toBe(403);
+  }
+});
+
+test("PIN: halaman HTML sukses palsu tidak mengaktifkan PIN", async ({ page }) => {
+  await login(page, "owner@garage.id");
+  await page.route("**/api/account/pin", route => route.fulfill({ contentType: "text/html", body: "<html>Login</html>" }));
+  await page.goto("/account/pin");
+  const fields = page.locator('main input');
+  await fields.nth(0).fill("contoh-uji");
+  await fields.nth(1).fill("6935");
+  await fields.nth(2).fill("6935");
+  await page.getByRole("button", { name: "Simpan PIN" }).click();
+  await expect(page.getByText("Gagal menyimpan PIN.")).toBeVisible();
+  for (let i = 0; i < 3; i++) await expect(fields.nth(i)).toHaveValue("");
+});

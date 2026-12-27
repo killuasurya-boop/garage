@@ -54,6 +54,7 @@ export class PayrollPaymentError extends Error {
       | "ALREADY_CANCELLED"
       | "ADVANCE_SETTLED"
       | "NOT_ELIGIBLE"
+      | "PAYROLL_CHANGED"
       | "ALREADY_PAID",
     message: string,
   ) {
@@ -256,6 +257,7 @@ export async function getPayables(until: string, now = new Date()): Promise<Paya
 }
 
 export interface PayEmployeeInput {
+  expected?: { gaji: number; fee: number; advance: number; deduction: number; net: number };
   code: string;
   until: string;
   method: PayMethod;
@@ -322,6 +324,14 @@ export async function payEmployee(input: PayEmployeeInput, garage: GarageSession
     }
     const advanceOutstanding = advances.reduce((s, a) => s + a.amount - a.settledAmount, 0);
     const deduction = Math.min(advanceOutstanding, Math.max(0, grossGaji + grossFee));
+
+    // Validate the reviewed amounts inside the employee lock, before allocating any kasbon.
+    const expected = input.expected;
+    if (expected && (expected.gaji !== grossGaji || expected.fee !== grossFee ||
+      expected.advance !== advanceOutstanding || expected.deduction !== deduction ||
+      expected.net !== grossGaji + grossFee - deduction)) {
+      throw new PayrollPaymentError("PAYROLL_CHANGED", "Gaji, fee atau kasbon berubah. Muat ulang dan periksa nominal sebelum membayar.");
+    }
 
     // Lunasi kasbon FIFO (dicatat per kasbon untuk pembatalan tepat).
     const allocations: Array<{ advanceId: string; amount: number }> = [];

@@ -18,6 +18,10 @@ export const runtime = "nodejs";
 
 const paySchema = z.object({
   code: z.string().trim().min(2).max(16),
+  expected: z.object({
+    gaji: z.number().int(), fee: z.number().int(), advance: z.number().int().nonnegative(),
+    deduction: z.number().int().nonnegative(), net: z.number().int().nonnegative(),
+  }).optional(),
   until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal harus YYYY-MM-DD."),
   method: z.enum(["Cash", "Transfer"]),
   note: z.string().trim().max(200).optional().nullable(),

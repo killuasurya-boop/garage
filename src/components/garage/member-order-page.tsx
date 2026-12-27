@@ -191,7 +191,7 @@ function customerWhatsappInvoiceUrl(
   orderStatus: PublicOrderStatus | null,
   lastOrder: CustomerOrderCreateResponse | null,
 ) {
-  return orderStatus?.whatsappInvoiceUrl ?? lastOrder?.whatsapp.url ?? null;
+  return orderStatus?.whatsappInvoiceUrl ?? lastOrder?.whatsapp?.url ?? null;
 }
 
 const HERO_SECTION_ID = "menu-unggulan";

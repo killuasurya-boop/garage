@@ -332,3 +332,92 @@ test("Gudang: gangguan arsip tidak menampilkan daftar aktif atau status kosong",
   await expect(page.getByText(/dari .*bahan terarsip/)).toBeVisible();
   await expect(archive).toBeChecked();
 });
+
+test("Produk: Back, draft tab, harga dan varian di HP", async ({ page }) => {
+  const check = failOnPageErrors(page);
+  await login(page, "owner@garage.id");
+  await page.goto("/os?module=produk");
+  const add = page.getByRole("button", { name: "Tambah Produk", exact: true });
+  await expect(add).toBeVisible({ timeout: 60000 });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await add.click();
+  const dialog = page.getByRole("dialog", { name: "Tambah Produk" });
+  const name = dialog.getByLabel("Nama produk", { exact: true });
+  await name.fill("Draft uji internal");
+  page.once("dialog", prompt => prompt.dismiss());
+  await page.goBack();
+  await expect(name).toHaveValue("Draft uji internal");
+  await dialog.getByRole("button", { name: "Simpan produk" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Harga jual varian");
+  await dialog.getByLabel("Harga jual varian 1").fill("12500");
+  await dialog.getByRole("button", { name: "Tambah Varian" }).click();
+  await dialog.getByLabel("Nama varian 2").fill("regular");
+  await dialog.getByLabel("Harga jual varian 2").fill("16500");
+  await dialog.getByRole("button", { name: "Simpan produk" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("varian sama");
+  await dialog.getByLabel("Nama varian 2").fill("Besar");
+  await dialog.getByRole("button", { name: "Simpan draft" }).click();
+  await expect(dialog.getByRole("status")).toContainText("Draft tersimpan");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect.poll(() => page.evaluate(() => Boolean(history.state?.productEditor))).toBe(false);
+  await add.click();
+  await expect(name).toHaveValue("Draft uji internal");
+  await expect(dialog.getByLabel("Harga jual varian 2")).toHaveValue("16500");
+  await expect(page).toHaveURL(/module=produk$/);
+  await page.reload();
+  await add.click();
+  await expect(name).toHaveValue("");
+  check();
+});
+
+test("Produk: foto gagal setelah tersimpan, satu produk dan stok tetap habis", async ({ page }) => {
+  const check = failOnPageErrors(page);
+  await login(page, "owner@garage.id");
+  await page.goto("/os?module=produk");
+  const search = page.getByRole("searchbox", { name: "Cari produk", exact: true });
+  await expect(search).toBeVisible({ timeout: 60000 });
+  await expect(page.getByRole("button", { name: "Sync", exact: true })).toBeEnabled({ timeout: 60000 });
+  const title = "Kopi E2E Foto";
+  let creates = 0;
+  page.on("request", request => {
+    if (new URL(request.url()).pathname === "/api/menu" && request.method() === "POST") creates++;
+  });
+  await page.route("**/api/menu/*/image", route => route.fulfill({ status: 503, json: { error: { message: "Foto uji gagal" } } }));
+  await page.getByRole("button", { name: "Tambah Produk", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Nama produk", { exact: true }).fill(title);
+  await dialog.getByLabel("Harga jual varian 1").fill("18000");
+  await dialog.getByRole("combobox", { name: "Stok menu" }).click();
+  await page.getByRole("option", { name: "Habis", exact: true }).click();
+  await dialog.locator('input[type=file][accept*="image/jpeg"]').setInputFiles({
+    name: "contoh.png", mimeType: "image/png",
+    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64"),
+  });
+  const created = page.waitForResponse(r => new URL(r.url()).pathname === "/api/menu" && r.request().method() === "POST", { timeout: 60000 });
+  await dialog.getByRole("button", { name: "Simpan produk" }).click();
+  const response = await created;
+  expect(response.status()).toBe(201);
+  const id = (await response.json()).data.product.id;
+  await expect(dialog.getByRole("alert")).toContainText("Foto uji gagal", { timeout: 60000 });
+  await dialog.getByRole("button", { name: "Hapus foto produk" }).click();
+  await dialog.getByLabel("Harga jual varian 1").fill("19500");
+  const updated = page.waitForResponse(r => r.url().endsWith("/api/menu/" + id) && r.request().method() === "PATCH");
+  await dialog.getByRole("button", { name: "Simpan perubahan" }).click();
+  const patch = await updated;
+  expect(patch.status()).toBe(200);
+  expect(patch.request().postDataJSON()).not.toHaveProperty("stock");
+  expect(patch.request().postDataJSON()).not.toHaveProperty("status");
+  await expect(dialog).toBeHidden();
+  expect(creates).toBe(1);
+  await search.fill(title);
+  const row = page.getByRole("row").filter({ hasText: title });
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("Habis");
+  const menu = await page.request.get("/api/menu");
+  expect(menu.status()).toBe(200);
+  const saved = (await menu.json()).data.find((item: { id: string }) => item.id === id);
+  expect(saved.stock).toBe("sold_out");
+  expect(saved.variants[0].price).toBe(19500);
+  check();
+});

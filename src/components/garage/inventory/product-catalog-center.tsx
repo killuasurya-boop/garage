@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowDown,
@@ -124,7 +124,13 @@ export function ProductCatalogCenter({
 }) {
   const [query, setQuery] = useState<CatalogQuery>(DEFAULT_QUERY);
   const [search, setSearch] = useState("");
-  const [data, setData] = useState<CatalogResponse | null>(null);
+  const [result, setResult] = useState<{ key: string; data: CatalogResponse } | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reload, setReload] = useState(0);
+  const bulkLock = useRef(false);
+  const queryKey = catalogQueryToSearch(query);
+  const pendingSearch = search.trim() !== (query.q ?? "");
+  const data = !pendingSearch && result?.key === queryKey ? result.data : null;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -150,26 +156,41 @@ export function ProductCatalogCenter({
     return () => window.clearTimeout(handle);
   }, [search]);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const result = await garageApi.get<CatalogResponse>(`/api/products/catalog?${catalogQueryToSearch(query)}`, { cache: "no-store" });
-      setData(result);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Katalog produk gagal dimuat.");
-    } finally {
-      setLoading(false);
-    }
-  }, [query]);
+  function load() {
+    setReload((v) => v + 1);
+  }
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch katalog saat filter/refreshKey berubah
-    void load();
-  }, [load, refreshKey]);
+    const request = new AbortController();
+    let alive = true;
+    const timeout = window.setTimeout(() => request.abort(), 30000);
+    async function fetchCatalog() {
+      setLoading(true);
+      setLoadFailed(false);
+      setError(null);
+      try {
+        const response = await garageApi.get<CatalogResponse>(`/api/products/catalog?${queryKey}`, {
+          cache: "no-store", signal: request.signal,
+        });
+        if (!Array.isArray(response?.rows)) throw new Error("Data katalog belum lengkap.");
+        if (alive) setResult({ key: queryKey, data: response });
+      } catch (err) {
+        if (!alive) return;
+        setResult(null);
+        setLoadFailed(true);
+        setError(request.signal.aborted ? "Waktu memuat katalog habis." :
+          err instanceof Error ? err.message : "Katalog produk gagal dimuat.");
+      } finally {
+        window.clearTimeout(timeout);
+        if (alive) setLoading(false);
+      }
+    }
+    void fetchCatalog();
+    return () => { alive = false; window.clearTimeout(timeout); request.abort(); };
+  }, [queryKey, refreshKey, reload]);
 
   const rows = useMemo(() => data?.rows ?? [], [data]);
-  const categories = data?.categories ?? [];
+  const categories = result?.data.categories ?? [];
   const pageIds = rows.map((row) => row.id);
   const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
 
@@ -214,7 +235,9 @@ export function ProductCatalogCenter({
   }
 
   async function runBulk() {
-    if (!bulkAction || !selected.size) return;
+    if (!bulkAction || !selected.size || !data || loading || bulkLock.current) return;
+    const hidden = [...selected].filter((id) => !pageIds.includes(id)).length;
+    if (hidden && !window.confirm(`${hidden} dari ${selected.size} produk terpilih tidak terlihat di halaman ini. Terapkan ke seluruh pilihan?`)) return;
     const needsValue = bulkAction === "stock" || bulkAction === "digital" || bulkAction === "move_category" || bulkAction === "product_type";
     if (needsValue && !bulkValue) {
       setError("Pilih nilai untuk aksi massal.");
@@ -223,6 +246,7 @@ export function ProductCatalogCenter({
     if (bulkAction === "archive" && !window.confirm(`Nonaktifkan ${selected.size} produk? Produk hilang dari POS & menu digital; riwayat transaksi tetap utuh.`)) {
       return;
     }
+    bulkLock.current = true;
     setBulkBusy(true);
     setError(null);
     setNotice(null);
@@ -237,10 +261,11 @@ export function ProductCatalogCenter({
       setBulkAction("");
       setBulkValue("");
       await onChanged();
-      await load();
+      load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Aksi massal gagal.");
     } finally {
+      bulkLock.current = false;
       setBulkBusy(false);
     }
   }
@@ -319,11 +344,11 @@ export function ProductCatalogCenter({
               ))}
             </SelectContent>
           </Select>
-          <Button type="button" variant="outline" className="h-9 gap-1.5 border-[#22c55e]/45 bg-[#22c55e]/10 px-3 text-xs text-[#bbf7d0]" onClick={() => void runExport("xlsx")} disabled={exporting !== null}>
+          <Button type="button" variant="outline" className="h-9 gap-1.5 border-[#22c55e]/45 bg-[#22c55e]/10 px-3 text-xs text-[#bbf7d0]" onClick={() => void runExport("xlsx")} disabled={exporting !== null || !data || loading}>
             {exporting === "xlsx" ? <Loader2 className="size-3.5 animate-spin" /> : <FileSpreadsheet className="size-3.5" />}
             Excel
           </Button>
-          <Button type="button" variant="outline" className="h-9 gap-1.5 border-[#d11a2a]/50 bg-[#d11a2a]/10 px-3 text-xs text-[#fecaca]" onClick={() => void runExport("pdf")} disabled={exporting !== null}>
+          <Button type="button" variant="outline" className="h-9 gap-1.5 border-[#d11a2a]/50 bg-[#d11a2a]/10 px-3 text-xs text-[#fecaca]" onClick={() => void runExport("pdf")} disabled={exporting !== null || !data || loading}>
             {exporting === "pdf" ? <Loader2 className="size-3.5 animate-spin" /> : <FileText className="size-3.5" />}
             PDF
           </Button>
@@ -332,7 +357,8 @@ export function ProductCatalogCenter({
 
       {/* Filter */}
       <div className="grid gap-2 rounded-md border border-[#34343c] bg-white/[0.03] p-2 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-[1.4fr_repeat(4,1fr)]">
-        <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari nama, SKU, barcode, merek…" className="h-9 border-[#34343c] bg-black/25 text-sm" aria-label="Cari produk" />
+        <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Escape" && !e.nativeEvent.isComposing) setSearch(""); }} placeholder="Cari nama, SKU, barcode, merek…" className="h-9 border-[#34343c] bg-black/25 text-sm" aria-label="Cari produk" />
         <Select value={query.categoryId ?? "all"} onValueChange={(v) => patchQuery({ categoryId: v === "all" ? undefined : v })}>
           <SelectTrigger className={fieldClass} aria-label="Filter kategori"><SelectValue placeholder="Kategori" /></SelectTrigger>
           <SelectContent>
@@ -492,7 +518,7 @@ export function ProductCatalogCenter({
             </Select>
           ) : null}
           <div className="flex gap-2">
-            <Button type="button" className="h-9 bg-[#f5a742] px-3 text-xs text-black hover:bg-[#ffc167]" disabled={!bulkAction || bulkBusy} onClick={() => void runBulk()}>
+            <Button type="button" className="h-9 bg-[#f5a742] px-3 text-xs text-black hover:bg-[#ffc167]" disabled={!bulkAction || bulkBusy || !data || loading} onClick={() => void runBulk()}>
               {bulkBusy ? "Memproses…" : "Terapkan"}
             </Button>
             <Button type="button" variant="outline" className="h-9 border-[#34343c] bg-white/[0.04] px-3 text-xs" onClick={() => setSelected(new Set())}>
@@ -532,13 +558,15 @@ export function ProductCatalogCenter({
             </tr>
           </thead>
           <tbody>
-            {loading && !data ? (
+            {!data && (!loadFailed || pendingSearch) ? (
               <tr>
                 <td colSpan={11} className="px-3 py-8 text-center text-sm text-[#d4d4d8]">
                   <Loader2 className="mx-auto mb-2 size-5 animate-spin" />
                   Memuat katalog produk…
                 </td>
               </tr>
+            ) : loadFailed ? (
+              <tr><td colSpan={11} className="p-5 text-center">Katalog belum tersedia. <button type="button" onClick={load} className="min-h-11 px-3 underline">Coba lagi</button></td></tr>
             ) : rows.length === 0 ? (
               <tr>
                 <td colSpan={11} className="px-3 py-8 text-center text-sm text-[#a1a1aa]">
@@ -600,7 +628,7 @@ export function ProductCatalogCenter({
                     )}
                   </td>
                   <td className="px-2 py-2 text-right">
-                    <Button type="button" variant="outline" className="h-8 gap-1 border-[#34343c] bg-white/[0.04] px-2 text-xs" onClick={() => onEditProduct(row.id)}>
+                    <Button type="button" variant="outline" className="h-8 gap-1 border-[#34343c] bg-white/[0.04] px-2 text-xs" disabled={loading || bulkBusy} onClick={() => onEditProduct(row.id)}>
                       <Pencil className="size-3.5" />
                       Edit
                     </Button>

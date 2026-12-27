@@ -19,7 +19,6 @@ PanelLeft,
 RefreshCw,
 Settings,
 ShieldCheck,
-Signal,
 Trash2
 } from "lucide-react";
 import { createShellHistory, shellTarget } from "@/lib/staff-history";
@@ -429,6 +428,8 @@ function GarageWorkspace({
   const currentRole = data?.me.role;
   const [mobileOpen, setMobileOpen] = useState(false);
   const [navigation] = useState(() => createShellHistory());
+  // Only this user-keyed workspace owns drafts. Outlet changes reload it.
+  const [productDrafts] = useState(() => new Map<string, string>());
   // Lives only in this user-keyed workspace. An outlet switch reloads it.
   const [productionFilters, setProductionFilters] = useState<{
     area: "all" | "Bar" | "Food"; query: string;
@@ -645,14 +646,21 @@ function GarageWorkspace({
 
   // Refresh menu saja (dipakai saat Inventory mengedit produk).
   // Lebih murah daripada loadBootstrap yang refetch semua domain.
+  const menuRequest = useRef(0);
+  const [menuError, setMenuError] = useState<string | null>(null);
   const loadMenu = useCallback(async () => {
+    const version = ++menuRequest.current;
     try {
       const menuItems = await garageApi.get<MenuItem[]>("/api/menu", {
         cache: "no-store",
       });
+      if (version !== menuRequest.current) return;
+      if (!Array.isArray(menuItems)) throw new Error("Respons menu belum lengkap.");
+      setMenuError(null);
       setData((current) => (current ? { ...current, menuItems } : current));
     } catch (error) {
-      setLoadError(
+      if (version !== menuRequest.current) return;
+      setMenuError(
         error instanceof Error ? error.message : "Menu gagal di-refresh.",
       );
     }
@@ -754,6 +762,7 @@ function GarageWorkspace({
   // void) memanggil invalidateGarageCache(tag), refetch data hub yang relevan
   // secara instan (tanpa nunggu polling). Idempoten — refetch ringan.
   useEffect(() => {
+    const unsubMenu = subscribeGarageCache(GARAGE_TAGS.menu, () => void loadMenu());
     const unsubKitchen = subscribeGarageCache(GARAGE_TAGS.kitchen, () => {
       void loadKitchenOrders();
     });
@@ -764,11 +773,12 @@ function GarageWorkspace({
       void loadCustomers();
     });
     return () => {
+      unsubMenu();
       unsubKitchen();
       unsubInventory();
       unsubCustomers();
     };
-  }, [loadKitchenOrders, loadInventoryForNotifications, loadCustomers]);
+  }, [loadMenu, loadKitchenOrders, loadInventoryForNotifications, loadCustomers]);
 
   // Voice low-stock alert: diff SKU yang baru transition jadi "low".
   // First load: cuma seed snapshot (jangan announce semua existing low).
@@ -1462,6 +1472,12 @@ function GarageWorkspace({
                   : "p-3 sm:p-5"
             }`}
           >
+            {menuError && (
+              <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-red-950 p-3 text-sm text-white">
+                <span>Menu POS belum diperbarui. Periksa stok dan harga sebelum bertransaksi.</span>
+                <button type="button" className="min-h-11 px-3 underline" onClick={() => void loadMenu()}>Muat ulang menu</button>
+              </div>
+            )}
             {loadError && (
               <Alert className="garage-panel mb-4 border-[#d11a2a]/45 bg-[#d11a2a]/12 text-[#f4f4f5]">
                 <AlertTriangle className="size-4" />
@@ -1564,6 +1580,7 @@ function GarageWorkspace({
             {safeActiveModule === "waiter" && <WaiterView me={data.me} />}
             {safeActiveModule === "produk" && (
               <InventoryView
+                productDrafts={productDrafts}
                 role={data.me.role}
                 menuItems={data.menuItems}
                 inventoryItems={data.inventoryItems}

@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { staffAttendanceSummary, validAttendanceLogs } from "@/lib/staff-attendance-summary";
 import Link from "next/link";
 import {
   Card,
@@ -30,6 +31,7 @@ import {
 import { Button } from "@/components/ui/button";
 
 type AttendanceLog = {
+  staffId: string;
   id: string;
   action: "in" | "out";
   timestamp: string;
@@ -69,6 +71,7 @@ function statusBadge(status?: string | null) {
 
 function formatTime(iso: string) {
   return new Date(iso).toLocaleTimeString("id-ID", {
+    timeZone: "Asia/Jakarta",
     hour: "2-digit",
     minute: "2-digit",
   });
@@ -76,6 +79,7 @@ function formatTime(iso: string) {
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString("id-ID", {
+    timeZone: "Asia/Jakarta",
     weekday: "long",
     day: "numeric",
     month: "long",
@@ -88,17 +92,23 @@ export function HrAttendanceLog() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const active = useRef(false);
   const fetchLogs = useCallback(async () => {
+    if (active.current) return;
+    active.current = true;
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/hr/attendance/logs");
+      const res = await fetch("/api/hr/attendance/logs", { cache: "no-store", signal: AbortSignal.timeout(15000) });
       if (!res.ok) throw new Error("Gagal memuat log absensi");
       const data = await res.json();
-      setLogs(data.logs ?? []);
+      if (!validAttendanceLogs(data?.logs)) throw new Error("Data absensi tidak lengkap.");
+      setLogs(data.logs);
     } catch (err) {
+      setLogs([]);
       setError(err instanceof Error ? err.message : "Gagal memuat log absensi");
     } finally {
+      active.current = false;
       setLoading(false);
     }
   }, []);
@@ -112,27 +122,7 @@ export function HrAttendanceLog() {
   const todayLogs = logs;
 
   // Ringkasan: unique staff, sedang IN, telat — derived dari logs.
-  const summary = useMemo(() => {
-    const lastByName = new Map<string, AttendanceLog>();
-    let lateCount = 0;
-    for (const log of logs) {
-      if (log.action === "in" && log.status === "late") lateCount += 1;
-      const prev = lastByName.get(log.name);
-      if (!prev || new Date(log.timestamp) > new Date(prev.timestamp)) {
-        lastByName.set(log.name, log);
-      }
-    }
-    let currentlyIn = 0;
-    for (const last of lastByName.values()) {
-      if (last.action === "in") currentlyIn += 1;
-    }
-    return {
-      totalPunch: logs.length,
-      present: lastByName.size,
-      currentlyIn,
-      late: lateCount,
-    };
-  }, [logs]);
+  const summary = useMemo(() => staffAttendanceSummary(logs), [logs]);
 
   return (
     <div className="space-y-6">
@@ -169,6 +159,7 @@ export function HrAttendanceLog() {
         </div>
       </div>
 
+      {error ? <p role="alert" className="text-destructive">{error}</p> : loading ? <p role="status">Memuat absensi…</p> : <>
       {/* Ringkasan hari ini */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <SummaryStat
@@ -197,16 +188,11 @@ export function HrAttendanceLog() {
         />
       </div>
 
-      {error && (
-        <div className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
-          {error}
-        </div>
-      )}
 
       <Card className="border shadow-sm overflow-hidden">
         <CardHeader className="bg-muted/20 border-b">
           <CardTitle className="text-base text-foreground">
-            Aktivitas Hari Ini ({formatDate(new Date().toISOString())})
+            Aktivitas Hari Ini · WIB ({formatDate(new Date().toISOString())})
           </CardTitle>
         </CardHeader>
         <CardContent className="p-0">
@@ -354,6 +340,7 @@ export function HrAttendanceLog() {
           </div>
         </CardContent>
       </Card>
+      </>}
     </div>
   );
 }

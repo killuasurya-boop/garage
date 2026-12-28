@@ -185,7 +185,7 @@ test("4. Owner: unduh PDF closing & Excel buku kas", async ({ page }, info) => {
   expect(dailyExcel.headers()["cache-control"]).toContain("no-store");
   const ExcelJS = (await import("exceljs")).default;
   const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(await dailyExcel.body());
+  await workbook.xlsx.load(Uint8Array.from(await dailyExcel.body()).buffer);
   const amounts = new Map<string, unknown>();
   workbook.getWorksheet("Ringkasan")!.eachRow(row => {
     amounts.set(row.getCell(1).text, row.getCell(2).value);

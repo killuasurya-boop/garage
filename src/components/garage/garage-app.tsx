@@ -581,6 +581,7 @@ function GarageWorkspace({
     );
   }, [data?.me]);
 
+  const currentProfile = data?.me;
   const loadBootstrap = useCallback(async () => {
     const request = bootstrapRead.start();
     setReloading(true);
@@ -592,7 +593,7 @@ function GarageWorkspace({
       });
       if (!request.current()) return;
       if (nextData?.me?.user?.id !== userId || !nextData.me.outlet?.id ||
-          (data?.me && !matchesContext(nextData.me, data.me))) {
+          (currentProfile && !matchesContext(nextData.me, currentProfile))) {
         block({ message: "Konteks staf berubah. Muat ulang untuk melanjutkan.", target: location.pathname === "/pos" ? "/pos" : "/os" });
         return;
       }
@@ -611,7 +612,7 @@ function GarageWorkspace({
       if (request.current()) setReloading(false);
       request.finish();
     }
-  }, [block, bootstrapRead, data?.me, userId]);
+  }, [block, bootstrapRead, currentProfile, userId]);
 
   // Snapshot tiket untuk modul lain (dashboard, notifikasi). Production Hub
   // mem-poll papannya sendiri via /api/production.
@@ -918,6 +919,31 @@ function GarageWorkspace({
     }
   }
 
+  function handleModuleChange(module: ModuleId) {
+    if (!data?.me || !canAccessModuleAs(data.me, module)) {
+      return;
+    }
+
+    if (module !== activeModule) {
+      if (posGuard.current?.() === false) return;
+      if (module === "inventory" || module === "partners") {
+        window.location.assign(module === "inventory" ? "/warehouse" : "/partners?tab=manage");
+        return;
+      }
+      if (data?.me.role !== "Kasir") {
+        navigation.push(module, mainRef.current?.scrollTop ?? 0);
+        restoreTop.current = 0;
+      }
+      setActiveModule(module);
+    }
+    setMobileOpen(false);
+  }
+
+  const handleModuleChangeRef = useRef(handleModuleChange);
+  useEffect(() => {
+    handleModuleChangeRef.current = handleModuleChange;
+  });
+
   // Klik notifikasi (pusat notifikasi / web push) → buka modul tujuan; tanda
   // tambahan (qr=1 / chat=1) diteruskan ke POS lewat event window.
   useEffect(() => {
@@ -957,31 +983,7 @@ function GarageWorkspace({
     return () => window.removeEventListener("garage:navigate", onNavigate);
   }, [data?.me]);
 
-  function handleModuleChange(module: ModuleId) {
-    if (!data?.me || !canAccessModuleAs(data.me, module)) {
-      return;
-    }
-
-    if (module !== activeModule) {
-      if (posGuard.current?.() === false) return;
-      if (module === "inventory" || module === "partners") {
-        window.location.assign(module === "inventory" ? "/warehouse" : "/partners?tab=manage");
-        return;
-      }
-      if (data?.me.role !== "Kasir") {
-        navigation.push(module, mainRef.current?.scrollTop ?? 0);
-        restoreTop.current = 0;
-      }
-      setActiveModule(module);
-    }
-    setMobileOpen(false);
-  }
-
   // Aya (pet pengingat) meminta pindah modul tanpa muat ulang halaman.
-  const handleModuleChangeRef = useRef(handleModuleChange);
-  useEffect(() => {
-    handleModuleChangeRef.current = handleModuleChange;
-  });
   useEffect(() => {
     const onNavigate = (event: Event) => {
       const target = (event as CustomEvent<{ module?: ModuleId }>).detail?.module;

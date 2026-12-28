@@ -27,6 +27,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Reproduce concurrent cashier and stale sync tests
+        run: npx vitest run src/lib/pos-offline-sync.test.ts src/lib/wms-sale-stock.integration.test.ts
+        env:
+          GARAGE_DB_DRIVER: pglite
       - name: Typecheck
         run: npx tsc --noEmit -p .
         env:

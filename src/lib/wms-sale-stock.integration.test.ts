@@ -156,4 +156,45 @@ describe("Stok WMS sebagai catatan tunggal", () => {
     await svc.voidOrder(order.orderNo, "Tes satuan", session("Owner" as Role));
     expect(await wmsTotal("T-MILK")).toBeCloseTo(before, 4);
   });
+
+  it("dua kasir menjual bersamaan, kiriman ulang tidak menggandakan stok, pembayaran atau laci", async () => {
+    const { eq, inArray } = await import("drizzle-orm");
+    const db = t.getDb();
+    const { user, cashSessions, payments, orders } = t.schema;
+    const second = session();
+    second.user.id = "user-itest-second";
+    second.profile.deviceLabel = "Kasir-2";
+    await db.insert(user).values({ id: second.user.id, name: "Kasir Kedua", email: "second@example.invalid" });
+    const [drawerA] = await db.select().from(cashSessions).where(eq(cashSessions.openedBy, KASIR));
+    const [drawerB] = await db.insert(cashSessions).values({
+      code: "CS-SECOND", openedBy: second.user.id, outletId, status: "open",
+      openingCash: 50000, expectedCash: 50000,
+    }).returning();
+    const before = await wmsTotal("T-MILK");
+    const sellOnce = (actor: GarageSession, shift: string, qty: number) => svc.createOrder({
+      orderType: "takeaway", paymentMethod: "Cash", cashReceived: 100000,
+      items: [{ itemId: "itm-coffee", variantId: "reg", qty }],
+    }, actor, { expectedShift: shift, requestKey: actor.user.id + ":retry-test" });
+
+    const [a, retry, b] = await Promise.all([
+      sellOnce(session(), drawerA.id, 1), sellOnce(session(), drawerA.id, 1), sellOnce(second, drawerB.id, 2),
+    ]);
+    expect(retry.orderId).toBe(a.orderId);
+    expect(b.orderId).not.toBe(a.orderId);
+    await expect(sellOnce(session(), drawerA.id, 3)).rejects.toMatchObject({ code: "IDEMPOTENCY_MISMATCH" });
+    const sales = await db.select().from(orders).where(inArray(orders.clientRequestKey,
+      [KASIR + ":retry-test", second.user.id + ":retry-test"]));
+    expect(sales).toHaveLength(2);
+    const captured = await db.select().from(payments).where(inArray(payments.orderId, [a.orderId, b.orderId]));
+    expect(captured).toHaveLength(2);
+    expect(captured).toEqual(expect.arrayContaining([
+      expect.objectContaining({ orderId: a.orderId, cashSessionId: drawerA.id, amount: 20000, status: "captured" }),
+      expect.objectContaining({ orderId: b.orderId, cashSessionId: drawerB.id, amount: 40000, status: "captured" }),
+    ]));
+    for (const [drawer, amount] of [[drawerA, 20000], [drawerB, 40000]] as const) {
+      const [after] = await db.select().from(cashSessions).where(eq(cashSessions.id, drawer.id));
+      expect(after.expectedCash).toBe(drawer.expectedCash + amount);
+    }
+    expect(await wmsTotal("T-MILK")).toBeCloseTo(before - 360, 4);
+  }, 60_000);
 });

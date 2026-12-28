@@ -46,6 +46,13 @@ test("Offline: jual tunai saat koneksi putus, struk OFF, terkirim otomatis saat 
     }
   }), { timeout: 15_000, intervals: [500, 1000, 2000] }).toBe("1,1,1,1");
 
+  // Aksi yang meninggalkan dokumen harus memakai penjaga yang sama dengan Back.
+  const posUrl = page.url();
+  await page.getByRole("button", { name: "Absen kehadiran", exact: true }).first().click();
+  await expect(page.getByTestId("pos-toast")).toContainText("parkir keranjang");
+  await expect(page).toHaveURL(posUrl);
+  await expect(page.locator(".pos-v6-bill-tab").first()).toContainText("Pesanan (1)");
+
   // Kiosk Back tidak membuang keranjang. Dua reload sebelum kasir menekan Pulihkan
   // tidak boleh menghilangkan tawaran atau menambah produk dua kali.
   await page.evaluate(() => history.back());

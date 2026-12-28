@@ -275,6 +275,7 @@ import { remainingCart, type SplitAssignment } from "@/lib/split-bill";
 import { calculateBillingTotals, capVoucherDiscountBySettings } from "@/lib/garage-billing";
 import { isBarcodeLike, parseQuantityQuery, searchMenuEntries } from "@/lib/pos-search";
 import { isPosGlobalShortcut, POS_SHORTCUTS } from "@/lib/pos-shortcuts";
+import { createLatestRead } from "@/lib/latest-read";
 import { keepIfEqual } from "@/lib/stable-state";
 import { useMountAfterFirstOpen } from "@/lib/use-mount-after-open";
 import type { BestsellerRow } from "@/lib/pos-insights";
@@ -681,7 +682,10 @@ export function PosView({
   const [shiftReportError, setShiftReportError] = useState<string | null>(null);
   const [customerOrders, setCustomerOrders] = useState<CustomerOrder[]>([]);
   const [customerOrdersLoading, setCustomerOrdersLoading] = useState(false);
-  const qrRead = useRef(0);
+  const [qrRead] = useState(createLatestRead);
+  const [insightRead] = useState(createLatestRead);
+  const [tableRead] = useState(createLatestRead);
+  const [kitchenRead] = useState(createLatestRead);
   const [qrReadError, setQrReadError] = useState<string | null>(null);
   const [customerOrderError, setCustomerOrderError] = useState<string | null>(null);
   const [customerOrderActionId, setCustomerOrderActionId] = useState<string | null>(null);
@@ -1452,6 +1456,7 @@ export function PosView({
   }
 
   function openTablePrintPreview() {
+    if (!canLeavePos()) return;
     setTablePrintOpen(false);
     window.location.assign(tablePrintAutoUrl);
     setPosNotice(`Preview cetak ${tablePrintTables.length} QR meja dibuka.`);
@@ -1762,10 +1767,13 @@ export function PosView({
   }, [cashierPosSettings.qrSoundMode, settings.qrSoundOn, emitQrNotificationTone, getQrNotificationAudioContext]);
 
   const loadKitchenTickets = useCallback(async () => {
+    const request = kitchenRead.start(30_000);
     try {
       const rows = await garageApi.get<KitchenOrder[]>("/api/kitchen/orders", {
+        signal: request.signal,
         cache: "no-store",
       });
+      if (!request.current()) return;
       const readyRows = rows.filter((t) => t.status === "ready");
       const previousReady = readyTicketIdsRef.current;
       readyTicketIdsRef.current = new Set(readyRows.map((t) => t.id));
@@ -1803,8 +1811,10 @@ export function PosView({
       setKitchenTicketsAt((previous) => (previous && syncedAt - previous < 30_000 ? previous : syncedAt));
     } catch {
       // diam-diam — monitor produksi bukan alur kritis pembayaran
+    } finally {
+      request.finish();
     }
-  }, []);
+  }, [kitchenRead]);
 
   /** Mulai / Siap (QC) + panggil waiter / Panggil waiter — API Production Hub yang sama. */
   async function runKitchenAction(ticketNo: string, body: Record<string, unknown>) {
@@ -1846,7 +1856,7 @@ export function PosView({
   }
 
   const loadCustomerOrders = useCallback(async (options: { silent?: boolean } = {}) => {
-    const request = ++qrRead.current;
+    const request = qrRead.start(30_000);
     if (!options.silent) {
       setCustomerOrdersLoading(true);
     }
@@ -1856,9 +1866,10 @@ export function PosView({
     }
     try {
       const orders = await garageApi.get<CustomerOrder[]>("/api/customer/orders", {
+        signal: request.signal,
         cache: "no-store",
       });
-      if (request !== qrRead.current) return;
+      if (!request.current()) return;
       setQrReadError(null);
       const nextOrderIds = new Set(orders.map((order) => order.id));
       const nextNoticeKey = orders.map((order) => order.id).sort().join("|");
@@ -1912,16 +1923,15 @@ export function PosView({
         setQrNoticePulseKey(null);
       }
     } catch (error) {
-      if (request !== qrRead.current) return;
+      if (!request.current()) return;
       setQrReadError(
         error instanceof Error ? error.message : "Order QR pelanggan gagal dimuat.",
       );
     } finally {
-      if (request === qrRead.current) {
-        setCustomerOrdersLoading(false);
-      }
+      if (request.current()) setCustomerOrdersLoading(false);
+      request.finish();
     }
-  }, [cashierPosSettings.qrSoundMode, playQrOrderNotificationSound, settings.qrSoundOn, setSelectedCustomerOrderId]);
+  }, [qrRead, cashierPosSettings.qrSoundMode, playQrOrderNotificationSound, settings.qrSoundOn, setSelectedCustomerOrderId]);
 
   // Tagihan Belum Bayar: dimuat berkala (60 dtk) + saat antrean QR berubah, supaya badge & pengingat akurat.
   useEffect(() => {
@@ -2024,6 +2034,7 @@ export function PosView({
   }, [pendingSummary, pendingOrders.length, playQrOrderNotificationSound]);
 
   const loadQrControlInsights = useCallback(async (options: { silent?: boolean } = {}) => {
+    const request = insightRead.start(30_000);
     if (!options.silent) {
       setQrInsightsLoading(true);
     }
@@ -2042,43 +2053,47 @@ export function PosView({
       const queryString = searchParams.toString();
       const insights = await garageApi.get<QrControlInsights>(
         `/api/customer/orders/insights${queryString ? `?${queryString}` : ""}`,
-        { cache: "no-store" },
+        { cache: "no-store", signal: request.signal },
       );
+      if (!request.current()) return;
       setQrInsights((previous) => keepIfEqual(previous, insights));
     } catch (error) {
+      if (!request.current()) return;
       setQrInsightsError(
         error instanceof Error ? error.message : "QR control insight gagal dimuat.",
       );
     } finally {
-      if (!options.silent) {
-        setQrInsightsLoading(false);
-      }
+      if (request.current()) setQrInsightsLoading(false);
+      request.finish();
     }
-  }, [qrInsightFilters.source, qrInsightFilters.status, qrInsightFilters.table]);
+  }, [insightRead, qrInsightFilters.source, qrInsightFilters.status, qrInsightFilters.table]);
 
   const loadTableLiveData = useCallback(async (options: { silent?: boolean } = {}) => {
+    const request = tableRead.start(30_000);
     if (!options.silent) {
       setTableLiveLoading(true);
     }
     setTableLiveError(null);
     try {
       const rows = await garageApi.get<TableLiveRow[]>("/api/tables/live", {
+        signal: request.signal,
         cache: "no-store",
       });
+      if (!request.current()) return null;
       setTableLiveRows((previous) => keepIfEqual(previous, rows));
       tableLiveUpdatedAtRef.current = Date.now();
       return rows;
     } catch (error) {
+      if (!request.current()) return null;
       setTableLiveError(
         error instanceof Error ? error.message : "Peta meja gagal dimuat.",
       );
       return null;
     } finally {
-      if (!options.silent) {
-        setTableLiveLoading(false);
-      }
+      if (request.current()) setTableLiveLoading(false);
+      request.finish();
     }
-  }, []);
+  }, [tableRead]);
 
   // Sumber baris peta meja: live data kalau ada, kalau belum sinkron pakai
   // fallback 50 meja kosong. Dipakai grid, ringkasan jumlah, dan filter.
@@ -2488,10 +2503,12 @@ export function PosView({
       // Pause polling saat tab/window di-background — kasir nggak butuh
       // refresh QR/table saat lagi buka modul lain atau monitor mati.
       if (typeof document !== "undefined" && document.hidden) return;
-      void loadCustomerOrders({ silent: true });
-      void loadQrControlInsights({ silent: true });
-      void loadTableLiveData({ silent: true });
-      void loadKitchenTickets();
+      // Polling menunggu per sumber. Refresh manual atau sesudah aksi tetap
+      // boleh mengganti pembacaan lama agar hasil sebelum aksi tidak dipakai.
+      if (!qrRead.pending()) void loadCustomerOrders({ silent: true });
+      if (!insightRead.pending()) void loadQrControlInsights({ silent: true });
+      if (!tableRead.pending()) void loadTableLiveData({ silent: true });
+      if (!kitchenRead.pending()) void loadKitchenTickets();
     };
 
     const timeoutId = window.setTimeout(tick, 0);
@@ -2507,7 +2524,16 @@ export function PosView({
       window.clearInterval(intervalId);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [loadCustomerOrders, loadQrControlInsights, loadTableLiveData, loadKitchenTickets, posVisible]);
+  }, [loadCustomerOrders, loadQrControlInsights, loadTableLiveData, loadKitchenTickets, posVisible,
+    qrRead, insightRead, tableRead, kitchenRead]);
+
+  // Perubahan filter hanya membatalkan hasil insight untuk filter sebelumnya.
+  useEffect(() => () => insightRead.cancel(), [insightRead, loadQrControlInsights, posVisible]);
+  useEffect(() => () => {
+    qrRead.cancel();
+    tableRead.cancel();
+    kitchenRead.cancel();
+  }, [qrRead, tableRead, kitchenRead, posVisible]);
 
   // Voice notification: trigger waiter_clear_table saat meja baru transition
   // ke "needs_cleaning" — tidak re-fire setiap polling untuk meja yang udah
@@ -3510,8 +3536,13 @@ export function PosView({
     setExpenseDialogOpen(true);
   }
 
+  // Navigasi dokumen penuh keluar dari kiosk tetap melalui penjaga transaksi.
+  function leaveForStaffPage(path: "/absen" | "/warehouse/opname") {
+    if (canLeavePos()) window.location.assign(path);
+  }
+
   function openQuickCount() {
-    window.location.assign("/warehouse/opname");
+    leaveForStaffPage("/warehouse/opname");
   }
 
   function handleCashMovementRecorded(result: CashMovementRecorded) {
@@ -4852,7 +4883,7 @@ export function PosView({
               type="button"
               variant="outline"
               className="garage-press mt-2 h-11 w-full gap-2 border-[#f5a742]/55 bg-[#f5a742]/12 text-[#ffd08a] hover:bg-[#f5a742]/20"
-              onClick={() => window.location.assign("/absen")}
+              onClick={() => leaveForStaffPage("/absen")}
               aria-label="Absen kehadiran"
             >
               <Fingerprint className="size-4" />
@@ -5878,7 +5909,7 @@ export function PosView({
           </span>
           {/* Absen = aksi kelas satu, selalu tampak di POS (NAV_ACTION_AUDIT §1.3). */}
           {canAccessModule(me.role, "absensi-v2") && (
-            <PosV6TopbarButton icon={Fingerprint} label="Absen" onClick={() => window.location.assign("/absen")} ariaLabel="Absen kehadiran" title="Absen kehadiran" iconOnly
+            <PosV6TopbarButton icon={Fingerprint} label="Absen" onClick={() => leaveForStaffPage("/absen")} ariaLabel="Absen kehadiran" title="Absen kehadiran" iconOnly
             className="hidden sm:inline-flex" />
           )}
           <PosV6TopbarButton
@@ -5925,7 +5956,7 @@ export function PosView({
             theme={cashierTheme}
             actions={[
               { key: "menu", label: "Menu Kasir", icon: Menu, onSelect: () => setCashierMenuOpen(true) },
-              ...(canAccessModule(me.role, "absensi-v2") ? [{ key: "absen", label: "Absen Kehadiran", icon: Fingerprint, onSelect: () => window.location.assign("/absen") }] : []),
+              ...(canAccessModule(me.role, "absensi-v2") ? [{ key: "absen", label: "Absen Kehadiran", icon: Fingerprint, onSelect: () => leaveForStaffPage("/absen") }] : []),
               { key: "fullscreen", label: isFullscreen ? "Keluar layar penuh" : "Layar penuh", icon: isFullscreen ? Minimize2 : Maximize2, onSelect: () => void (isFullscreen ? releasePosFullscreenGuard({ exitFullscreen: true }) : requestPosFullscreen()) },
               { key: "fee", label: "Fee Saya", icon: Wallet, onSelect: () => onOpenEarnings() },
               { key: "shift", label: shiftOpen ? "Shift Aktif / Tutup Shift" : "Mulai Shift", icon: shiftOpen ? ShieldCheck : ShieldAlert, onSelect: prepareShiftDialog },
@@ -6074,7 +6105,7 @@ export function PosView({
               <DropdownMenuLabel>Aksi POS</DropdownMenuLabel>
               <DropdownMenuSeparator />
               {canAccessModule(me.role, "absensi-v2") && (
-                <DropdownMenuItem onClick={() => window.location.assign("/absen")}>
+                <DropdownMenuItem onClick={() => leaveForStaffPage("/absen")}>
                   <Fingerprint className="mr-2 size-4" />
                   Absen kehadiran
                 </DropdownMenuItem>
@@ -6115,7 +6146,7 @@ export function PosView({
               type="button"
               variant="outline"
               className="garage-press h-9 gap-1.5 border-[#f5a742]/55 bg-[#f5a742]/12 px-3 text-xs font-semibold text-[#ffd08a] hover:bg-[#f5a742]/20"
-              onClick={() => window.location.assign("/absen")}
+              onClick={() => leaveForStaffPage("/absen")}
               aria-label="Absen kehadiran"
               title="Absen kehadiran"
             >
@@ -6331,7 +6362,7 @@ export function PosView({
               type="button"
               variant="outline"
               className="garage-press mt-2 h-11 w-full gap-2 border-[#f5a742]/55 bg-[#f5a742]/12 text-[#ffd08a] hover:bg-[#f5a742]/20"
-              onClick={() => window.location.assign("/absen")}
+              onClick={() => leaveForStaffPage("/absen")}
               aria-label="Absen kehadiran"
             >
               <Fingerprint className="size-4" />

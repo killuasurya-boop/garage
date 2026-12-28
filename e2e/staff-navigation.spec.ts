@@ -75,6 +75,23 @@ test("Owner: cari fitur dari sidebar ringkas, cek tablet dan HP", async ({ page 
   check();
 });
 
+test("Mitra: jaringan lebih lambat dari interval delapan detik tetap menampilkan pesanan", async ({ page }) => {
+  const check = failOnPageErrors(page);
+  await login(page, "manajer@garage.id");
+  let calls = 0;
+  await page.route("**/api/pos/partner-orders", async route => {
+    calls++;
+    // Simulasikan jaringan lambat untuk setiap pembacaan, termasuk polling.
+    await new Promise(resolve => setTimeout(resolve, 9_000));
+    await route.fulfill({ json: { data: [] } });
+  });
+  await page.goto("/partners?tab=pickup");
+  await expect(page.getByText("Memuat pesanan mitra…")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("Belum ada pesanan mitra yang siap diambil.")).toBeVisible({ timeout: 14_000 });
+  expect(calls).toBe(1);
+  check();
+});
+
 test("Manajer: akses menu dan tab mitra dengan keyboard", async ({ page }) => {
   const check = failOnPageErrors(page);
   await login(page, "manajer@garage.id");

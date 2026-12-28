@@ -2,13 +2,13 @@ import { cookies } from "next/headers";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
+import { MANAGEMENT_ROLES } from "@/lib/role-access";
 import { getDb } from "@/db";
 import { outlets } from "@/db/schema";
 import { fail, ok, readJson } from "@/lib/api-response";
 import {
   ACTIVE_OUTLET_COOKIE,
-  canSwitchOutlet,
-  requireGarageSession,
+  requireHumanSession,
 } from "@/lib/server-auth";
 
 export const runtime = "nodejs";
@@ -18,17 +18,9 @@ const switchSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const session = await requireGarageSession();
+  const session = await requireHumanSession(MANAGEMENT_ROLES);
   if (session.response) {
     return session.response;
-  }
-
-  if (!canSwitchOutlet(session.data.profile.role)) {
-    return fail(
-      403,
-      "OUTLET_SWITCH_FORBIDDEN",
-      "Role kamu tidak boleh switch outlet. Hubungi Manager / Owner.",
-    );
   }
 
   const body = await readJson(request, switchSchema);
@@ -78,7 +70,7 @@ export async function POST(request: Request) {
 
 // Reset ke default outlet dari staff profile
 export async function DELETE() {
-  const session = await requireGarageSession();
+  const session = await requireHumanSession(MANAGEMENT_ROLES);
   if (session.response) {
     return session.response;
   }

@@ -1021,6 +1021,7 @@ describe("Smart Partner Hub — pelanggan pesan sendiri dari QR meja (owner Nov 
     expect((await auth.requirePartnerSession(req(row.sessionVersion), { allowPinChangePending: true })).data?.account.mustChangePin).toBe(true);
     const changed = await auth.changePartnerPin(acc.id, "864209", "975318");
     expect(changed.ok).toBe(true);
+    expect((await auth.requirePartnerSession(req(row.sessionVersion))).response?.status).toBe(401);
     const after = await auth.requirePartnerSession(req(row.sessionVersion + 1));
     expect(after.data?.account.mustChangePin).toBe(false);
     // Reset PIN oleh staf → wajib ganti lagi.
@@ -1028,6 +1029,7 @@ describe("Smart Partner Hub — pelanggan pesan sendiri dari QR meja (owner Nov 
     await svc.updatePartnerAccount(acc.id, { pin: "531864" }, manager());
     const [reset] = await d.select().from(t.schema.partnerAccounts).where(eq(t.schema.partnerAccounts.id, acc.id));
     expect(reset.mustChangePin).toBe(true);
+    expect((await auth.requirePartnerSession(req(row.sessionVersion + 1))).response?.status).toBe(401);
   });
 
   it("meja terisi: tanpa kode gabung (bawaan) siapa saja boleh menambah pesanan; setting wajib kode → ditolak", async () => {

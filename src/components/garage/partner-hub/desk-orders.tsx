@@ -1,9 +1,11 @@
 "use client";
 
+import { createLatestRead } from "@/lib/latest-read";
+
 // Pesanan Mitra (monitor kasir/Owner) + Ambil dari Mitra (waiter, papan 02). Klaim & antar memakai
 // endpoint waiter yang sudah ada (/api/waiter/tickets/[no]/claim|deliver): satu klaim sah, anti dobel.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Bike, Check, CheckCircle2, HandPlatter, MessageCircle, PackageCheck, Phone, Play, RefreshCw, TriangleAlert, Undo2, Users, WifiOff, XCircle } from "lucide-react";
 
 import { isPartnerPickupOrder, partnerDeskPlan, partnerDeskSteps, type PartnerDeskAction, type PartnerDeskViewer } from "@/lib/partner-cashier-rules";
@@ -123,32 +125,34 @@ export function DeskOrders({
   // Koneksi putus / server gagal: kartu terakhir TETAP tampil (tidak dikosongkan) + banner "data belum diperbarui".
   // Aksi tetap dikirim ke server dan divalidasi di sana.
   const [sync, setSync] = useState<{ lastOkAt: number | null; failing: boolean }>({ lastOkAt: null, failing: false });
-  const readVersion = useRef(0);
+  const [ordersRead] = useState(createLatestRead);
   const load = useCallback(async () => {
-    const version = ++readVersion.current;
+    const request = ordersRead.start(30_000);
     try {
-      const result = await api<PartnerOrder[]>(view === "done" ? "/api/pos/partner-orders?scope=today" : "/api/pos/partner-orders");
-      if (version !== readVersion.current) return;
+      const result = await api<PartnerOrder[]>(view === "done" ? "/api/pos/partner-orders?scope=today" : "/api/pos/partner-orders", { signal: request.signal });
+      if (!request.current()) return;
       if (!Array.isArray(result)) throw new Error("Data pesanan belum tersedia.");
       setOrders(result);
       setSync({ lastOkAt: Date.now(), failing: false });
     } catch {
-      if (version === readVersion.current) setSync(prev => ({ ...prev, failing: true }));
+      if (request.current()) setSync(prev => ({ ...prev, failing: true }));
+    } finally {
+      request.finish();
     }
-  }, [view]);
+  }, [ordersRead, view]);
 
   useEffect(() => {
-    const check = () => { if (!document.hidden) void load(); };
+    const check = () => { if (!document.hidden && !ordersRead.pending()) void load(); };
     const timer = window.setTimeout(check, 0);
     const id = window.setInterval(check, 8_000);
     document.addEventListener("visibilitychange", check);
     return () => {
-      ++readVersion.current;
+      ordersRead.cancel();
       window.clearTimeout(timer);
       window.clearInterval(id);
       document.removeEventListener("visibilitychange", check);
     };
-  }, [load]);
+  }, [load, ordersRead]);
 
   async function act(ticketNo: string, action: "claim" | "deliver") {
     setBusy(`${ticketNo}-${action}`);
@@ -315,7 +319,7 @@ export function DeskOrders({
                 disabled={busy !== null}
                 onClick={() => {
                   if (id === view) return;
-                  ++readVersion.current;
+                  ordersRead.cancel();
                   setOrders(null);
                   setSync({ lastOkAt: null, failing: false });
                   setView(id);

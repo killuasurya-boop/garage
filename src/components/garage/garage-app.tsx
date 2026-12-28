@@ -1,5 +1,7 @@
 "use client";
 
+import { createLatestRead } from "@/lib/latest-read";
+
 import "@/components/crystal/crystal.css";
 import {
 Activity,
@@ -412,7 +414,7 @@ function GarageWorkspace({
   const { theme: activeOsTheme, setPreset: setOsThemePreset } = useGarageTheme();
   const [data, setData] = useState<GarageBootstrapData | null>(null);
   const { issue, block, verify } = useStaffContextGuard(data?.me);
-  const bootstrapVersion = useRef(0);
+  const [bootstrapRead] = useState(createLatestRead);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloading, setReloading] = useState(false);
   // Voice low-stock tracking — announce hanya saat SKU baru transition jadi "low",
@@ -602,14 +604,15 @@ function GarageWorkspace({
   }, [data?.me]);
 
   const loadBootstrap = useCallback(async () => {
-    const version = ++bootstrapVersion.current;
+    const request = bootstrapRead.start();
     setReloading(true);
     setLoadError(null);
     try {
       const nextData = await garageApi.get<GarageBootstrapData>("/api/bootstrap", {
+        signal: request.signal,
         cache: "no-store",
       });
-      if (version !== bootstrapVersion.current) return;
+      if (!request.current()) return;
       if (nextData?.me?.user?.id !== userId || !nextData.me.outlet?.id ||
           (data?.me && !matchesContext(nextData.me, data.me))) {
         block({ message: "Konteks staf berubah. Muat ulang untuk melanjutkan.", target: location.pathname === "/pos" ? "/pos" : "/os" });
@@ -622,14 +625,15 @@ function GarageWorkspace({
           : homeModuleFor(nextData.me.role, nextData.me.workstation),
       );
     } catch (error) {
-      if (version !== bootstrapVersion.current) return;
+      if (!request.current()) return;
       const problem = contextIssue(error, location.pathname + location.search);
       if (problem.target) block(problem);
       else setLoadError(problem.message);
     } finally {
-      if (version === bootstrapVersion.current) setReloading(false);
+      if (request.current()) setReloading(false);
+      request.finish();
     }
-  }, [block, data?.me, userId]);
+  }, [block, bootstrapRead, data?.me, userId]);
 
   // Snapshot tiket untuk modul lain (dashboard, notifikasi). Production Hub
   // mem-poll papannya sendiri via /api/production.
@@ -744,9 +748,9 @@ function GarageWorkspace({
     const timer = window.setTimeout(() => void loadBootstrap(), 0);
     return () => {
       window.clearTimeout(timer);
-      bootstrapVersion.current++;
+      bootstrapRead.cancel();
     };
-  }, [data, loadBootstrap, sessionUncertain]);
+  }, [bootstrapRead, data, loadBootstrap, sessionUncertain]);
 
   useEffect(() => {
     const preset = data?.settings.garageOsThemePreset;

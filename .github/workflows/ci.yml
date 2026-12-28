@@ -52,6 +52,9 @@ jobs:
         include:
           - spec: critical-flows
             project: desktop-1366
+          - spec: critical-flows
+            project: desktop-1366
+            repeat: 2
           - spec: staff-navigation
             project: desktop-1366
           - spec: partner-hub-uat

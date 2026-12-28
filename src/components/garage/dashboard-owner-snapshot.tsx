@@ -20,11 +20,14 @@ import {
 import { Button } from "@/components/ui/button";
 import { GarageConnectedNav } from "@/components/garage/garage-connected-nav";
 import { AttendanceTodayWidget } from "@/components/garage/attendance-today-widget";
+import type { OwnerReconciliation } from "@/lib/owner-reconciliation";
 import type { ModuleId, Role } from "@/lib/garage-data";
 
 // ─── Aggregate snapshot — reuse semua endpoint existing, no new API ───
 
 type FinanceOverview = {
+  outletCode?: string;
+  reconciliation?: OwnerReconciliation | null;
   partnerBalance?: number | null;
   today: {
     revenue: number;
@@ -474,7 +477,8 @@ export function DashboardOwnerSnapshot({
         />
       </div>
 
-      {data.finance?.today.costLines ? <ProfitBreakdown today={data.finance.today} partnerBalance={data.finance.partnerBalance} /> : null}
+      {data.finance?.today.costLines ? <ProfitBreakdown today={data.finance.today} /> : null}
+      {data.finance && <Reconciliation finance={data.finance} />}
 
       {data.capital && data.capital.initialCapital > 0 ? <CapitalRecoveryStrip capital={data.capital} /> : null}
 
@@ -682,7 +686,7 @@ function SnapshotCard({
 }
 
 /** Rincian profit bersih hari ini: omzet bersih − belanja bahan − biaya tetap & lain. */
-function ProfitBreakdown({ today, partnerBalance }: { today: FinanceOverview["today"]; partnerBalance?: number | null }) {
+function ProfitBreakdown({ today }: { today: FinanceOverview["today"] }) {
   const lines = today.costLines ?? [];
   const netSales = today.netSales ?? 0;
   const cogs = today.cogs ?? 0;
@@ -759,11 +763,54 @@ function ProfitBreakdown({ today, partnerBalance }: { today: FinanceOverview["to
         {purchaseMode ? "Belanja bahan mengikuti penerimaan gudang." : "HPP bahan mengikuti resep dan susut."}{" "}
         Upah dapat memakai tarif standar. Setoran bank tidak menambah laba.
       </p>
-      <p className="mt-2 border-t border-[#34343c] pt-2 text-xs text-[#e3e3eb]">
-        Sisa setoran mitra disetujui · outlet aktif, semua periode{" "}
-        <strong className="text-[#ffd79a]">{partnerBalance != null && Number.isFinite(partnerBalance) ? currency.format(partnerBalance) : "Belum tersedia"}</strong>
-        <span className="block text-[#c9c9d1]">Saldo ini tidak dikurangkan lagi dari laba.</span>
-      </p>
+    </section>
+  );
+}
+
+function Reconciliation({ finance }: { finance: FinanceOverview }) {
+  const { reconciliation: report, partnerBalance } = finance;
+  const money = (value?: number | null) =>
+    value != null && Number.isSafeInteger(value) ? currency.format(value) : "Belum tersedia";
+  const rows = report ? [
+    { title: "Tunai saat tutup shift", row: report.cash, labels: ["Seharusnya", "Dihitung"], unit: "shift" },
+    { title: "QRIS yang dicocokkan", row: report.qris, labels: ["Sistem", "BNI"], unit: "shift" },
+    { title: "Setoran dikonfirmasi", row: report.bank, labels: ["Disetor", "Mutasi bank"], unit: "setoran" },
+  ] : [];
+  return (
+    <section className="rounded-md border border-[#34343c] bg-[#17171c] p-3 text-xs text-[#e3e3eb]" aria-label="Rekonsiliasi outlet">
+      <h3 className="text-sm font-semibold text-white">Rekonsiliasi · {finance.outletCode || "Outlet aktif"}</h3>
+      {report ? (
+        <>
+          <p className="mt-1 text-[#c9c9d1]">Hari usaha {report.date} · {report.closed} shift ditutup · Setoran mengikuti tanggal konfirmasi.</p>
+          <div className="mt-3 grid gap-2 lg:grid-cols-3">
+            {rows.map(({ title, row, labels, unit }) => (
+              <div key={title} className="min-w-0 rounded-md border border-[#34343c] p-3">
+                <h4 className="font-semibold text-white">{title} · {row.compared} {unit}</h4>
+                {row.compared > 0 ? (
+                  <dl className="mt-2 space-y-1">
+                    {[row.recorded, row.received, row.short, row.over].map((value, index) => (
+                      <div key={index} className="flex flex-wrap justify-between gap-x-2">
+                        <dt>{[...labels, "Kurang", "Lebih"][index]}</dt>
+                        <dd className={index >= 2 && value > 0 ? "font-mono text-[#ffd79a]" : "font-mono"}>{money(value)}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                ) : <p className="mt-2 text-[#c9c9d1]">Belum ada pembanding</p>}
+              </div>
+            ))}
+          </div>
+          <p className="mt-2 text-[#ffd79a]">QRIS tercatat belum dicocokkan {money(report.qris.unchecked)}</p>
+          {(report.cash.missing > 0 || report.qris.missing > 0) && (
+            <p className="mt-1 text-[#ffc2c8]">Data shift tidak lengkap · Tunai {report.cash.missing} · QRIS {report.qris.missing}</p>
+          )}
+        </>
+      ) : <p role="status" className="mt-2 text-[#ffd79a]">Rekonsiliasi belum tersedia. Muat ulang untuk mencoba lagi.</p>}
+      <div className="mt-3 border-t border-[#34343c] pt-2">
+        <h4 className="font-semibold">Semua periode · outlet aktif</h4>
+        <p className="mt-1">Setoran bank menunggu konfirmasi <strong>{money(report?.bank.inTransit)}</strong></p>
+        <p>Sisa setoran mitra disetujui <strong>{money(partnerBalance)}</strong></p>
+        <p className="mt-1 text-[#c9c9d1]">Setoran bank memindahkan uang. Sisa kewajiban mitra tidak dikurangkan lagi dari laba. Angka ini tidak menunjukkan saldo rekening.</p>
+      </div>
     </section>
   );
 }

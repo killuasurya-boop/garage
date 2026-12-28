@@ -106,6 +106,13 @@ describe("Pengawasan kas Owner (P5)", () => {
     await acc.createPettyCashEntry({ type: "expense", category: "Lain-lain", description: "Lakban", amount: 8_000, recipient: "Toko B" } as any, kasir());
 
     const data = await oversight.getCashOversight({ fromDate: today(), toDate: today() });
+    const { ownerReconciliation } = await import("@/lib/owner-reconciliation");
+    const before = await ownerReconciliation(outletId);
+    expect(before.cash).toMatchObject({ short: 5_000, over: 0, compared: 2 });
+    expect(before.qris).toMatchObject({ unchecked: 25_000, compared: 0 });
+    expect(before.bank).toMatchObject({ inTransit: 55_000, recorded: 0, received: 0 });
+    expect((await ownerReconciliation(crypto.randomUUID())).bank.inTransit).toBe(0);
+    expect((await ownerReconciliation(outletId, new Date(Date.now() + 2 * 86_400_000))).bank.inTransit).toBe(55_000);
     const refs = (key: keyof typeof data.queues) => data.queues[key].map((item) => item.ref);
 
     expect(refs("discrepancy_unverified")).toEqual([s1.code]);
@@ -144,9 +151,14 @@ describe("Pengawasan kas Owner (P5)", () => {
     expect(summaryRows.get("Setoran dalam perjalanan")).toBe(55_000);
 
     // Setelah setoran dikonfirmasi & shift diverifikasi + diakui, antreannya hilang.
-    await svc.confirmCashDeposit(deposit.id, { bankRef: "JAGO-1" }, owner());
-    await svc.confirmCashDeposit(s1Closed.deposit.id, { bankRef: "JAGO-2" }, owner());
+    await svc.confirmCashDeposit(deposit.id, { bankRef: "JAGO-1", bankAmount: 49_000, note: "Selisih bank uji" }, owner());
+    await svc.confirmCashDeposit(s1Closed.deposit.id, { bankRef: "JAGO-2", bankAmount: 6_000, note: "Selisih bank uji" }, owner());
     await acc.reviewCashSession(s1.id, { status: "verified", note: "Kembalian kurang", acknowledgeDiscrepancy: true }, manajer());
+    await svc.reconcileCashSessionQris(s2.id, { qrisCounted: 26_000, note: "Selisih uji" }, owner());
+    const checked = await ownerReconciliation(outletId);
+    expect(checked.qris).toMatchObject({ recorded: 25_000, compared: 1, unchecked: 0, over: 1_000 });
+    expect(checked.bank).toMatchObject({ inTransit: 0, recorded: 55_000, received: 55_000, short: 1_000, over: 1_000 });
+    expect((await ownerReconciliation(outletId, new Date(Date.now() + 2 * 86_400_000))).bank.recorded).toBe(0);
     const after = await oversight.getCashOversight({ fromDate: today(), toDate: today() });
     expect(after.queues.deposit_unconfirmed).toHaveLength(0);
     expect(after.queues.discrepancy_unverified).toHaveLength(0);

@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, useTransition, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
 import { AiStatusChip } from "@/components/ceo/ai/AiStatusChip";
@@ -11,17 +11,13 @@ import { useDashboard } from "../store/dashboardStore";
 import { controlNav } from "./Sidebar";
 
 export function Topbar() {
-  const { unreadCount, setNotifPanelOpen, setMobileNavOpen } = useDashboard();
+  const { unreadCount, setNotifPanelOpen, mobileNavOpen, setMobileNavOpen } = useDashboard();
   const router = useRouter();
-  const [refreshing, setRefreshing] = useState(false);
+  const pathname = usePathname();
+  const [refreshing, startRefresh] = useTransition();
   const [query, setQuery] = useState("");
 
-  // Muat ulang data server halaman ini (bukan notifikasi palsu).
-  const onRefresh = () => {
-    setRefreshing(true);
-    router.refresh();
-    window.setTimeout(() => setRefreshing(false), 900);
-  };
+  const onRefresh = () => startRefresh(() => router.refresh());
 
   // Cari menu Control Center lalu buka halamannya.
   const onSearch = (event: FormEvent) => {
@@ -43,7 +39,10 @@ export function Topbar() {
         <button
           type="button"
           onClick={() => setMobileNavOpen(true)}
-          className="rounded-lg border border-white/10 bg-[var(--garage-bg-2)] p-2 text-zinc-200 hover:bg-[var(--garage-bg-3)] md:hidden"
+          className="rounded-lg border border-white/10 bg-[var(--garage-bg-2)] min-h-11 min-w-11 p-2 text-zinc-200 hover:bg-[var(--garage-bg-3)] md:hidden"
+          id="control-menu-trigger"
+          aria-expanded={mobileNavOpen}
+          aria-haspopup="dialog"
           aria-label="Buka menu"
         >
           <Menu className="h-4 w-4" />
@@ -60,7 +59,7 @@ export function Topbar() {
         <form
           role="search"
           onSubmit={onSearch}
-          className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-white/10 bg-[var(--garage-bg-2)] px-3 py-1.5"
+          className="order-last flex min-h-11 w-full min-w-0 items-center md:order-none md:w-auto md:flex-1 gap-2 rounded-lg border border-white/10 bg-[var(--garage-bg-2)] px-3 py-1.5"
         >
           <Search className="h-3.5 w-3.5 text-zinc-400" aria-hidden />
           <input
@@ -69,7 +68,7 @@ export function Topbar() {
             list="control-nav-search"
             aria-label="Cari menu Control Center"
             placeholder="Cari menu (Penjualan, Inventory, Cash Closing…)"
-            className="min-w-0 flex-1 bg-transparent text-sm text-zinc-100 outline-none placeholder:text-[var(--gos-text-muted)]"
+            className="min-w-0 flex-1 bg-transparent text-base md:text-sm text-zinc-100 outline-none placeholder:text-[var(--gos-text-muted)]"
           />
           <datalist id="control-nav-search">
             {controlNav.map((item) => (
@@ -87,15 +86,15 @@ export function Topbar() {
           <Download className="h-3.5 w-3.5" /> Laporan
         </Link>
 
-        <button type="button" onClick={onRefresh} aria-label="Muat ulang data" className="rounded-lg border border-white/10 bg-[var(--garage-bg-2)] p-1.5 text-zinc-300 hover:bg-[var(--garage-bg-3)]" title="Muat ulang data">
+        {pathname !== "/control/briefing" && <button type="button" disabled={refreshing} aria-busy={refreshing} onClick={onRefresh} aria-label="Muat ulang data" className="rounded-lg border border-white/10 bg-[var(--garage-bg-2)] min-h-11 min-w-11 p-1.5 text-zinc-300 hover:bg-[var(--garage-bg-3)]" title="Muat ulang data">
           <motion.span animate={refreshing ? { rotate: 360 } : { rotate: 0 }} transition={{ duration: 0.9 }}>
             <RefreshCw className="h-3.5 w-3.5" />
           </motion.span>
-        </button>
+        </button>}
 
         <button
           onClick={() => setNotifPanelOpen(true)}
-          className="relative rounded-lg border border-white/10 bg-[var(--garage-bg-2)] p-1.5 text-zinc-300 hover:bg-[var(--garage-bg-3)]"
+          className="relative rounded-lg border border-white/10 bg-[var(--garage-bg-2)] min-h-11 min-w-11 p-1.5 text-zinc-300 hover:bg-[var(--garage-bg-3)]"
           title="Notifikasi"
         >
           <Bell className="h-3.5 w-3.5" />

@@ -1,6 +1,55 @@
 import { expect, test } from "@playwright/test";
 import { failOnPageErrors, login } from "./helpers";
 
+test("Control Owner: menu HP, tablet, Escape dan pemulihan briefing tanpa permintaan ganda", async ({ page }) => {
+  const check = failOnPageErrors(page);
+  await login(page, "owner@garage.id");
+  let calls = 0;
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/owner/daily-brief", async route => {
+    calls++;
+    if (calls === 1) {
+      await waiting;
+      return route.fulfill({ status: 503, json: {} });
+    }
+    if (calls === 2) return route.fulfill({ status: 200, json: { data: {} } });
+    return route.continue();
+  });
+  await page.goto("/control/briefing");
+  const refresh = page.getByRole("button", { name: "Segarkan ringkasan" });
+  await expect(refresh).toBeDisabled({ timeout: 60000 });
+  await expect.poll(() => calls).toBe(1);
+  await page.getByRole("button", { name: "Ringkas navigasi" }).click();
+  await expect(page.getByRole("button", { name: "Perluas navigasi" })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const menu = page.getByRole("button", { name: "Buka menu", exact: true });
+  await menu.click();
+  const drawer = page.getByRole("dialog", { name: "Menu Control Center" });
+  await expect(drawer.getByText("Briefing", { exact: true })).toBeVisible();
+  await expect(drawer.locator('[aria-current="page"]')).toHaveText("Briefing");
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(menu).toBeFocused();
+  await menu.click();
+  await page.setViewportSize({ width: 820, height: 900 });
+  await expect(drawer).toBeHidden();
+  expect(calls).toBe(1);
+  release();
+  await expect(page.getByRole("alert").filter({ hasText: "Layanan" })).toBeVisible();
+  await expect(page.getByText("Memuat…", { exact: true })).toHaveCount(0);
+  await refresh.click();
+  await expect(page.getByText("Data ringkasan tidak lengkap. Coba lagi.")).toBeVisible();
+  await refresh.click();
+  await expect(page.getByText(/^Diperbarui /)).toBeVisible({ timeout: 35000 });
+  expect(calls).toBe(3);
+  for (const width of [390, 820, 1366]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  }
+  check();
+});
+
 test("Owner: cari fitur dari sidebar ringkas, cek tablet dan HP", async ({ page }) => {
   const check = failOnPageErrors(page);
   await login(page, "owner@garage.id");

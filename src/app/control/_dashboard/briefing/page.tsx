@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/ceo/layout/PageHeader";
 import { Panel } from "@/components/ceo/layout/Panel";
@@ -67,27 +67,72 @@ export default function BriefingPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const refresh = useCallback(async () => {
+  const active = useRef<AbortController | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const blocked = useRef(false);
+
+  const refresh = useCallback(async function load() {
+    if (active.current || document.hidden) return;
+    window.clearTimeout(timer.current);
+    const controller = new AbortController();
+    active.current = controller;
+    blocked.current = false;
+    setLoading(true);
+    setError(null);
+    const timeout = window.setTimeout(() => controller.abort(), 25_000);
     try {
-      const res = await fetch("/api/owner/daily-brief", { cache: "no-store" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = (await res.json()) as { data?: Brief };
-      setBrief(json.data ?? null);
-      setError(null);
+      const res = await fetch("/api/owner/daily-brief", { cache: "no-store", signal: controller.signal });
+      if (active.current !== controller) return;
+      if (!res.ok) {
+        blocked.current = res.status === 401 || res.status === 403;
+        setBrief(null);
+        setError(res.status === 401 ? "Sesi berakhir. Masuk kembali untuk melanjutkan."
+          : res.status === 403 ? "Akun ini tidak memiliki akses ke ringkasan."
+          : "Layanan ringkasan belum tersedia. Coba lagi.");
+        return;
+      }
+      const data: Brief | undefined = (await res.json())?.data;
+      if (active.current !== controller) return;
+      if (!data || !Number.isFinite(Date.parse(data.generatedAt)) || typeof data.headline !== "string"
+        || !Number.isFinite(data.revenueToday) || !data.attendance || !Array.isArray(data.inventory?.lowItems)
+        || !Array.isArray(data.kitchen?.lateList) || !Array.isArray(data.recommendedActions)) {
+        setBrief(null);
+        setError("Data ringkasan tidak lengkap. Coba lagi.");
+        return;
+      }
+      setBrief(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal memuat briefing");
+      if (active.current !== controller) return;
+      setBrief(null);
+      setError(controller.signal.aborted ? "Waktu tunggu habis. Coba lagi."
+        : err instanceof SyntaxError ? "Data ringkasan tidak lengkap. Coba lagi."
+        : "Koneksi terganggu. Periksa jaringan lalu coba lagi.");
+    } finally {
+      window.clearTimeout(timeout);
+      if (active.current === controller) {
+        active.current = null;
+        setLoading(false);
+        if (!document.hidden && !blocked.current) timer.current = window.setTimeout(load, 60_000);
+      }
     }
   }, []);
 
   useEffect(() => {
-    const id0 = window.setTimeout(async () => {
-      await refresh();
-      setLoading(false);
-    }, 0);
-    const id = window.setInterval(() => void refresh(), 60_000);
+    const stop = () => {
+      window.clearTimeout(timer.current);
+      const previous = active.current;
+      active.current = null;
+      previous?.abort();
+    };
+    const onVisibility = () => {
+      if (document.hidden) stop();
+      else if (!blocked.current) void refresh();
+    };
+    timer.current = window.setTimeout(refresh, 0);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
-      window.clearTimeout(id0);
-      window.clearInterval(id);
+      stop();
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [refresh]);
 
@@ -96,38 +141,42 @@ export default function BriefingPage() {
       <PageHeader
         kicker="Daily Owner Briefing"
         title="Ringkasan Harian"
-        subtitle={brief ? `Diperbarui ${timeFmt.format(new Date(brief.generatedAt))}` : "Memuat…"}
+        subtitle={brief ? `Diperbarui ${timeFmt.format(new Date(brief.generatedAt))}` : loading ? "Memuat…" : "Ringkasan belum tersedia"}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <a
               href="/api/owner/daily-brief/export?format=pdf"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[color-mix(in_srgb,var(--garage-amber)_45%,transparent)] bg-[color-mix(in_srgb,var(--garage-amber)_12%,transparent)] px-3 py-1.5 text-[11px] font-semibold uppercase text-[#ffd8a8] hover:bg-[color-mix(in_srgb,var(--garage-amber)_20%,transparent)]"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[color-mix(in_srgb,var(--garage-amber)_45%,transparent)] bg-[color-mix(in_srgb,var(--garage-amber)_12%,transparent)] px-3 py-1.5 text-[11px] font-semibold uppercase text-[#ffd8a8] hover:bg-[color-mix(in_srgb,var(--garage-amber)_20%,transparent)]"
             >
               <Download className="h-3.5 w-3.5" /> PDF
             </a>
             <a
               href="/api/owner/daily-brief/export?format=xlsx"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[var(--garage-bg-2)] px-3 py-1.5 text-[11px] font-semibold uppercase text-zinc-200 hover:bg-[var(--garage-bg-3)]"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-white/10 bg-[var(--garage-bg-2)] px-3 py-1.5 text-[11px] font-semibold uppercase text-zinc-200 hover:bg-[var(--garage-bg-3)]"
             >
               <FileSpreadsheet className="h-3.5 w-3.5" /> Excel
             </a>
             <button
               type="button"
+              disabled={loading}
+              aria-busy={loading}
+              aria-label="Segarkan ringkasan"
               onClick={() => void refresh()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[var(--garage-bg-2)] px-3 py-1.5 text-[11px] font-semibold uppercase text-zinc-200 hover:bg-[var(--garage-bg-3)]"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-white/10 bg-[var(--garage-bg-2)] px-3 py-1.5 text-[11px] font-semibold uppercase text-zinc-200 hover:bg-[var(--garage-bg-3)]"
             >
-              <RefreshCw className="h-3.5 w-3.5" /> Segarkan
+              <RefreshCw className={loading ? "size-4 motion-safe:animate-spin" : "size-4"} /> {loading ? "Memuat" : error ? "Coba lagi" : "Segarkan"}
             </button>
           </div>
         }
       />
 
       {error && (
-        <div className="rounded-lg border border-[color-mix(in_srgb,var(--garage-red)_45%,transparent)] bg-[color-mix(in_srgb,var(--garage-red)_12%,transparent)] p-3 text-xs text-[#ffb1b1]">
+        <div role="alert" className="rounded-lg border border-[color-mix(in_srgb,var(--garage-red)_45%,transparent)] bg-[color-mix(in_srgb,var(--garage-red)_12%,transparent)] p-3 text-xs text-[#ffb1b1]">
           {error}
         </div>
       )}
 
+      {brief && <>
       {/* Headline panel */}
       <div className="rounded-lg border border-[color-mix(in_srgb,var(--garage-amber)_45%,transparent)] bg-gradient-to-br from-[color-mix(in_srgb,var(--garage-amber)_10%,transparent)] to-transparent p-5">
         <div className="flex items-start gap-3">
@@ -266,11 +315,11 @@ export default function BriefingPage() {
         />
       </div>
 
+      </>}
       <Panel title="Tentang Briefing Ini" subtitle="Metodologi">
         <p className="text-xs leading-relaxed text-zinc-400">
           Briefing dihasilkan deterministik dari sinyal operasional hari ini — tidak menggunakan LLM
-          untuk menjaga konsistensi & biaya rendah. Auto-refresh tiap 60 detik. Klik kartu domain
-          untuk drill-down ke modul detail.
+          untuk menjaga konsistensi & biaya rendah. Data diperbarui setiap 60 detik selama tab aktif. Pilih kartu untuk membuka detail.
         </p>
       </Panel>
     </div>
@@ -312,7 +361,7 @@ function DomainCard({
               className="flex items-center justify-between gap-2 text-xs"
             >
               <span className="truncate text-zinc-400">{k}</span>
-              <span className="font-mono font-semibold text-zinc-100">{v}</span>
+              <span className="min-w-0 max-w-[65%] break-words text-right font-mono font-semibold text-zinc-100">{v}</span>
             </div>
           ))
         )}

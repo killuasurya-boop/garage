@@ -487,14 +487,11 @@ export function IntegrationControlCenter() {
 
               <div className="mt-4 flex flex-wrap gap-2">
                 {OAUTH_PROVIDERS.has(item.provider) ? (
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      window.location.href = `/api/integrations/${item.provider}/start?returnTo=/?module=settings&scope=integrations`;
-                    }}
-                  >
-                    {connected ? <RefreshCw className="mr-2 size-3.5" /> : <Link2 className="mr-2 size-3.5" />}
-                    {connected ? "Reconnect" : "Hubungkan"}
+                  <Button size="sm" asChild>
+                    <a href={`/api/integrations/${item.provider}/start?${new URLSearchParams({ returnTo: "/?module=settings&scope=integrations" })}`}>
+                      {connected ? <RefreshCw className="mr-2 size-3.5" /> : <Link2 className="mr-2 size-3.5" />}
+                      {connected ? "Reconnect" : "Hubungkan"}
+                    </a>
                   </Button>
                 ) : null}
                 <Button

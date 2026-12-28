@@ -351,7 +351,10 @@ export function WaiterView({ me }: Props) {
   function openWaiterOrder(tableNumber: string) {
     if (openingTable) return;
     setOpeningTable(tableNumber);
-    window.location.assign(`/order?table=${encodeURIComponent(tableNumber)}&mode=waiter`);
+    const menu = new URL("/order", window.location.origin);
+    menu.searchParams.set("table", tableNumber);
+    menu.searchParams.set("mode", "waiter");
+    window.location.assign(menu.href);
   }
 
   const handleClean = useCallback(

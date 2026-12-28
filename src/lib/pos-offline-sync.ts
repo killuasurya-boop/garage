@@ -81,8 +81,7 @@ async function syncOne(context: string, epoch: number): Promise<SyncStep> {
     }
     const outcome = classifySyncResponse(res.status, errBody?.error?.code ?? null);
     if (outcome === "synced") {
-      await markSynced(target.id, attempt);
-      return "synced";
+      return (await markSynced(target.id, attempt)) ? "synced" : "idle";
     }
     await markFailed(target.id, errBody?.error?.message ?? `HTTP ${res.status}`, outcome === "permanent" && res.status !== 401, attempt);
     return "failed";

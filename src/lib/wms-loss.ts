@@ -109,6 +109,24 @@ export type LossReportRow = {
   events: number;
 };
 
+/** Nilai historis bertanda per dokumen dan bahan. */
+export async function legacyOpnameValues(docs: string[]) {
+  const db = getDb();
+  const legacyDocs = [...new Set(docs)].map(doc => `${doc} · opname`);
+  const legacyMoves = legacyDocs.length
+    ? await db
+        .select({ refDoc: wmsStockMovement.refDoc, productId: wmsStockMovement.productId, qty: wmsStockMovement.qty, value: wmsStockMovement.valueHpp })
+        .from(wmsStockMovement)
+        .where(and(eq(wmsStockMovement.type, "adjustment"), inArray(wmsStockMovement.refDoc, legacyDocs)))
+    : [];
+  const legacyValue = new Map<string, number>();
+  for (const m of legacyMoves) {
+    const k = `${m.refDoc}|${m.productId}`;
+    legacyValue.set(k, (legacyValue.get(k) ?? 0) + Math.sign(Number(m.qty)) * Math.abs(Number(m.value)));
+  }
+  return legacyValue;
+}
+
 /**
  * Laporan kerugian periode [from, to) dari opname berstatus completed (approvedAt) dan waste recorded.
  * Nilai baris lama (sebelum Phase 3, tanpa posted_value) diambil dari ledger adjustment `<doc> · opname`.
@@ -130,18 +148,8 @@ export async function getWmsLossReport(opts: { from: Date; to: Date; warehouseId
     : [];
 
   // Fallback ledger untuk baris lama tanpa posted_value.
-  const legacyDocs = ops.filter((o) => rawLines.some((l) => l.opnameId === o.id && l.postedValue === null)).map((o) => `${o.doc} · opname`);
-  const legacyMoves = legacyDocs.length
-    ? await db
-        .select({ refDoc: wmsStockMovement.refDoc, productId: wmsStockMovement.productId, qty: wmsStockMovement.qty, value: wmsStockMovement.valueHpp })
-        .from(wmsStockMovement)
-        .where(and(eq(wmsStockMovement.type, "adjustment"), inArray(wmsStockMovement.refDoc, legacyDocs)))
-    : [];
-  const legacyValue = new Map<string, number>();
-  for (const m of legacyMoves) {
-    const k = `${m.refDoc}|${m.productId}`;
-    legacyValue.set(k, (legacyValue.get(k) ?? 0) + Math.sign(Number(m.qty)) * Math.abs(Number(m.value)));
-  }
+  const legacyIds = new Set(rawLines.filter(l => l.postedValue === null).map(l => l.opnameId));
+  const legacyValue = await legacyOpnameValues(ops.filter(o => legacyIds.has(o.id)).map(o => o.doc));
 
   const productIds = [...new Set(rawLines.map((l) => l.productId).filter((v): v is string => !!v))];
   const products = productIds.length ? await db.select().from(wmsProduct).where(inArray(wmsProduct.id, productIds)) : [];

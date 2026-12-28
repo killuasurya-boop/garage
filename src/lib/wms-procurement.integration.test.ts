@@ -260,6 +260,13 @@ describe("Tagihan & pembayaran supplier (tanpa pengeluaran ganda)", () => {
   let rec: any;
   let billId = "";
 
+  async function reportedStatus() {
+    const { listPurchaseLines } = await import("@/lib/reports/purchases");
+    const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
+    const rows = await listPurchaseLines({ from: day, to: day });
+    return rows.find(row => row.doc.split(" / ")[0] === rec.doc)?.paymentStatus;
+  }
+
   it("penerimaan Tempo: satu baris biaya 'recorded' + tagihan dengan jatuh tempo termin supplier", async () => {
     order = await approvedPo([{ productId: beanId, orderedQty: 2000, unitPrice: 180 }]);
     rec = await receiveTempo(order.id);
@@ -271,6 +278,7 @@ describe("Tagihan & pembayaran supplier (tanpa pengeluaran ganda)", () => {
     const [{ invoiceDate, dueDate }] = [bill];
     const diff = (new Date(dueDate).getTime() - new Date(invoiceDate).getTime()) / 86_400_000;
     expect(diff).toBe(14);
+    expect(await reportedStatus()).toBe("Belum dibayar · Tempo");
     billId = bill.id;
     expect((await po.getPurchaseOrder(order.id)).status).toBe("received");
   });
@@ -287,10 +295,12 @@ describe("Tagihan & pembayaran supplier (tanpa pengeluaran ganda)", () => {
     expect(p.status).toBe("pending_verification");
     let [bill] = (await proc.listSupplierBills()).filter((b: any) => b.id === billId);
     expect(bill).toMatchObject({ paidAmount: 0, status: "unpaid" });
+    expect(await reportedStatus()).toBe("Belum dibayar · Tempo");
     await expect(proc.verifySupplierPayment(p.id, MANAJER)).rejects.toMatchObject({ code: "SELF_VERIFY" });
     await proc.verifySupplierPayment(p.id, MANAJER2);
     [bill] = (await proc.listSupplierBills()).filter((b: any) => b.id === billId);
     expect(bill).toMatchObject({ paidAmount: 160_000, status: "partial", outstanding: 200_000 });
+    expect(await reportedStatus()).toBe("Dibayar sebagian · Tempo");
     expect((await expensesFor(rec.doc))[0].status).toBe("recorded");
   });
 
@@ -299,6 +309,7 @@ describe("Tagihan & pembayaran supplier (tanpa pengeluaran ganda)", () => {
     await proc.recordSupplierPayment({ billId, kind: "payment", amount: 200_000, method: "cash", fundSource: "external" }, OWNER);
     const [bill] = (await proc.listSupplierBills()).filter((b: any) => b.id === billId);
     expect(bill).toMatchObject({ paidAmount: 360_000, status: "paid", outstanding: 0 });
+    expect(await reportedStatus()).toBe("Lunas · Tempo");
     const rows = await expensesFor(rec.doc);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ status: "paid", amount: 360_000 });

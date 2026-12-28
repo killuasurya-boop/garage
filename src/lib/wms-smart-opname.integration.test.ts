@@ -205,6 +205,22 @@ describe("3B/3C — snapshot, toleransi, hitung ulang, persetujuan", () => {
     expect(Number(posted.postedVariance)).toBe(-1000);
     expect(Number(posted.postedValue)).toBe(-300_000);
     expect(Number(posted.postedRate)).toBe(300);
+    const { buildInventoryReport } = await import("@/lib/reports/inventory");
+    const { wmsProduct, wmsStockOpname } = t.schema;
+    const db = t.getDb();
+    const [saved] = await db.select().from(wmsStockOpname).where(eq(wmsStockOpname.id, op.id));
+    const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(saved.approvedAt!);
+    await db.update(wmsStockOpname).set({ createdAt: new Date(+saved.approvedAt! - 3 * 86_400_000) }).where(eq(wmsStockOpname.id, op.id));
+    await db.update(wmsProduct).set({ hpp: 500 }).where(eq(wmsProduct.id, P.kopi));
+    try {
+      const report = await buildInventoryReport({ range: { from: day, to: day }, division: "semua" });
+      const rows = report.tables[2].rows;
+      expect(rows.every(row => row.status === "Final")).toBe(true);
+      expect(rows.find(row => row.doc === saved.doc && row.sku === "T-SO-kopi")).toMatchObject({ varianceValue: -300_000, date: day });
+    } finally {
+      await db.update(wmsProduct).set({ hpp: 300 }).where(eq(wmsProduct.id, P.kopi));
+      await db.update(wmsStockOpname).set({ createdAt: saved.createdAt }).where(eq(wmsStockOpname.id, op.id));
+    }
   });
 
   it("cakupan penuh wajib semua dihitung; cycle count memuat bahan bersaldo 0", async () => {
@@ -238,6 +254,10 @@ describe("3D/3E — metrik kerugian & laporan", () => {
     await wms.saveWmsOpnameLine(susu.id, await onHand(P.susu), op.id, "u-kasir-a"); // sesuai
     await wms.submitWmsOpname(op.id, "u-kasir-a");
     await wms.finalizeWmsOpname(op.id, "u-mgr", { approverRole: "Manajer" });
+    const { eq } = await import("drizzle-orm");
+    const [exact] = await t.getDb().select().from(t.schema.wmsOpnameLine).where(eq(t.schema.wmsOpnameLine.id, susu.id));
+    expect(Number(exact.postedValue)).toBe(0);
+    expect(exact.postedVariance).not.toBeNull();
     const r = await getWmsLossReport({ from, to: new Date(Date.now() + 60_000), warehouseIds: [barId] });
     expect(r.opnameCount).toBe(1);
     expect(r.summary).toMatchObject({ grossShortage: 60, grossSurplus: 400, recordedWaste: 10_000, unexplained: 60, net: 340, totalLoss: 10_060, countedLines: 3, accurateLines: 3, accuracyPct: 100 });
@@ -332,6 +352,21 @@ describe("Performa", () => {
     const op = await wms.createWmsOpname(barId, "u-mgr", { scope: "full" });
     const d = await wms.getWmsOpname(op.id);
     expect(d.lines.length).toBeGreaterThanOrEqual(300);
+    // Siapkan hitungan cocok secara massal di fixture, lalu pakai alur persetujuan asli.
+    const { eq, sql } = await import("drizzle-orm");
+    const line = t.schema.wmsOpnameLine;
+    await t.getDb().update(line).set({
+      physicalQty: sql`${line.systemQty}`, countedAt: new Date(), countedBy: "u-mgr",
+    }).where(eq(line.opnameId, op.id));
+    await wms.submitWmsOpname(op.id, "u-mgr");
+    await wms.finalizeWmsOpname(op.id, "u-owner", { approverRole: "Owner" });
+    const posted = await t.getDb().select().from(line).where(eq(line.opnameId, op.id));
+    expect(posted).toHaveLength(d.lines.length);
+    for (const row of posted) {
+      expect(row.postedAt).toBeTruthy();
+      expect(row.postedValue).not.toBeNull();
+      expect(Number(row.postedValue)).toBe(0);
+    }
     const { getCycleCountPriorities } = await import("@/lib/wms-cycle-count");
     const pr = await getCycleCountPriorities(barId, { limit: 20 });
     expect(pr.items).toHaveLength(20);

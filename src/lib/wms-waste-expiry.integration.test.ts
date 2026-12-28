@@ -95,6 +95,17 @@ describe("Waste", () => {
     const row = await waste.recordWmsWaste({ warehouseId: mainBar, productId: syrupId, qty: 40, reason: "expired" }, owner);
     expect(row.status).toBe("recorded");
     expect(Number(row.value)).toBe(400);
+    const boundary = new Date("2026-01-02T00:00:00.000Z");
+    const { eq: same } = await import("drizzle-orm");
+    const { wmsWaste } = t.schema;
+    const db = t.getDb();
+    await db.update(wmsWaste).set({ createdAt: boundary }).where(same(wmsWaste.id, row.id));
+    try {
+      expect((await waste.summarizeWmsWaste(new Date(+boundary - DAY), boundary)).total).toBe(0);
+      expect((await waste.summarizeWmsWaste(boundary, new Date(+boundary + DAY))).total).toBe(400);
+    } finally {
+      await db.update(wmsWaste).set({ createdAt: row.createdAt }).where(same(wmsWaste.id, row.id));
+    }
     const src = await batches(syrupId, mainBar);
     expect(src.find((b) => b.batchNo === "OLD-1")?.qty).toBe(60);
     expect(src.find((b) => b.batchNo === "NEW-1")?.qty).toBe(20);

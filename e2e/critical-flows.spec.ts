@@ -86,6 +86,7 @@ test("3. tutup shift: hitung sekali, transfer uang bulat, setoran BNI masuk antr
   test.skip(info.project.name !== "desktop-1366", "alur kasir diuji di tablet/desktop");
   const assertNoErrors = failOnPageErrors(page);
   await login(page, "kasir@garage.id");
+  expect((await page.request.get("/api/owner/daily-brief/export?format=xlsx")).status()).toBe(403);
   await page.getByRole("button", { name: "Shift Aktif" }).first().click();
   const dialog = page.getByRole("dialog", { name: /Tutup \/ Ganti Shift Kasir/ });
   await expect(dialog).toBeVisible();
@@ -154,7 +155,7 @@ test("4. Owner: unduh PDF closing & Excel buku kas", async ({ page }, info) => {
   const day = todayJakarta();
 
   const pdf = await page.request.get(`/api/reports/owner-official?type=closing&date=${day}&format=pdf`);
-  expect(pdf.status(), await pdf.text().catch(() => "")).toBe(200);
+  expect(pdf.status()).toBe(200);
   expect(pdf.headers()["content-type"]).toContain("application/pdf");
   expect((await pdf.body()).subarray(0, 4).toString()).toBe("%PDF");
 
@@ -162,9 +163,49 @@ test("4. Owner: unduh PDF closing & Excel buku kas", async ({ page }, info) => {
   expect(xlsx.status()).toBe(200);
   expect((await xlsx.body()).subarray(0, 2).toString()).toBe("PK");
 
+  // Gunakan tanggal bisnis bawaan kedua API, termasuk sesudah tengah malam.
+  const overview = await page.request.get("/api/finance/overview");
+  expect(overview.status()).toBe(200);
+  const { today, reconciliation } = (await overview.json()).data;
+  expect(reconciliation).toMatchObject({
+    cash: { recorded: 105000, received: 105000 },
+    qris: { recorded: 5000, received: 5000 },
+    bank: { inTransit: 5000 },
+  });
+  expect(today.orderCount).toBeGreaterThanOrEqual(2);
+
+  const report = "/api/owner/daily-brief/export";
+  const dailyPdf = await page.request.get(report + "?format=pdf");
+  expect(dailyPdf.status()).toBe(200);
+  expect(dailyPdf.headers()["cache-control"]).toContain("no-store");
+  expect((await dailyPdf.body()).subarray(0, 4).toString()).toBe("%PDF");
+
+  const dailyExcel = await page.request.get(report + "?format=xlsx");
+  expect(dailyExcel.status()).toBe(200);
+  expect(dailyExcel.headers()["cache-control"]).toContain("no-store");
+  const ExcelJS = (await import("exceljs")).default;
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(Uint8Array.from(await dailyExcel.body()).buffer);
+  const amounts = new Map<string, unknown>();
+  workbook.getWorksheet("Ringkasan")!.eachRow(row => {
+    amounts.set(row.getCell(1).text, row.getCell(2).value);
+  });
+  expect(amounts.get("Tanggal")).toBe(reconciliation.date);
+  for (const [label, amount] of Object.entries({
+    "Jumlah order": today.orderCount,
+    "Omzet bersih": today.netSales,
+    "Total HPP": today.cogs,
+    "Total biaya termasuk HPP": today.expense,
+    "Laba bersih": today.netProfit,
+  })) {
+    expect(Number.isFinite(amount), label).toBe(true);
+    expect(amounts.get(label), label).toBe(amount);
+  }
+
   // Tanpa sesi: ditolak.
   const anon = await page.context().browser()!.newContext({ baseURL: info.project.use.baseURL });
   expect((await anon.request.get(`/api/reports/owner-official?type=closing&date=${day}`)).status()).toBe(401);
+  expect((await anon.request.get(report + "?format=pdf")).status()).toBe(401);
   await anon.close();
 });
 

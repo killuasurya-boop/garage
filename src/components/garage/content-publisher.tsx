@@ -147,17 +147,17 @@ export function ContentPublisher({ canWrite }: { canWrite: boolean }) {
               TikTok @{connection.accountName ?? "connected"}
             </Badge>
           ) : (
-            <Button
-              type="button"
-              className="garage-press bg-[#d11a2a] text-white hover:bg-[#ff2a3a]"
-              disabled={!canWrite}
-              onClick={() => {
-                window.location.href = "/api/integrations/tiktok/start?returnTo=/?module=marketing";
-              }}
-            >
-              <Video className="mr-2 size-4" />
-              Hubungkan TikTok
-            </Button>
+            <form method="get" action="/api/integrations/tiktok/start" className="contents">
+              <input type="hidden" name="returnTo" value="/?module=marketing" />
+              <Button
+                type="submit"
+                className="garage-press bg-[#d11a2a] text-white hover:bg-[#ff2a3a]"
+                disabled={!canWrite}
+              >
+                <Video className="mr-2 size-4" />
+                Hubungkan TikTok
+              </Button>
+            </form>
           )}
 
           {metaConnection?.status === "connected" ? (
@@ -166,17 +166,17 @@ export function ContentPublisher({ canWrite }: { canWrite: boolean }) {
               Meta (IG/FB) @{metaConnection.accountName ?? "connected"}
             </Badge>
           ) : (
-            <Button
-              type="button"
-              className="garage-press bg-[#1877f2] text-white hover:bg-[#166fe5]"
-              disabled={!canWrite}
-              onClick={() => {
-                window.location.href = "/api/integrations/meta/start?returnTo=/?module=marketing";
-              }}
-            >
-              <Megaphone className="mr-2 size-4" />
-              Hubungkan Meta
-            </Button>
+            <form method="get" action="/api/integrations/meta/start" className="contents">
+              <input type="hidden" name="returnTo" value="/?module=marketing" />
+              <Button
+                type="submit"
+                className="garage-press bg-[#1877f2] text-white hover:bg-[#166fe5]"
+                disabled={!canWrite}
+              >
+                <Megaphone className="mr-2 size-4" />
+                Hubungkan Meta
+              </Button>
+            </form>
           )}
 
           <Button

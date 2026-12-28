@@ -1390,8 +1390,7 @@ export function PosView({
 
     return [tablePrintSingle];
   }, [tablePrintEnd, tablePrintMode, tablePrintSingle, tablePrintStart]);
-  const tablePrintUrl = `${qrPrintPath}?tables=${tablePrintTables.join(",")}`;
-  const tablePrintAutoUrl = `${tablePrintUrl}&print=1`;
+  const tablePrintAutoUrl = `${qrPrintPath}?tables=${tablePrintTables.join(",")}&print=1` as const;
 
   useEffect(() => {
     if (!qrTablesOpen) {
@@ -1456,9 +1455,8 @@ export function PosView({
   }
 
   function openTablePrintPreview() {
-    if (!canLeavePos()) return;
+    if (!leaveForStaffPage(tablePrintAutoUrl)) return;
     setTablePrintOpen(false);
-    window.location.assign(tablePrintAutoUrl);
     setPosNotice(`Preview cetak ${tablePrintTables.length} QR meja dibuka.`);
   }
 
@@ -3537,8 +3535,10 @@ export function PosView({
   }
 
   // Navigasi dokumen penuh keluar dari kiosk tetap melalui penjaga transaksi.
-  function leaveForStaffPage(path: "/absen" | "/warehouse/opname") {
-    if (canLeavePos()) window.location.assign(path);
+  function leaveForStaffPage(path: "/absen" | "/warehouse/opname" | `${typeof qrPrintPath}?tables=${string}&print=1`) {
+    if (!canLeavePos()) return false;
+    window.location.assign(path);
+    return true;
   }
 
   function openQuickCount() {

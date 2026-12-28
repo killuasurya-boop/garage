@@ -79,8 +79,26 @@ test("Offline: jual tunai saat koneksi putus, struk OFF, terkirim otomatis saat 
   await expect(banner).toContainText("1 penjualan tersimpan di perangkat", { timeout: 15_000 });
   await page.keyboard.press("Escape");
 
-  // Koneksi kembali → terkirim otomatis, banner hilang.
+  // Server sudah mencatat pembayaran, tetapi respons pertama hilang.
+  // Pengiriman berikutnya wajib membawa kunci sama dan menerima order yang sama.
+  const replies: Array<{ key: string; id: string; status: number }> = [];
+  await page.route("**/api/orders", async route => {
+    const headers = route.request().headers();
+    if (headers["x-garage-offline-sync"] !== "1") return route.continue();
+    const response = await route.fetch({ timeout: 40_000, maxRedirects: 0 });
+    const result = await response.json();
+    replies.push({ key: headers["x-idempotency-key"], id: result.data?.orderId, status: response.status() });
+    if (replies.length === 1) return route.abort("connectionreset");
+    await route.fulfill({ response });
+  });
   await context.setOffline(false);
-  await expect(page.getByTestId("pos-toast")).toContainText("penjualan offline terkirim", { timeout: 60_000 });
+  await expect.poll(() => replies.length, { timeout: 45_000 }).toBe(1);
+  await expect(banner).toBeVisible();
+  await expect(page.getByTestId("pos-toast")).not.toContainText("penjualan offline terkirim");
+  await expect(page.getByTestId("pos-toast")).toContainText("penjualan offline terkirim", { timeout: 95_000 });
+  expect(replies).toHaveLength(2);
+  expect(replies.map(r => r.status)).toEqual([201, 200]);
+  expect(Boolean(replies[0].key && replies[0].id)).toBe(true);
+  expect(replies[1].key === replies[0].key && replies[1].id === replies[0].id).toBe(true);
   await expect(banner).toBeHidden({ timeout: 30_000 });
 });

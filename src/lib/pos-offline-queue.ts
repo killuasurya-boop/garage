@@ -192,12 +192,13 @@ export async function markSyncing(id: string, expected?: QueuedOrder): Promise<b
   });
 }
 
-/** Sukses sync → hapus dari queue. */
-export async function markSynced(id: string, attempt?: number): Promise<void> {
-  await tx("readwrite", async (store) => {
+/** Hanya tab yang menyelesaikan klaim aktif boleh melaporkan sukses. */
+export async function markSynced(id: string, attempt?: number): Promise<boolean> {
+  return tx("readwrite", async (store) => {
     const row = (await req(store.get(id))) as QueuedOrder | undefined;
-    if (attempt !== undefined && (row?.attempts !== attempt || row.status !== "syncing")) return;
+    if (!row || (attempt !== undefined && (row.attempts !== attempt || row.status !== "syncing"))) return false;
     await req(store.delete(id));
+    return true;
   });
 }
 

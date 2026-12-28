@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, lt, lte, sql } from "drizzle-orm";
 
 import { getDb } from "@/db";
 import { wmsBatch, wmsProduct, wmsWarehouse, wmsWarehouseStock, wmsWaste } from "@/db/schema";
@@ -191,12 +191,12 @@ export async function listWmsWaste(filter: { from?: Date; to?: Date; status?: st
   }));
 }
 
-/** Ringkasan waste tercatat per alasan (nilai biaya aktual) untuk laporan. */
+/** Ringkasan waste tercatat per alasan (nilai biaya aktual) untuk laporan, batas akhir eksklusif. */
 export async function summarizeWmsWaste(from: Date, to: Date) {
   const rows = await getDb()
     .select({ reason: wmsWaste.reason, count: sql<number>`count(*)::int`, value: sql<number>`coalesce(sum(${wmsWaste.value}),0)` })
     .from(wmsWaste)
-    .where(and(eq(wmsWaste.status, "recorded"), gte(wmsWaste.createdAt, from), lte(wmsWaste.createdAt, to)))
+    .where(and(eq(wmsWaste.status, "recorded"), gte(wmsWaste.createdAt, from), lt(wmsWaste.createdAt, to)))
     .groupBy(wmsWaste.reason);
   const byReason = rows.map((r) => ({
     reason: r.reason as WmsWasteReason,

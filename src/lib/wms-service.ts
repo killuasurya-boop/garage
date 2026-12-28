@@ -5418,12 +5418,13 @@ async function finalizeWmsOpnameTx(
     if (lines.some((l) => l.needsRecount)) throw new Error("Masih ada bahan yang menunggu hitung ulang.");
 
     const now = new Date();
+    const matchedIds: string[] = [];
     const adjusted: Array<{ sku: string; systemQty: number; physicalQty: number; variance: number; value: number; before: number; after: number; negativeAfter: boolean }> = [];
     for (const l of lines) {
       if (!l.productId || !l.countedAt) continue;
       const variance = Number((Number(l.physicalQty) - Number(l.systemQty)).toFixed(4));
       if (variance === 0) {
-        await tx.update(wmsOpnameLine).set({ postedVariance: 0, postedValue: 0, postedRate: null, postedAt: now }).where(eq(wmsOpnameLine.id, l.id));
+        matchedIds.push(l.id);
         continue;
       }
       const [prod] = await tx.select().from(wmsProduct).where(eq(wmsProduct.id, l.productId)).limit(1);
@@ -5448,6 +5449,12 @@ async function finalizeWmsOpnameTx(
         .where(eq(wmsOpnameLine.id, l.id));
       const after = Number((before + variance).toFixed(4));
       adjusted.push({ sku: prod?.sku ?? "", systemQty: Number(l.systemQty), physicalQty: Number(l.physicalQty), variance, value, before, after, negativeAfter: after < 0 });
+    }
+    // Baris sesuai sudah dikunci bersama sesi. Tidak ada mutasi stok untuk baris ini.
+    for (let i = 0; i < matchedIds.length; i += 1000) {
+      await tx.update(wmsOpnameLine)
+        .set({ postedVariance: 0, postedValue: 0, postedRate: null, postedAt: now })
+        .where(and(eq(wmsOpnameLine.opnameId, id), inArray(wmsOpnameLine.id, matchedIds.slice(i, i + 1000))));
     }
     const [updated] = await tx
       .update(wmsStockOpname)

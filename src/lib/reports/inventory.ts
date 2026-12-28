@@ -3,7 +3,8 @@
 // mutasi periode (sama dengan stok gudang saat ini bila periode s/d hari ini).
 import { businessDateKey } from "@/lib/business-date";
 import { loadBusinessDayPolicy } from "@/lib/business-date-policy";
-import { and, eq, gte, lt, sql } from "drizzle-orm";
+import { legacyOpnameValues } from "@/lib/wms-loss";
+import { and, eq, gte, isNotNull, lt, sql } from "drizzle-orm";
 
 import { getDb } from "@/db";
 import { wmsCategory, wmsOpnameLine, wmsProduct, wmsStockMovement, wmsStockOpname, wmsWarehouse } from "@/db/schema";
@@ -209,28 +210,39 @@ export async function buildInventoryReport(input: {
   const opnameRows = await db
     .select({
       doc: wmsStockOpname.doc,
-      createdAt: wmsStockOpname.createdAt,
-      status: wmsStockOpname.status,
+      approvedAt: wmsStockOpname.approvedAt,
+      postedValue: wmsOpnameLine.postedValue,
+      postedVariance: wmsOpnameLine.postedVariance,
       warehouse: wmsWarehouse.name,
       productId: wmsOpnameLine.productId,
       systemQty: wmsOpnameLine.systemQty,
       physicalQty: wmsOpnameLine.physicalQty,
-      countedAt: wmsOpnameLine.countedAt,
     })
     .from(wmsOpnameLine)
     .innerJoin(wmsStockOpname, eq(wmsStockOpname.id, wmsOpnameLine.opnameId))
     .leftJoin(wmsWarehouse, eq(wmsWarehouse.id, wmsStockOpname.warehouseId))
-    .where(and(gte(wmsStockOpname.createdAt, start), lt(wmsStockOpname.createdAt, end)));
+    .where(and(
+      eq(wmsStockOpname.status, "completed"),
+      isNotNull(wmsOpnameLine.countedAt),
+      gte(wmsStockOpname.approvedAt, start),
+      lt(wmsStockOpname.approvedAt, end),
+    ));
+  const legacy = await legacyOpnameValues(opnameRows.filter(row => row.postedValue === null).map(row => row.doc));
+  let estimates = 0;
   const opnameTable: ReportRow[] = [];
   for (const row of opnameRows) {
-    if (!row.productId || !productIds.has(row.productId)) continue;
+    if (!row.approvedAt || !row.productId || !productIds.has(row.productId)) continue;
     const product = productById.get(row.productId)!;
-    const variance = round4(Number(row.physicalQty) - Number(row.systemQty));
-    if (variance === 0 && !row.countedAt) continue;
+    const variance = round4(row.postedVariance === null
+      ? Number(row.physicalQty) - Number(row.systemQty) : Number(row.postedVariance));
+    const posted = row.postedValue === null
+      ? (variance === 0 ? 0 : legacy.get(`${row.doc} · opname|${row.productId}`))
+      : Number(row.postedValue);
+    if (posted === undefined) estimates++;
     opnameTable.push({
-      date: businessDateKey(row.createdAt, businessDay),
+      date: businessDateKey(row.approvedAt, businessDay),
       doc: row.doc,
-      status: row.status === "completed" ? "Final" : "Draft",
+      status: "Final",
       warehouse: row.warehouse ?? "-",
       sku: product.sku,
       name: product.name,
@@ -238,7 +250,7 @@ export async function buildInventoryReport(input: {
       system: round4(Number(row.systemQty)),
       physical: round4(Number(row.physicalQty)),
       variance,
-      varianceValue: Math.round(variance * product.hpp),
+      varianceValue: Math.round(posted ?? variance * product.hpp),
     });
   }
 
@@ -306,6 +318,8 @@ export async function buildInventoryReport(input: {
       { title: "Mutasi stok", columns: detailColumns, rows: detailRows },
     ],
     notes: [
+      "Opname final mengikuti tanggal persetujuan dan nilai saat stok disesuaikan.",
+      ...(estimates ? [`${estimates} baris opname lama tanpa nilai historis memakai estimasi HPP saat ini.`] : []),
       "Sumber: ledger gudang WMS (semua ruang). Stok awal = saldo mutasi sebelum periode.",
       "Masuk = pembelian + hasil produksi + lainnya (pembatalan penerimaan mengurangi Masuk). Keluar = pemakaian resep penjualan (neto retur void/refund) + waste.",
       "Mutasi antar ruang bernilai nol bila dilihat untuk seluruh gudang.",

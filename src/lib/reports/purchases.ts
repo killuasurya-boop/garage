@@ -19,6 +19,7 @@ import {
   wmsProduct,
   wmsReceiving,
   wmsReceivingItem,
+  wmsSupplierBill,
 } from "@/db/schema";
 import { PURCHASE_CATEGORY, purchaseAreaOf } from "@/lib/finance-purchases";
 import { formatRupiah, periodLabelFor, sumRows, type ReportColumn, type ReportDoc, type ReportRow } from "@/lib/report-engine";
@@ -62,6 +63,7 @@ export async function listPurchaseLines(range: ReportRange): Promise<PurchaseLin
       supplier: wmsReceiving.supplier,
       additionalCost: wmsReceiving.additionalCost,
       paymentMethod: wmsReceiving.paymentMethod,
+      billStatus: wmsSupplierBill.status,
       receivedDate: sql<string>`to_char(${receivedKey}, 'YYYY-MM-DD')`,
       sku: wmsProduct.sku,
       name: wmsProduct.name,
@@ -77,6 +79,7 @@ export async function listPurchaseLines(range: ReportRange): Promise<PurchaseLin
     })
     .from(wmsReceivingItem)
     .innerJoin(wmsReceiving, eq(wmsReceiving.id, wmsReceivingItem.receivingId))
+    .leftJoin(wmsSupplierBill, eq(wmsSupplierBill.receivingId, wmsReceiving.id))
     .leftJoin(wmsProduct, eq(wmsProduct.id, wmsReceivingItem.productId))
     .leftJoin(wmsCategory, sql`lower(trim(${wmsCategory.name})) = lower(trim(${wmsProduct.category}))`)
     .where(
@@ -94,6 +97,15 @@ export async function listPurchaseLines(range: ReportRange): Promise<PurchaseLin
     valueByReceiving.set(row.receivingId, (valueByReceiving.get(row.receivingId) ?? 0) + Number(row.receivedQty) * Number(row.hpp));
   }
 
+  const paymentLabel = (row: (typeof wmsRows)[number]) => {
+    if (row.paymentMethod !== "Tempo") return `Lunas · ${row.paymentMethod || "Cash"}`;
+    switch (row.billStatus) {
+      case "paid": return "Lunas · Tempo";
+      case "partial": return "Dibayar sebagian · Tempo";
+      case "unpaid": return "Belum dibayar · Tempo";
+      default: return "Periksa tagihan · Tempo";
+    }
+  };
   const lines: PurchaseLine[] = [];
   for (const row of accepted) {
     const qty = Number(row.receivedQty);
@@ -117,7 +129,7 @@ export async function listPurchaseLines(range: ReportRange): Promise<PurchaseLin
       extraCost: share,
       total: value + share,
       area: purchaseAreaOf(row.area),
-      paymentStatus: `Lunas · ${row.paymentMethod || "Cash"}`,
+      paymentStatus: paymentLabel(row),
     });
   }
   // Biaya tambahan tanpa nilai barang → dicatat ke Belanja Umum (sama dengan posting).
@@ -139,7 +151,7 @@ export async function listPurchaseLines(range: ReportRange): Promise<PurchaseLin
         extraCost: 0,
         total: additional,
         area: "umum",
-        paymentStatus: `Lunas · ${row.paymentMethod || "Cash"}`,
+        paymentStatus: paymentLabel(row),
       });
     }
   }
@@ -260,12 +272,12 @@ export async function buildPurchaseReport(input: {
     const s = bySupplier.get(line.supplier) ?? { supplier: line.supplier, docs: new Set<string>(), lines: 0, total: 0 };
     s.docs.add(line.doc);
     s.lines += 1;
-    s.total += line.total;
+    s.total += Math.round(line.total);
     bySupplier.set(line.supplier, s);
     const d = byDate.get(line.date) ?? { date: line.date, docs: new Set<string>(), lines: 0, total: 0 };
     d.docs.add(line.doc);
     d.lines += 1;
-    d.total += line.total;
+    d.total += Math.round(line.total);
     byDate.set(line.date, d);
   }
   const recapColumns = (first: ReportColumn): ReportColumn[] => [
@@ -306,7 +318,7 @@ export async function buildPurchaseReport(input: {
     "Sumber: penerimaan gudang (status selesai) per tanggal barang diterima + Barang Masuk Supplier untuk bahan non-gudang.",
     "Divisi per baris mengikuti area kategori bahan (Bar / Dapur = Kitchen / Umum).",
     "Harga satuan dalam satuan beli bila diisi saat penerimaan; biaya tambahan dibagi proporsional nilai barang.",
-    "Semua belanja bahan dibayar langsung (tidak ada hutang supplier).",
+    "Status tempo mengikuti tagihan supplier saat laporan dibuat. Pembayaran yang belum diverifikasi belum dihitung.",
   ];
   if (Math.abs(recordedForDivision - grand) > detailRows.length + 1) {
     notes.push(

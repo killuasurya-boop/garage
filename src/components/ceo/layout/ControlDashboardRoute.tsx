@@ -17,6 +17,13 @@ export async function ControlDashboardRoute({
     if (session.response.status === 401) {
       redirect(`/login?next=${encodeURIComponent(next)}`);
     }
+    if (session.response.status !== 403) {
+      throw new Error("Pemeriksaan akses sementara gagal. Silakan coba lagi.");
+    }
+    const code = (await session.response.json().catch(() => null))?.error?.code;
+    if (code === "PASSWORD_RESET_REQUIRED") redirect("/account/password?required=1");
+    if (code === "PANITIA_ONLY") redirect("/panitia");
+    if (code === "TWO_FACTOR_REQUIRED" && next !== "/control/2fa") redirect("/control/2fa?enforced=1");
     redirect("/os?module=dashboard");
   }
 

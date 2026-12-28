@@ -6,7 +6,7 @@ import { PartnerHubError } from "@/lib/partner-hub-service";
 export async function partnerRoute<T>(run: () => Promise<T>, okStatus = 200): Promise<Response> {
   try {
     const data = await run();
-    return Response.json({ data }, { status: okStatus });
+    return Response.json({ data }, { status: okStatus, headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     if (error instanceof PartnerHubError) return fail(error.status, error.code, error.message);
     if (error instanceof PartnerOrderError) return fail(409, "PARTNER_ORDER_BLOCKED", error.message);

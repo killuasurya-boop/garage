@@ -7,7 +7,7 @@ import { fail } from "@/lib/api-response";
 import { extractAgentKey, resolveAgentSession } from "@/lib/agent-api-key";
 import { auth } from "@/lib/auth";
 import type { Role } from "@/lib/garage-data";
-import { canHandleMoney, canUseApiAs, MANAGEMENT_ROLES, type Permission } from "@/lib/role-access";
+import { canHandleMoney, canUseApiAs, MANAGEMENT_ROLES, rolePermissions, type Permission } from "@/lib/role-access";
 import { ensureStaffProfileAccessColumns } from "@/lib/staff-profile-schema-compat";
 import { API_PATH_HEADER, needsTwoFactorPolicyCheck } from "@/lib/two-factor-api-gate";
 
@@ -118,11 +118,15 @@ export async function requireGarageSession(allowedRoles?: Role[]) {
       response: fail(403, "ACCOUNT_SUSPENDED", "Akun anda di-suspend oleh admin."),
     };
   }
-  if (row.status === "inactive") {
+  if (row.status !== "active") {
     return {
       data: null,
       response: fail(403, "ACCOUNT_INACTIVE", "Akun anda sudah tidak aktif. Hubungi Owner/Manajer."),
     };
+  }
+
+  if (!Object.prototype.hasOwnProperty.call(rolePermissions, row.role)) {
+    return { data: null, response: fail(403, "FORBIDDEN", "Peran staf belum dikenali. Hubungi pengelola.") };
   }
 
   // Update lastLoginAt sekali per sesi: kalau session lebih baru dari last login,
@@ -201,7 +205,8 @@ export async function requireGarageSession(allowedRoles?: Role[]) {
     try {
       const cookieStore = await cookies();
       const overrideId = cookieStore.get(ACTIVE_OUTLET_COOKIE)?.value;
-      if (overrideId && overrideId !== row.outletId) {
+      // Preferensi lama yang rusak tidak boleh memicu error cast UUID di database.
+      if (overrideId && overrideId !== row.outletId && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(overrideId)) {
         const [override] = await db
           .select({
             id: outlets.id,
@@ -223,7 +228,8 @@ export async function requireGarageSession(allowedRoles?: Role[]) {
         }
       }
     } catch {
-      // Cookie read gagal — fallback ke default outlet dari profile
+      // Jangan proses permintaan di outlet bawaan ketika konteks aktif gagal dibaca.
+      return { data: null, response: fail(503, "OUTLET_CONTEXT_UNAVAILABLE", "Outlet aktif belum dapat diperiksa. Coba lagi.") };
     }
   }
 

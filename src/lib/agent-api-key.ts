@@ -166,7 +166,7 @@ export async function resolveAgentSession(rawKey: string, headers: Headers, allo
     return deny(401, "AGENT_KEY_EXPIRED", "API key agent sudah kedaluwarsa. Buat key baru di Pengaturan → Integrasi.");
   }
   // Pemilik key harus tetap Owner aktif — Owner yang dinonaktifkan mematikan key-nya.
-  if (row.profileRole !== "Owner" || row.profileStatus === "suspended" || row.profileStatus === "inactive") {
+  if (row.profileRole !== "Owner" || row.profileStatus !== "active") {
     return deny(401, "AGENT_KEY_OWNER_INACTIVE", "Pemilik API key bukan Owner aktif lagi.");
   }
   if (await overRateLimit(row.key.id)) {

@@ -10,5 +10,5 @@ export async function GET() {
     return session.response;
   }
 
-  return ok(sessionPayload(session.data));
+  return ok(sessionPayload(session.data), { headers: { "Cache-Control": "private, no-store" } });
 }

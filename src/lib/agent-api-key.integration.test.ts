@@ -119,6 +119,15 @@ describe("API key agent", () => {
     expect(expired.response?.status).toBe(401);
     expect(await expired.response!.json()).toMatchObject({ error: { code: "AGENT_KEY_EXPIRED" } });
 
+    const active = await keys.createAgentKey({ label: "Uji status", scope: "readonly", expiresInDays: 30 }, owner);
+    const { staffProfiles } = t.schema;
+    try {
+      await t.getDb().update(staffProfiles).set({ status: "unknown" }).where(eq(staffProfiles.userId, OWNER));
+      expect((await keys.resolveAgentSession(active.key, req(active.key))).response?.status).toBe(401);
+    } finally {
+      await t.getDb().update(staffProfiles).set({ status: "active" }).where(eq(staffProfiles.userId, OWNER));
+      await keys.revokeAgentKey(active.id, owner);
+    }
     const list = await keys.listAgentKeys();
     expect(list.find((k) => k.id === a.id)?.status).toBe("dicabut");
     expect(list.find((k) => k.id === b.id)?.status).toBe("kedaluwarsa");

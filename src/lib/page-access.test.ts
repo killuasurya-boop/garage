@@ -4,6 +4,8 @@ const mocks = vi.hoisted(() => ({ session: vi.fn(), settings: vi.fn() }));
 vi.mock("@/lib/server-auth", () => ({ requireGarageSession: mocks.session }));
 vi.mock("@/lib/garage-settings-service", () => ({ loadSettingsByKeys: mocks.settings }));
 vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw new Error(`REDIRECT:${url}`); } }));
+vi.mock("@/components/ceo/layout/Layout", () => ({ CeoLayout: () => null }));
+import { ControlDashboardRoute } from "@/components/ceo/layout/ControlDashboardRoute";
 import { requireModulePageAccess } from "@/lib/page-access";
 
 beforeEach(() => { vi.clearAllMocks(); mocks.settings.mockResolvedValue({}); });
@@ -13,6 +15,20 @@ function denied(status: number, code: string) {
 }
 
 describe("staff page login redirects", () => {
+  it("does not redirect to login or dashboard on temporary failures", async () => {
+    denied(503, "OUTLET_CONTEXT_UNAVAILABLE");
+    await expect(requireModulePageAccess("pos")).rejects.toThrow("Pemeriksaan akses sementara gagal");
+    await expect(ControlDashboardRoute({ children: null })).rejects.toThrow("Pemeriksaan akses sementara gagal");
+  });
+  it.each([
+    ["PASSWORD_RESET_REQUIRED", "/account/password?required=1"],
+    ["TWO_FACTOR_REQUIRED", "/control/2fa?enforced=1"],
+    ["PANITIA_ONLY", "/panitia"],
+    ["FORBIDDEN", "/os?module=dashboard"],
+  ])("handles Control Center denial %s", async (code, target) => {
+    denied(403, code);
+    await expect(ControlDashboardRoute({ children: null })).rejects.toThrow("REDIRECT:" + target);
+  });
   it("sends expired sessions to normal login", async () => {
     denied(401, "UNAUTHENTICATED");
     await expect(requireModulePageAccess("pos")).rejects.toThrow("REDIRECT:/login?next=%2Fos%3Fmodule%3Dpos&reason=SESSION_EXPIRED");

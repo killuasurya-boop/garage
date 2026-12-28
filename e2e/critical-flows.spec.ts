@@ -74,8 +74,11 @@ test("2. POS: buka shift, jual tunai uang pas lalu QRIS", async ({ page }, info)
 
   // Transaksi baru — QRIS.
   await sale.getByRole("button", { name: "Transaksi Baru" }).click();
+  await expect(sale.getByLabel("Scan barcode atau cari produk")).toBeFocused();
   await sale.getByRole("button", { name: "Tambah Mineral" }).first().click();
-  await sale.getByRole("radio", { name: "QRIS" }).click();
+  const qris = sale.getByRole("radio", { name: "QRIS" });
+  await qris.click();
+  await expect(qris).toHaveAttribute("aria-checked", "true");
   await sale.getByLabel("Referensi QRIS").fill(`E2E${Date.now().toString().slice(-8)}`);
   await sale.getByRole("button", { name: /QRIS berhasil/ }).click();
   await expect(sale.getByText(/POS-\d+/).first()).toBeVisible({ timeout: 90_000 });

@@ -26,6 +26,33 @@ test("Offline: jual tunai saat koneksi putus, struk OFF, terkirim otomatis saat 
   if (await variant.isVisible().catch(() => false)) await variant.click();
   await expect(page.locator(".pos-v6-bill-tab").first()).toContainText("Pesanan (1)");
 
+  // Empat sinyal kembali ke tab dalam satu putaran event loop. Respons fetch
+  // belum bisa diproses di antara sinyal. Tunggu bila pembacaan awal masih aktif.
+  await expect.poll(async () => page.evaluate(() => {
+    const paths = ["/api/customer/orders", "/api/customer/orders/insights", "/api/tables/live", "/api/kitchen/orders"];
+    const counts = paths.map(() => 0);
+    const original = window.fetch;
+    window.fetch = (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+      const index = paths.indexOf(url.pathname);
+      if (index >= 0 && !url.search && (init?.method ?? "GET") === "GET") counts[index]++;
+      return original.call(window, input, init);
+    };
+    try {
+      for (let i = 0; i < 4; i++) document.dispatchEvent(new Event("visibilitychange"));
+      return counts.join(",");
+    } finally {
+      window.fetch = original;
+    }
+  }), { timeout: 15_000, intervals: [500, 1000, 2000] }).toBe("1,1,1,1");
+
+  // Aksi yang meninggalkan dokumen harus memakai penjaga yang sama dengan Back.
+  const posUrl = page.url();
+  await page.getByRole("button", { name: "Absen kehadiran", exact: true }).first().click();
+  await expect(page.getByTestId("pos-toast")).toContainText("parkir keranjang");
+  await expect(page).toHaveURL(posUrl);
+  await expect(page.locator(".pos-v6-bill-tab").first()).toContainText("Pesanan (1)");
+
   // Kiosk Back tidak membuang keranjang. Dua reload sebelum kasir menekan Pulihkan
   // tidak boleh menghilangkan tawaran atau menambah produk dua kali.
   await page.evaluate(() => history.back());

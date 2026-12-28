@@ -165,8 +165,7 @@ export function PosQuickRetail({
     setNotice(null);
     setReceipt(null);
     setAttempt(null);
-    // "Jual lagi": kasir langsung bisa scan produk berikutnya.
-    setFocusTick((tick) => tick + 1);
+    // Input dipasang lagi dengan autoFocus. Fokus tertunda hanya untuk clearCart.
   }
 
   function addLine(item: MenuItem, variantId: string) {

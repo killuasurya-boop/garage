@@ -1040,6 +1040,9 @@ function GarageWorkspace({
   const showDesktopSidebar = !isPosMode;
   const themeLabel = getPreset(activeOsTheme.presetId).label;
   const canGoBackToRoleHome = safeActiveModule !== roleHomeModule;
+  function openStaffPage(path: "/absen" | "/account/pin") {
+    if (posGuard.current?.() !== false) window.location.assign(path);
+  }
   function goBack() {
     if (currentRole === "Kasir") {
       handleModuleChange(roleHomeModule);
@@ -1277,7 +1280,7 @@ function GarageWorkspace({
                     type="button"
                     variant="outline"
                     className="garage-press h-11 shrink-0 gap-2 border-[#f5a742]/50 bg-[#f5a742]/12 px-3 text-xs text-[#ffe9c7] hover:bg-[#f5a742]/20"
-                    onClick={() => window.location.assign("/absen")}
+                    onClick={() => openStaffPage("/absen")}
                     aria-label="Absen kehadiran"
                     title="Absen kehadiran"
                   >
@@ -1322,7 +1325,7 @@ function GarageWorkspace({
                     <DropdownMenuLabel>Aksi cepat</DropdownMenuLabel>
                     <DropdownMenuSeparator />
                     {canAccessModuleAs(data.me, "absensi-v2") && (
-                      <DropdownMenuItem onClick={() => window.location.assign("/absen")}>
+                      <DropdownMenuItem onClick={() => openStaffPage("/absen")}>
                         <Fingerprint className="mr-2 size-4" />
                         Absen kehadiran
                       </DropdownMenuItem>
@@ -1343,7 +1346,7 @@ function GarageWorkspace({
                       </DropdownMenuItem>
                     )}
                     {(data.me.role === "Owner" || data.me.role === "Manajer") && (
-                      <DropdownMenuItem onClick={() => window.location.assign("/account/pin")}>
+                      <DropdownMenuItem onClick={() => openStaffPage("/account/pin")}>
                         <KeyRound className="mr-2 size-4" />
                         PIN persetujuan
                       </DropdownMenuItem>

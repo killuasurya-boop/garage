@@ -76,7 +76,7 @@ import {
   wibDayStart,
   type PartnerTicketAction,
 } from "@/lib/partner-hub-rules";
-import { partnerDebtAging } from "@/lib/partner-debt-aging";
+import { partnerDebtAging, type PartnerDebtInput } from "@/lib/partner-debt-aging";
 import {
   defaultApprovedSellPrice,
   partnerHealthAlerts,
@@ -1855,7 +1855,10 @@ type FinanceLine = {
  * Status efektif baris untuk keuangan. Bukti siap yang tersimpan di baris mitra (`readyAt` / `fulfilledQty`) menang atas
  * status tiket: void/batal SETELAH mitra menyiapkan tidak menghapus kewajiban (DEC-03), hanya penjualannya yang void.
  */
-function effectiveLine(row: { line: typeof partnerOrderLines.$inferSelect; ticketStatus: string | null; orderStatus: string | null }) {
+type EffectiveLineFields = Pick<typeof partnerOrderLines.$inferSelect,
+  "status" | "cancelledQty" | "fulfilledQty" | "readyAt" | "qty">;
+
+function effectiveLine<T extends EffectiveLineFields>(row: { line: T; ticketStatus: string | null; orderStatus: string | null }) {
   const ts = row.ticketStatus;
   let status = row.line.status;
   let cancelledQty = row.line.cancelledQty;
@@ -2126,46 +2129,61 @@ export async function partnerFinanceSummary(partnerId: string, outletId: string,
  * `partner-debt-aging.ts`. Lihat balik 120 hari (baris lebih tua dari itu sudah di luar kebiasaan setoran harian).
  */
 export async function partnerDebtAgingForOutlet(outletId: string, now = new Date()) {
-  const db = getDb();
   const from = new Date(now.getTime() - 120 * 86_400_000);
-  const partnerRows = await db
-    .select({ id: partners.id, name: partners.name, code: partners.code })
-    .from(partners)
-    .where(eq(partners.outletId, outletId));
-  const open = await db
-    .select()
-    .from(partnerSettlements)
-    .where(and(eq(partnerSettlements.outletId, outletId), inArray(partnerSettlements.status, ["draft", "submitted", "approved", "partially_paid"])));
-  const inputs = await Promise.all(
-    partnerRows.map(async (partner) => {
-      const lines = (await partnerFinanceLines(partner.id, outletId, from, now)).filter((line) => !line.settlementNo && isPayableLineStatus(line.status));
-      // Penyesuaian kewajiban yang disetujui (refund/koreksi) yang belum masuk setoran aktif — predikat SAMA dengan
-      // `createPartnerSettlement`: dihitung sebagai baris sendiri, dengan atau tanpa baris order (review #303).
-      const adjustments = await db
-        .select({ createdAt: partnerAdjustments.createdAt, liabilityDelta: partnerAdjustments.liabilityDelta })
-        .from(partnerAdjustments)
-        .where(
-          and(
-            eq(partnerAdjustments.partnerId, partner.id),
-            eq(partnerAdjustments.status, "approved"),
-            lt(partnerAdjustments.createdAt, now),
-            sql`not exists (select 1 from ${partnerSettlementLines} sl where sl.adjustment_id = ${partnerAdjustments.id} and sl.active_line_key is not null)`,
-          ),
-        );
-      return {
-        partnerId: partner.id,
-        partnerName: partner.name,
-        partnerCode: partner.code,
-        unsettled: [
-          ...lines.map((line) => ({ createdAt: new Date(line.createdAt).toISOString(), liability: partnerLineFinance(line).liability })),
-          ...adjustments.filter((adj) => adj.liabilityDelta !== 0).map((adj) => ({ createdAt: adj.createdAt.toISOString(), liability: adj.liabilityDelta })),
-        ],
-        openSettlements: open
-          .filter((s) => s.partnerId === partner.id)
-          .map((s) => ({ settlementNo: s.settlementNo, status: s.status, periodFrom: s.periodFrom.toISOString(), outstanding: s.liabilityTotal - s.paidAmount })),
-      };
-    }),
-  );
+  // Satu snapshot agar setoran yang dibuat saat pembacaan tidak terhitung dua kali.
+  const inputs = await getDb().transaction(async (db) => {
+    const partnersHere = await db.select({ id: partners.id, name: partners.name, code: partners.code })
+      .from(partners).where(eq(partners.outletId, outletId));
+    const groups = new Map<string, PartnerDebtInput>();
+    for (const p of partnersHere) {
+      groups.set(p.id, { partnerId: p.id, partnerName: p.name, partnerCode: p.code, unsettled: [], openSettlements: [] });
+    }
+    if (!groups.size) return [];
+
+    const open = await db.select({
+      partnerId: partnerSettlements.partnerId, settlementNo: partnerSettlements.settlementNo,
+      status: partnerSettlements.status, periodFrom: partnerSettlements.periodFrom,
+      liabilityTotal: partnerSettlements.liabilityTotal, paidAmount: partnerSettlements.paidAmount,
+    }).from(partnerSettlements).where(and(eq(partnerSettlements.outletId, outletId),
+      inArray(partnerSettlements.status, ["draft", "submitted", "approved", "partially_paid"])));
+    for (const s of open) {
+      groups.get(s.partnerId)?.openSettlements.push({
+        settlementNo: s.settlementNo, status: s.status, periodFrom: s.periodFrom.toISOString(),
+        outstanding: s.liabilityTotal - s.paidAmount,
+      });
+    }
+
+    // Filter baris aktif di DB tanpa memuat nama pelanggan atau daftar ID per mitra.
+    const line = partnerOrderLines;
+    const rows = await db.select({
+      line: { partnerId: line.partnerId, createdAt: line.createdAt, status: line.status, qty: line.qty,
+        fulfilledQty: line.fulfilledQty, cancelledQty: line.cancelledQty, readyAt: line.readyAt,
+        unitCost: line.unitCost, unitPrice: line.unitPrice },
+      ticketStatus: kitchenTickets.status, orderStatus: orders.status,
+    }).from(line)
+      .leftJoin(kitchenTickets, eq(line.ticketId, kitchenTickets.id))
+      .leftJoin(orders, eq(line.orderId, orders.id))
+      .where(and(eq(line.outletId, outletId), gte(line.createdAt, from), lt(line.createdAt, now),
+        sql`not exists (select 1 from ${partnerSettlementLines} sl where sl.order_line_id = ${line.id} and sl.active_line_key is not null)`));
+    for (const row of rows) {
+      const item = effectiveLine(row);
+      if (isPayableLineStatus(item.status)) {
+        groups.get(item.partnerId)?.unsettled.push({ createdAt: item.createdAt.toISOString(), liability: partnerLineFinance(item).liability });
+      }
+    }
+
+    // Koreksi yang disetujui tetap berlaku walau tanpa order dalam jendela 120 hari.
+    const adjustments = await db.select({
+      partnerId: partnerAdjustments.partnerId, createdAt: partnerAdjustments.createdAt, delta: partnerAdjustments.liabilityDelta,
+    }).from(partnerAdjustments).where(and(
+      eq(partnerAdjustments.outletId, outletId), eq(partnerAdjustments.status, "approved"), lt(partnerAdjustments.createdAt, now),
+      sql`not exists (select 1 from ${partnerSettlementLines} sl where sl.adjustment_id = ${partnerAdjustments.id} and sl.active_line_key is not null)`,
+    ));
+    for (const adj of adjustments) {
+      if (adj.delta) groups.get(adj.partnerId)?.unsettled.push({ createdAt: adj.createdAt.toISOString(), liability: adj.delta });
+    }
+    return [...groups.values()];
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
   return { asOf: now.toISOString(), ...partnerDebtAging(inputs, now) };
 }
 

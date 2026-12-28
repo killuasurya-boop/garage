@@ -65,14 +65,15 @@ export async function generateOwnerReportPdf(
       let y = 140;
 
       // ── HEADLINE ──
-      doc.rect(left, y, width, 44).fill(LIGHT_BG);
-      doc.rect(left, y, 4, 44).fill(ACCENT);
+      const headlineHeight = Math.max(44, doc.font("Helvetica").fontSize(9).heightOfString(data.headline, { width: width - 28 }) + 16);
+      doc.rect(left, y, width, headlineHeight).fill(LIGHT_BG);
+      doc.rect(left, y, 4, headlineHeight).fill(ACCENT);
       doc
         .font("Helvetica")
         .fontSize(9)
         .fillColor(DARK)
         .text(data.headline, left + 14, y + 8, { width: width - 28 });
-      y += 60;
+      y += headlineHeight + 16;
 
       // helper: section title
       const section = (title: string) => {
@@ -96,28 +97,25 @@ export async function generateOwnerReportPdf(
       };
 
       // ── P&L RINGKAS ──
-      section("Profit & Loss Harian");
-      const pnlRows: Array<[string, string, string?]> = [
-        ["Revenue (order lunas)", idr.format(data.pnl.revenue)],
-        ["Jumlah order", `${data.pnl.orderCount}`],
-        ["Rata-rata / order", idr.format(data.pnl.avgOrderValue)],
-        ["Pengeluaran", `- ${idr.format(data.pnl.expenses)}`],
-        [
-          "Net harian",
-          idr.format(data.pnl.net),
-          data.pnl.net < 0 ? "danger" : undefined,
-        ],
+      section(`Laba rugi harian - semua outlet - ${data.pnl.status}`);
+      const pnlRows: Array<[string, string]> = [
+        ["Jumlah order", String(data.pnl.orderCount)],
+        ["Rata-rata bersih per order", idr.format(data.pnl.avgOrderValue)],
+        ...data.pnl.rows.map(([label, amount]): [string, string] => [label, idr.format(amount)]),
       ];
-      for (const [label, value, flag] of pnlRows) {
+      if (data.partnerBalance !== null) {
+        pnlRows.push(["Sisa setoran disetujui - outlet aktif, semua periode", idr.format(data.partnerBalance)]);
+      }
+      for (const [label, value] of pnlRows) {
         doc
           .font("Helvetica")
           .fontSize(10)
           .fillColor(MUTED)
           .text(label, left + 4, y, { width: 280, continued: false });
         doc
-          .font(label === "Net harian" ? "Helvetica-Bold" : "Helvetica")
+          .font(label === "Laba bersih" ? "Helvetica-Bold" : "Helvetica")
           .fontSize(10)
-          .fillColor(flag === "danger" ? DANGER : DARK)
+          .fillColor(label === "Laba bersih" && data.pnl.net < 0 ? DANGER : DARK)
           .text(value, left + 290, y, { width: width - 290, align: "right" });
         y += 18;
       }

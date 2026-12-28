@@ -5,6 +5,7 @@ import {
 } from "@/lib/garage-owner-report";
 import { generateOwnerReportPdf } from "@/lib/garage-owner-report-pdf";
 import { generateOwnerReportXlsx } from "@/lib/garage-owner-report-xlsx";
+import { canUseApiAs } from "@/lib/role-access";
 import { requirePermission } from "@/lib/server-auth";
 
 export const runtime = "nodejs";
@@ -14,6 +15,10 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const session = await requirePermission("dashboard:read");
   if (session.response) return session.response;
+
+  if (!canUseApiAs(session.data.profile, "finance:read")) {
+    return fail(403, "FORBIDDEN", "Akses keuangan diperlukan.");
+  }
 
   const url = new URL(request.url);
   const format = (url.searchParams.get("format") ?? "pdf").toLowerCase();
@@ -27,7 +32,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const data = await getOwnerReportData(dateText);
+    const data = await getOwnerReportData(dateText, session.data.profile.outlet.id);
 
     if (format === "xlsx") {
       const buffer = await generateOwnerReportXlsx(data);

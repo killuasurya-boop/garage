@@ -25,6 +25,7 @@ import type { ModuleId, Role } from "@/lib/garage-data";
 // ─── Aggregate snapshot — reuse semua endpoint existing, no new API ───
 
 type FinanceOverview = {
+  partnerBalance?: number | null;
   today: {
     revenue: number;
     expense: number;
@@ -34,7 +35,11 @@ type FinanceOverview = {
     orderCount: number;
     cashCollected: number;
     nonCashCollected: number;
-    netSales?: number;
+    grossSales?: number;
+    discount?: number;
+    refund?: number;
+    salesCount?: number;
+    netSales: number;
     cogs?: number;
     cogsPartner?: number;
     otherIncome?: number;
@@ -45,7 +50,7 @@ type FinanceOverview = {
   };
   // P&L bulan berjalan (month-to-date) — untuk tile omzet bulanan.
   profitLoss?: {
-    grossRevenue: number;
+    netRevenue: number;
     netProfit: number;
   };
   financeGuard?: {
@@ -125,7 +130,7 @@ const compactCurrency = (value: number) => {
 
 const time = new Intl.DateTimeFormat("id-ID", { timeStyle: "short" });
 
-const sumLines = (lines?: Array<{ amount: number }>) => (lines ?? []).reduce((sum, line) => sum + line.amount, 0);
+
 
 export function DashboardOwnerSnapshot({
   role,
@@ -396,18 +401,18 @@ export function DashboardOwnerSnapshot({
       {/* KPI Grid */}
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         <SnapshotCard
-          label="Omzet Hari Ini"
-          value={data.finance ? currency.format(data.finance.today.revenue) : "—"}
-          sub={data.finance ? `${data.finance.today.orderCount} pesanan lunas` : "Data belum tersedia"}
+          label="Omzet Bersih Hari Ini"
+          value={data.finance ? currency.format(data.finance.today.netSales) : "—"}
+          sub={data.finance ? `${data.finance.today.salesCount ?? data.finance.today.orderCount} pesanan lunas` : "Data belum tersedia"}
           icon={<DollarSign className="size-4" />}
-          tone={(data.finance?.today.revenue ?? 0) > 0 ? "good" : "muted"}
+          tone={(data.finance?.today.netSales ?? 0) > 0 ? "good" : "muted"}
         />
         <SnapshotCard
-          label="Omzet Bulan Ini"
-          value={data.finance?.profitLoss ? currency.format(data.finance.profitLoss.grossRevenue) : "—"}
+          label="Omzet Bersih Bulan Ini"
+          value={data.finance?.profitLoss && Number.isFinite(data.finance.profitLoss.netRevenue) ? currency.format(data.finance.profitLoss.netRevenue) : "—"}
           sub={data.finance?.profitLoss ? `Laba bersih ${currency.format(data.finance.profitLoss.netProfit)}` : "Data belum tersedia"}
           icon={<DollarSign className="size-4" />}
-          tone={(data.finance?.profitLoss?.grossRevenue ?? 0) > 0 ? "good" : "muted"}
+          tone={(data.finance?.profitLoss?.netRevenue ?? 0) > 0 ? "good" : "muted"}
         />
         <SnapshotCard
           label="Finance Guard"
@@ -469,7 +474,7 @@ export function DashboardOwnerSnapshot({
         />
       </div>
 
-      {data.finance?.today.costLines ? <ProfitBreakdown today={data.finance.today} /> : null}
+      {data.finance?.today.costLines ? <ProfitBreakdown today={data.finance.today} partnerBalance={data.finance.partnerBalance} /> : null}
 
       {data.capital && data.capital.initialCapital > 0 ? <CapitalRecoveryStrip capital={data.capital} /> : null}
 
@@ -613,7 +618,7 @@ export function DashboardOwnerSnapshot({
         <QuickLink
           icon={<DollarSign className="size-4" />}
           label="Finance"
-          sub={data.finance ? compactCurrency(data.finance.today.revenue) : "—"}
+          sub={data.finance ? compactCurrency(data.finance.today.netSales) : "—"}
           onClick={() => onNavigateModule?.("finance")}
         />
         <QuickLink
@@ -677,13 +682,13 @@ function SnapshotCard({
 }
 
 /** Rincian profit bersih hari ini: omzet bersih − belanja bahan − biaya tetap & lain. */
-function ProfitBreakdown({ today }: { today: FinanceOverview["today"] }) {
+function ProfitBreakdown({ today, partnerBalance }: { today: FinanceOverview["today"]; partnerBalance?: number | null }) {
   const lines = today.costLines ?? [];
   const netSales = today.netSales ?? 0;
   const cogs = today.cogs ?? 0;
   const purchaseMode = (today.cogsBasis ?? "purchase") === "purchase";
   const purchases = today.purchases ?? { bar: 0, dapur: 0, umum: 0 };
-  const totalCost = sumLines(lines) + cogs;
+  const totalCost = today.expense;
   const partner = today.cogsPartner ?? 0;
   const other = today.otherIncome ?? 0;
   const materialRows = purchaseMode
@@ -716,6 +721,11 @@ function ProfitBreakdown({ today }: { today: FinanceOverview["today"] }) {
           Total biaya hari ini <span className="font-semibold text-[#ffd79a]">{currency.format(totalCost)}</span>
         </p>
       </div>
+      {[today.grossSales, today.discount, today.refund].every(Number.isFinite) && (
+        <p className="mt-2 text-xs text-[#c9c9d1]">
+          Semua outlet · Omzet bruto {currency.format(today.grossSales!)} − diskon {currency.format(today.discount!)} − refund {currency.format(today.refund!)}
+        </p>
+      )}
       <dl className="mt-2 grid gap-x-6 gap-y-1 sm:grid-cols-2">
         {rows.map((row) => (
           <div key={row.label} className="flex items-baseline justify-between gap-3 border-b border-[#26262d] py-1 text-xs">
@@ -745,12 +755,15 @@ function ProfitBreakdown({ today }: { today: FinanceOverview["today"] }) {
           </span>
         </div>
       ) : null}
-      {purchaseMode ? (
-        <p className="mt-1 text-[11px] text-[#a6a6b0]">
-          Belanja bahan mengikuti penerimaan gudang. Setoran bank tidak menambah laba. Upah memakai upah harian standar bila absensi belum
-          mencatat upah aktual.
-        </p>
-      ) : null}
+      <p className="mt-1 text-[11px] text-[#a6a6b0]">
+        {purchaseMode ? "Belanja bahan mengikuti penerimaan gudang." : "HPP bahan mengikuti resep dan susut."}{" "}
+        Upah dapat memakai tarif standar. Setoran bank tidak menambah laba.
+      </p>
+      <p className="mt-2 border-t border-[#34343c] pt-2 text-xs text-[#e3e3eb]">
+        Sisa setoran mitra disetujui · outlet aktif, semua periode{" "}
+        <strong className="text-[#ffd79a]">{partnerBalance != null && Number.isFinite(partnerBalance) ? currency.format(partnerBalance) : "Belum tersedia"}</strong>
+        <span className="block text-[#c9c9d1]">Saldo ini tidak dikurangkan lagi dari laba.</span>
+      </p>
     </section>
   );
 }

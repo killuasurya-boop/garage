@@ -1,12 +1,14 @@
 import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
 
 import { getDb } from "@/db";
-import { businessDateKey, businessDayRange, type BusinessDayPolicy } from "@/lib/business-date";
+import { getDayFigures, loadFinanceConfig } from "@/lib/finance-control";
+import { ownerDailyProfit } from "@/lib/owner-daily-profit";
+import { approvedPartnerBalance } from "@/lib/owner-partner-balance";
+import { CALENDAR_POLICY, businessDateKey, businessDayRange, type BusinessDayPolicy } from "@/lib/business-date";
 import { loadBusinessDayPolicy } from "@/lib/business-date-policy";
 import { isCalendarDateKey } from "@/lib/date-range";
 import {
   employeeAttendances,
-  expenses,
   inventoryItems,
   kitchenTickets,
   orderItems,
@@ -23,7 +25,7 @@ import {
 // Laporan Owner Gabungan — agregasi lintas-modul untuk export PDF/Excel.
 //
 // Berbasis data nyata yang sudah ada di sistem:
-//   - P&L harian: revenue (paid orders) − expenses (recorded/approved) = net
+//   - P&L harian sesuai mesin Keuangan dan periode terkunci.
 //   - Top item terjual (qty + omzet)
 //   - Stok rendah
 //   - Kehadiran staf (proxy labor) — hadir/absen/telat
@@ -37,13 +39,8 @@ export type OwnerReportData = {
   dateText: string;
   generatedAt: string;
   headline: string;
-  pnl: {
-    revenue: number;
-    orderCount: number;
-    expenses: number;
-    net: number;
-    avgOrderValue: number;
-  };
+  pnl: ReturnType<typeof ownerDailyProfit>;
+  partnerBalance: number | null;
   topItems: Array<{
     itemName: string;
     variantLabel: string;
@@ -108,9 +105,12 @@ function idrCompact(n: number): string {
 
 export async function getOwnerReportData(
   dateTextInput?: string,
+  outletId?: string,
 ): Promise<OwnerReportData> {
-  const policy = await loadBusinessDayPolicy();
-  const dateText = dateTextInput || businessDateKey(new Date(), policy);
+  const config = await loadFinanceConfig();
+  const policy = config.businessDay ?? CALENDAR_POLICY;
+  const today = businessDateKey(new Date(), policy);
+  const dateText = dateTextInput || today;
   const range = rangeFor(dateText, policy);
   if (!range) {
     throw new Error("Tanggal harus format YYYY-MM-DD.");
@@ -119,8 +119,8 @@ export async function getOwnerReportData(
   const db = await getDb();
 
   const [
-    revenueRow,
-    expenseRow,
+    [figure],
+    partnerBalance,
     topItemRows,
     lowStockRows,
     activeTicketsRow,
@@ -131,31 +131,8 @@ export async function getOwnerReportData(
     approvals,
     audit,
   ] = await Promise.all([
-    db
-      .select({
-        revenue: sql<number>`COALESCE(SUM(${orders.total}), 0)::int`,
-        orderCount: sql<number>`COUNT(*)::int`,
-      })
-      .from(orders)
-      .where(
-        and(
-          eq(orders.status, "paid"),
-          gte(orders.createdAt, start),
-          lt(orders.createdAt, end),
-        ),
-      ),
-    db
-      .select({
-        total: sql<number>`COALESCE(SUM(${expenses.amount}), 0)::int`,
-      })
-      .from(expenses)
-      .where(
-        and(
-          gte(expenses.expenseDate, start),
-          lt(expenses.expenseDate, end),
-          sql`${expenses.status} IN ('recorded', 'approved', 'paid')`,
-        ),
-      ),
+    getDayFigures(dateText, dateText, config, today, { persist: false }),
+    dateText === today && outletId ? approvedPartnerBalance(outletId) : null,
     db
       .select({
         itemName: orderItems.itemName,
@@ -224,17 +201,15 @@ export async function getOwnerReportData(
       .select({ total: sql<number>`COUNT(*)` })
       .from(staffProfiles)
       .where(sql`${staffProfiles.status} = 'active'`),
-    getFinanceBrief().catch(() => null),
+    dateText === today ? getFinanceBrief().catch(() => null) : null,
     getApprovalStats().catch(() => null),
     getAuditStats().catch(() => null),
   ]);
 
   // P&L
-  const revenue = Number(revenueRow[0]?.revenue ?? 0);
-  const orderCount = Number(revenueRow[0]?.orderCount ?? 0);
-  const expenseTotal = Number(expenseRow[0]?.total ?? 0);
-  const net = revenue - expenseTotal;
-  const avgOrderValue = orderCount > 0 ? Math.round(revenue / orderCount) : 0;
+  if (!figure) throw new Error("Data laba harian tidak tersedia.");
+  const pnl = ownerDailyProfit(figure);
+  const { revenue, orderCount, net } = pnl;
 
   // Kehadiran unik & telat (mirror daily-brief).
   const seen = new Set<string>();
@@ -260,8 +235,8 @@ export async function getOwnerReportData(
 
   // Headline deterministik.
   const points: string[] = [];
-  points.push(`Revenue ${idrCompact(revenue)} (${orderCount} order).`);
-  points.push(`Expense ${idrCompact(expenseTotal)}, net ${idrCompact(net)}.`);
+  points.push(`Omzet bersih ${idrCompact(revenue)} (${orderCount} order).`);
+  points.push(`Laba bersih ${idrCompact(net)}. Upah dapat memakai tarif standar.`);
   if (financeGuard?.level) points.push(`Finance Guard: ${financeGuard.level}.`);
   if (present > 0 || absent > 0) {
     points.push(
@@ -288,7 +263,7 @@ export async function getOwnerReportData(
   const recommendedActions: OwnerReportData["recommendedActions"] = [];
   if (net < 0) {
     recommendedActions.push({
-      label: `Net harian negatif (${idrCompact(net)}) — tinjau pengeluaran`,
+      label: `Laba bersih negatif (${idrCompact(net)}) — tinjau pengeluaran`,
       severity: "danger",
     });
   }
@@ -333,7 +308,8 @@ export async function getOwnerReportData(
     dateText,
     generatedAt: new Date().toISOString(),
     headline,
-    pnl: { revenue, orderCount, expenses: expenseTotal, net, avgOrderValue },
+    pnl,
+    partnerBalance,
     topItems: topItemRows.map((r) => ({
       itemName: r.itemName,
       variantLabel: r.variantLabel,

@@ -4286,6 +4286,10 @@ export async function getFinanceOverview() {
       grossProfit: dailyGrossProfit,
       netProfit: dailyNetProfit,
       // Rincian laba hari ini: penjualan bersih − HPP − tiap baris biaya = net profit.
+      grossSales: engine.today.grossSales,
+      discount: engine.today.discount,
+      refund: engine.today.refund,
+      salesCount: engine.today.orderCount,
       netSales: engine.today.netSales,
       cogs: dailyCogs,
       cogsPartner: engine.today.cogsPartner,

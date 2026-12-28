@@ -19,13 +19,17 @@ export async function generateOwnerReportXlsx(
   sum.addRow(["Dibuat", new Date(data.generatedAt).toLocaleString("id-ID")]);
   sum.addRow([]);
   sum.addRow(["Headline", data.headline]);
-  sum.addRow([]);
-  sum.addRow(["PROFIT & LOSS"]);
-  sum.addRow(["Revenue (order lunas)", data.pnl.revenue]);
+  sum.addRow(["Laba rugi harian - semua outlet", data.pnl.status]);
   sum.addRow(["Jumlah order", data.pnl.orderCount]);
-  sum.addRow(["Rata-rata / order", data.pnl.avgOrderValue]);
-  sum.addRow(["Pengeluaran", data.pnl.expenses]);
-  sum.addRow(["Net harian", data.pnl.net]);
+  sum.addRow(["Rata-rata bersih per order", data.pnl.avgOrderValue]);
+  for (const [label, amount] of data.pnl.rows) {
+    const row = sum.addRow([label, amount]);
+    row.getCell(2).numFmt = '"Rp" #,##0;[Red]-"Rp" #,##0';
+    if (label === "Laba bersih") row.font = { bold: true };
+  }
+  if (data.partnerBalance !== null) {
+    sum.addRow(["Sisa setoran disetujui - outlet aktif, semua periode", data.partnerBalance]);
+  }
   sum.addRow([]);
   sum.addRow(["KEHADIRAN STAF"]);
   sum.addRow(["Hadir", data.attendance.present]);
@@ -44,7 +48,9 @@ export async function generateOwnerReportXlsx(
     sum.addRow(["Brief", data.financeGuard.brief ?? "-"]);
   }
   sum.getRow(1).font = { bold: true, size: 14 };
-  sum.getColumn(1).width = 28;
+  sum.getColumn(1).width = 52;
+  sum.getCell("B5").alignment = { wrapText: true };
+  sum.getRow(5).height = 106;
   sum.getColumn(2).width = 48;
 
   // ── Top Item ──

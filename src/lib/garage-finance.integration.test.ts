@@ -96,6 +96,37 @@ describe("Finance — transaksi kasir teragregasi (DB nyata)", () => {
     expect(Math.abs(shareSum - 100)).toBeLessThanOrEqual(1);
   });
 
+  it("menghubungkan transaksi, laba Owner, PDF, Excel dan saldo mitra outlet", async () => {
+    const { getDb } = await import("@/db");
+    const { partners, partnerSettlements } = await import("@/db/schema");
+    const db = getDb();
+    const [partner] = await db.insert(partners).values({ outletId, name: "Uji", code: "MIT-TEST" }).returning();
+    await db.insert(partnerSettlements).values(["approved", "partially_paid", "draft", "submitted", "cancelled", "disputed", "paid"].map(status => ({
+      outletId, partnerId: partner.id, periodFrom: new Date(), periodTo: new Date(), status,
+      settlementNo: "P-" + status, liabilityTotal: 20_000, paidAmount: status === "partially_paid" ? 4_000 : 0,
+    })));
+    const { approvedPartnerBalance } = await import("@/lib/owner-partner-balance");
+    expect(await approvedPartnerBalance(crypto.randomUUID())).toBe(0);
+    const { getOwnerReportData } = await import("@/lib/garage-owner-report");
+    const { getFinanceOverview } = await import("@/lib/garage-service");
+    const data = await getOwnerReportData(undefined, outletId);
+    const { today } = await getFinanceOverview();
+    expect(data.partnerBalance).toBe(36_000);
+    expect(data.pnl.revenue).toBeGreaterThan(0);
+    expect(data.pnl).toMatchObject({ revenue: today.netSales, net: today.netProfit, expenses: today.expense });
+    const { generateOwnerReportPdf } = await import("@/lib/garage-owner-report-pdf");
+    const { generateOwnerReportXlsx } = await import("@/lib/garage-owner-report-xlsx");
+    expect((await generateOwnerReportPdf(data)).subarray(0, 4).toString()).toBe("%PDF");
+    const Excel = (await import("exceljs")).default;
+    const wb = new Excel.Workbook();
+    await wb.xlsx.load(await generateOwnerReportXlsx(data));
+    const values = new Map();
+    wb.getWorksheet("Ringkasan")!.eachRow(row => values.set(row.getCell(1).value, row.getCell(2).value));
+    expect(values.get("Laba bersih")).toBe(today.netProfit);
+    expect(values.get("Sisa setoran disetujui - outlet aktif, semua periode")).toBe(36_000);
+    expect((await getOwnerReportData("2026-01-02", outletId)).partnerBalance).toBeNull();
+  }, 60_000);
+
   it("kas terpantau: shift terbuka, cash order menambah expectedCash", async () => {
     const summary = await getFinanceSummary({ outletId, openedBy: KASIR });
     expect(summary.cashSession.status).toBe("open");

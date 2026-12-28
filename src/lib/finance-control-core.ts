@@ -185,6 +185,7 @@ export type DayFigure = {
   netProfit: number;
   cashIn: number;
   cashOut: number;
+  capitalOut: number;
   reserveAllocation: number;
   fixedCost: number;
   variableCost: number;
@@ -228,6 +229,7 @@ const NUMERIC_KEYS = [
   "netProfit",
   "cashIn",
   "cashOut",
+  "capitalOut",
   "reserveAllocation",
   "fixedCost",
   "variableCost",
@@ -584,6 +586,7 @@ export function computeDayFigure(raw: DayRaw, config: FinanceConfig): DayFigure 
     netProfit: operatingProfit + otherIncome - nonOperating,
     cashIn: Object.values(raw.payments).reduce((sum, value) => sum + value, 0) + raw.capitalIn + otherIncome,
     cashOut: expenseCashOut + raw.capitalOut,
+    capitalOut: raw.capitalOut,
     reserveAllocation,
     fixedCost: active ? opexAccrued + payrollBudgetDaily(config) : 0,
     // Contribution margin: mode recipe memakai HPP resep saja (susut tidak
@@ -597,6 +600,19 @@ export function computeDayFigure(raw: DayRaw, config: FinanceConfig): DayFigure 
     linkedActual,
     source: "live",
   };
+}
+
+export function operatingFlow(day: Pick<DayFigure, "cashIn" | "cashOut" | "channels" | "capitalOut">) {
+  const capitalIn = day.channels.Modal ?? 0;
+  const cashIn = day.cashIn - capitalIn;
+  const cashOut = day.cashOut - day.capitalOut;
+  return { cashIn, cashOut, netCash: cashIn - cashOut, capitalIn, capitalOut: day.capitalOut };
+}
+
+// Saldo awal sudah mencakup setoran modal sampai dengan tanggal acuannya.
+export function balanceMovement(day: Pick<DayFigure, "date" | "cashIn" | "cashOut" | "channels">, openingKey: string) {
+  if (day.date < openingKey) return 0;
+  return day.cashIn - day.cashOut - (day.date === openingKey ? (day.channels.Modal ?? 0) : 0);
 }
 
 export function sumFigures(figures: DayFigure[]): FigureTotals {

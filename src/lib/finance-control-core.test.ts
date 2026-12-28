@@ -8,6 +8,8 @@ import {
   computeDayFigure,
   computePayrollRecon,
   dayRecoveryValue,
+  operatingFlow,
+  balanceMovement,
   fixedCostDaily,
   resolvePeriod,
   sumFigures,
@@ -283,6 +285,19 @@ describe("computeCapitalRecovery", () => {
     expect(result.avgMonthlyNetProfit).toBeCloseTo(10_000_000, -2);
     expect(result.estimatedPaybackMonths).toBeCloseTo(40, 0);
     expect(result.methodLabel).toBe("Laba bersih");
+  });
+});
+
+describe("Arus kas Owner", () => {
+  it("memisahkan modal dua arah, tanpa mengurangi HPP mitra dua kali", () => {
+    const day = computeDayFigure(raw({ payments: { Cash: 90_000 }, otherIncome: 10_000,
+      capitalIn: 300_000, capitalOut: 50_000, partnerCost: 20_000 }), config);
+    expect(operatingFlow(day)).toEqual({ cashIn: 100_000, cashOut: 20_000, netCash: 80_000, capitalIn: 300_000, capitalOut: 50_000 });
+    expect(balanceMovement(day, day.date)).toBe(30_000);
+    expect(balanceMovement(day, "2026-09-01")).toBe(330_000);
+    expect(balanceMovement(day, "2026-10-01")).toBe(0);
+    const second = computeDayFigure(raw({ capitalOut: 30_000 }), config);
+    expect(operatingFlow(sumFigures([day, second]))).toMatchObject({ netCash: 80_000, capitalOut: 80_000 });
   });
 });
 

@@ -219,7 +219,7 @@ export function FinanceControlDashboard() {
                 footnote={data.pnl.netMarginPct !== null ? `Net margin ${data.pnl.netMarginPct}%` : "Belum ada penjualan"}
               />
               <KpiTile
-                label="Cash"
+                label="Estimasi kas"
                 icon={Banknote}
                 value={data.kpis.cash.value}
                 status={data.kpis.cash.status}
@@ -258,7 +258,7 @@ export function FinanceControlDashboard() {
               <FinanceCard title="Profit Trend" subtitle={data.hourly ? "7 hari terakhir" : data.period.label}>
                 <ProfitTrendChart data={data} />
               </FinanceCard>
-              <FinanceCard title="Cashflow" subtitle={data.hourly ? "7 hari terakhir" : data.period.label}>
+              <FinanceCard title="Arus kas" subtitle={data.period.label}>
                 <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
                   {[
                     ["Kas awal", data.cashflow.opening],
@@ -272,12 +272,19 @@ export function FinanceControlDashboard() {
                     </div>
                   ))}
                 </div>
-                {data.cashflow.capitalIn > 0 ? (
-                  <p className="mb-3 rounded-xl bg-white/[0.04] px-3 py-2 text-xs text-zinc-300">
-                    Cash in termasuk setoran modal {rupiah(data.cashflow.capitalIn)}. Cashflow operasional:{" "}
-                    <span className="font-mono font-bold text-zinc-100">{rupiah(data.cashflow.operatingNet)}</span>.
+                <div className="mb-3 space-y-1 rounded-xl bg-white/[0.04] px-3 py-2 text-xs text-zinc-300">
+                  <p>Arus operasional bersih <strong className="font-mono text-zinc-100">{rupiah(data.cashflow.operatingNet)}</strong></p>
+                  <p>Setoran modal {rupiah(data.cashflow.capitalIn)} · Penarikan modal {rupiah(data.cashflow.capitalOut)}</p>
+                  <p>Perubahan saldo {rupiah(data.cashflow.balanceChange)}</p>
+                  {data.period.fromKey <= data.cashflow.openingDate && (
+                    <p>Saldo mulai {data.cashflow.openingDate}. Setoran modal sampai tanggal ini sudah termasuk dalam acuan awal.</p>
+                  )}
+                  <p className="text-amber-200">
+                    {!data.cashflow.openingCashSet && "Saldo awal belum diisi. "}
+                    Estimasi kas belum memastikan dana yang dapat ditarik. Periksa mutasi bank dan kewajiban yang belum lunas.
                   </p>
-                ) : null}
+                </div>
+                <p className="mb-2 text-xs text-zinc-400">Grafik operasi tanpa modal masuk dan keluar · {data.hourly ? "7 hari terakhir" : data.period.label}</p>
                 <CashflowChart data={data} />
               </FinanceCard>
             </div>

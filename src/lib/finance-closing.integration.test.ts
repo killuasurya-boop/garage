@@ -136,6 +136,10 @@ describe("Daily closing", () => {
       .from(t.schema.financialSnapshots)
       .where((await import("drizzle-orm")).eq(t.schema.financialSnapshots.date, yesterday()));
     expect(snapshot.status).toBe("locked");
+    const [locked] = await control.getDayFigures(yesterday(), yesterday(), await control.loadFinanceConfig(), core.jakartaDateKey());
+    expect(locked.source).toBe("locked");
+    expect(locked.capitalOut).toBe(0);
+    expect(core.operatingFlow(locked).cashOut).toBe(Number(snapshot.cashOut));
     // Laporan Harian Rekening Bersama: ringkasan HPP produk ikut dibekukan di angka closing.
     const [dayClosing] = await t
       .getDb()
@@ -234,6 +238,31 @@ describe("Approval expense 2 tingkat (PRD §46)", () => {
     );
     const decided = await svc.decideApproval(`APP-EXP-${expense.id}`, { status: "approved" }, managerSession());
     expect(decided.status).toBe("approved");
+  });
+});
+
+describe("Rekonsiliasi arus kas", () => {
+  it("penarikan mengurangi saldo, tanpa mengurangi laba, arus operasi atau runway melalui biaya", async () => {
+    const before = await control.getFinanceControlDashboard({ period: "today" });
+    const { capitalTransactions } = t.schema;
+    const { eq } = await import("drizzle-orm");
+    const [tx] = await t.getDb().insert(capitalTransactions).values({
+      txDate: before.todayKey, type: "withdrawal", amount: 250_000, description: "Uji tarik modal",
+    }).returning();
+    try {
+      const after = await control.getFinanceControlDashboard({ period: "today" });
+      expect(after.pnl.netProfit).toBe(before.pnl.netProfit);
+      expect(after.cashflow.capitalOut).toBe(before.cashflow.capitalOut + 250_000);
+      expect(after.cashflow.operatingNet).toBe(before.cashflow.operatingNet);
+      expect(after.cashflow.closing).toBe(before.cashflow.closing - 250_000);
+      expect(after.trend.at(-1).netCash).toBe(after.cashflow.operatingNet);
+      const { buildFinanceReport } = await import("@/lib/finance-reports");
+      const report = await buildFinanceReport({ type: "cashflow", period: "today" });
+      expect(report.tables[0].rows[0].balance).toBe(after.cashflow.closing);
+      expect(report.tables[0].rows[0].net).toBe(after.cashflow.closing - after.cashflow.opening);
+    } finally {
+      await t.getDb().delete(capitalTransactions).where(eq(capitalTransactions.id, tx.id));
+    }
   });
 });
 

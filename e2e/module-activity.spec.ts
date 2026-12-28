@@ -12,7 +12,7 @@ test("Owner: kontrol utama dapat dijangkau di HP, tablet dan desktop", async ({ 
     ["dapur", "/os?module=kitchen", page.getByRole("searchbox", { name: "Cari order, meja, atau nomor antrean" })],
   ] as const;
   for (const [name, path, control] of cases) {
-    for (const width of [1366, 820, 390]) {
+    for (const width of [1366, 820, 390, 1366]) {
       await page.setViewportSize({ width, height: 900 });
       const start = Date.now();
       await page.goto(path, { waitUntil: "domcontentloaded" });

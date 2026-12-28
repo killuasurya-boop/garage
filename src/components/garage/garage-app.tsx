@@ -1,5 +1,6 @@
 "use client";
 
+import { startBadgePolling } from "@/lib/badge-polling";
 import { createLatestRead } from "@/lib/latest-read";
 import { keepIfEqual } from "@/lib/stable-state";
 
@@ -543,18 +544,11 @@ function GarageWorkspace({
   useEffect(() => {
     if (!data?.me) return;
     if (!canAccessModuleAs(data.me, "approvals")) return;
-    const reads = createLatestRead();
-    let deferred = false;
-    const load = async () => {
-      deferred = document.hidden;
-      if (deferred || reads.pending()) return;
-      const request = reads.start(30_000);
-      try {
-        const stats = await garageApi.get<{ pending: number }>(
-          "/api/approvals/stats",
-          { cache: "no-store", signal: request.signal },
-        );
-        if (!request.current()) return;
+    const intervalSec = Math.max(15, Number(data.settings?.approvalPollIntervalSec) || 60);
+    return startBadgePolling(
+      intervalSec * 1000,
+      signal => garageApi.get<{ pending: number }>("/api/approvals/stats", { cache: "no-store", signal }),
+      stats => {
         const nextCount = stats.pending ?? 0;
         const prev = lastPendingApprovalRef.current;
         setPendingApprovalCount(nextCount);
@@ -568,23 +562,8 @@ function GarageWorkspace({
           });
         }
         lastPendingApprovalRef.current = nextCount;
-      } catch {
-        /* silent fail, badge tetap stale */
-      } finally {
-        request.finish();
-      }
-    };
-    void load();
-    // Interval dari Pengaturan → Notifikasi (default 60 dtk, min 15 dtk).
-    const intervalSec = Math.max(15, Number(data.settings?.approvalPollIntervalSec) || 60);
-    const id = window.setInterval(load, intervalSec * 1000);
-    const resume = () => { if (deferred && !document.hidden) void load(); };
-    document.addEventListener("visibilitychange", resume);
-    return () => {
-      document.removeEventListener("visibilitychange", resume);
-      reads.cancel();
-      window.clearInterval(id);
-    };
+      },
+    );
   }, [data?.me, data?.settings?.approvalPollIntervalSec]);
 
   // Badge counter kandidat "Baru" di menu Recruitment — polling 90s.
@@ -592,34 +571,14 @@ function GarageWorkspace({
   useEffect(() => {
     if (!data?.me) return;
     if (!canAccessModuleAs(data.me, "recruitment")) return;
-    const reads = createLatestRead();
-    let deferred = false;
-    const loadRec = async () => {
-      deferred = document.hidden;
-      if (deferred || reads.pending()) return;
-      const request = reads.start(30_000);
-      try {
-        const res = await garageApi.get<{ stats: { byStatus: Record<string, number> } }>(
-          "/api/recruitment/candidates?status=Baru&pageSize=1",
-          { cache: "no-store", signal: request.signal },
-        );
-        if (!request.current()) return;
-        setNewRecruitmentCount(res.stats?.byStatus?.["Baru"] ?? 0);
-      } catch {
-        /* silent fail */
-      } finally {
-        request.finish();
-      }
-    };
-    void loadRec();
-    const id = window.setInterval(loadRec, 90_000);
-    const resume = () => { if (deferred && !document.hidden) void loadRec(); };
-    document.addEventListener("visibilitychange", resume);
-    return () => {
-      document.removeEventListener("visibilitychange", resume);
-      reads.cancel();
-      window.clearInterval(id);
-    };
+    return startBadgePolling(
+      90_000,
+      signal => garageApi.get<{ stats: { byStatus: Record<string, number> } }>(
+        "/api/recruitment/candidates?status=Baru&pageSize=1",
+        { cache: "no-store", signal },
+      ),
+      res => setNewRecruitmentCount(res.stats?.byStatus?.["Baru"] ?? 0),
+    );
   }, [data?.me]);
 
   const loadBootstrap = useCallback(async () => {

@@ -49,7 +49,7 @@ for (const file of files) {
     for (const [name, re] of highConfidenceSecrets) {
       if (re.test(content)) findings.push({ file, issue: name });
     }
-  } catch (error) {
+  } catch {
     findings.push({ file, issue: "could-not-read-file" });
   }
 }

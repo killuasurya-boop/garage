@@ -1,9 +1,11 @@
 "use client";
 
+import { createLatestRead } from "@/lib/latest-read";
+
 // Keuangan Mitra (papan 04) + Settlement (papan 01). Semua angka dari server (snapshot), bukan dihitung di layar.
 // Kasir: lihat, buat draft, ajukan, preview PDF. Owner: setujui. Owner/Manajer: catat & verifikasi transfer.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { BadgeCheck, Eye, FileDown, MessageCircle, Send, Wallet } from "lucide-react";
 
 import { partnerFacingPayoutStatus, partnerSettlementWhatsapp, settlementPayoutState } from "@/lib/partner-hub-rules";
@@ -233,20 +235,20 @@ export function DeskFinance({ role, userId }: { role: string; userId: string }) 
   // Keputusan Owner 15 Nov 2026: semua peran keuangan (termasuk Kasir) melihat HPP mitra & profit Garage.
   const showCost = true;
 
-  const listVersion = useRef(0);
-  const detailVersion = useRef(0);
+  const [listRead] = useState(createLatestRead);
+  const [detailRead] = useState(createLatestRead);
   const [listError, setListError] = useState<string | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
   const validDates = !!from && !!to && from <= to;
 
   function clearSelection() {
-    ++detailVersion.current;
+    detailRead.cancel();
     setSelected(null);
     setDetail(null);
     setDetailError(null);
   }
   function changePeriod(start: string, end: string) {
-    ++listVersion.current;
+    listRead.cancel();
     clearSelection();
     setMessage(null);
     setListError(null);
@@ -259,48 +261,52 @@ export function DeskFinance({ role, userId }: { role: string; userId: string }) 
 
   const load = useCallback(async () => {
     if (!validDates) return;
-    const version = ++listVersion.current;
+    const request = listRead.start();
     setListError(null);
     try {
       const [finance, list] = await Promise.all([
-        api<{ partners: PartnerFinance[] }>(`/api/pos/partner-finance?from=${from}&to=${to}`),
-        api<SettlementRow[]>("/api/finance/partner-settlements"),
+        api<{ partners: PartnerFinance[] }>(`/api/pos/partner-finance?from=${from}&to=${to}`, { signal: request.signal }),
+        api<SettlementRow[]>("/api/finance/partner-settlements", { signal: request.signal }),
       ]);
-      if (version !== listVersion.current) return;
+      if (!request.current()) return;
       if (!Array.isArray(finance?.partners) || !Array.isArray(list)) throw new Error("Data mitra belum tersedia.");
       setData(finance);
       setSettlements(list);
     } catch (error) {
-      if (version !== listVersion.current) return;
+      if (!request.current()) return;
       setData(null);
       setSettlements([]);
       setListError((error as Error).message || "Gagal memuat keuangan mitra.");
+    } finally {
+      request.finish();
     }
-  }, [from, to, validDates]);
+  }, [from, listRead, to, validDates]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void load(), 0);
     return () => {
-      ++listVersion.current;
-      ++detailVersion.current;
+      listRead.cancel();
+      detailRead.cancel();
       window.clearTimeout(timer);
     };
-  }, [load]);
+  }, [detailRead, listRead, load]);
 
   const loadDetail = useCallback(async (id: string) => {
-    const version = ++detailVersion.current;
+    const request = detailRead.start();
     setSelected(id);
     setDetail(null);
     setDetailError(null);
     try {
-      const result = await api<SettlementDetail>(`/api/finance/partner-settlements/${id}`);
-      if (version !== detailVersion.current) return;
+      const result = await api<SettlementDetail>(`/api/finance/partner-settlements/${id}`, { signal: request.signal });
+      if (!request.current()) return;
       if (result?.settlement?.id !== id) throw new Error("Detail tidak cocok dengan settlement yang dipilih.");
       setDetail(result);
     } catch (error) {
-      if (version === detailVersion.current) setDetailError((error as Error).message || "Detail belum tersedia.");
+      if (request.current()) setDetailError((error as Error).message || "Detail belum tersedia.");
+    } finally {
+      request.finish();
     }
-  }, []);
+  }, [detailRead]);
 
   async function run(key: string, fn: () => Promise<unknown>, ok: string) {
     setBusy(key);

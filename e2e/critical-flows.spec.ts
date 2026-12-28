@@ -285,7 +285,14 @@ test("Owner: gangguan keuangan, rekonsiliasi dan rincian laba di HP", async ({ p
   await login(page, "owner@garage.id");
   await page.setViewportSize({ width: 390, height: 844 });
   let mode = "down";
+  let refreshCalls = 0;
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
   await page.route("**/api/finance/overview", async route => {
+    if (mode === "mismatch") {
+      refreshCalls++;
+      await waiting;
+    }
     if (mode === "down") return route.fulfill({ status: 503, json: {} });
     if (mode === "real") return route.continue();
     await route.fulfill({ json: { data: {
@@ -306,8 +313,14 @@ test("Owner: gangguan keuangan, rekonsiliasi dan rincian laba di HP", async ({ p
   await expect(panel.getByText(/Tidak ada peringatan/)).toHaveCount(0);
   mode = "mismatch";
   await refresh.click();
+  await expect.poll(() => refreshCalls).toBe(1);
+  await expect(refresh).toBeDisabled();
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  release();
   await expect(panel.getByText(/Selisih laba dengan rincian/)).toContainText("1.000");
   await expect(panel.getByText("1 settlement non-cash belum final")).toBeVisible();
+  await expect(refresh).toBeEnabled();
+  expect(refreshCalls).toBe(1);
   mode = "match";
   await refresh.click();
   await expect(panel.getByText(/Selisih laba dengan rincian/)).toHaveCount(0);

@@ -279,7 +279,22 @@ describe("Smart Partner Hub — settlement & payout", () => {
     const { wibDayStart } = await import("@/lib/partner-hub-rules");
     const from = wibDayStart(new Date());
     const to = new Date(from.getTime() + 86_400_000);
+    const aging = async () => (await svc.partnerDebtAgingForOutlet(outletId, to)).rows.find(row => row.partnerId === partnerA.id);
+    expect(await aging()).toMatchObject({ unsettledAmount: 38_000, openSettlementAmount: 0, total: 38_000 });
+    expect((await svc.partnerDebtAgingForOutlet(crypto.randomUUID(), to)).rows).toEqual([]);
+    const adjustments = t.schema.partnerAdjustments;
+    const [correction] = await t.getDb().insert(adjustments).values({
+      partnerId: partnerA.id, outletId, kind: "correction", reason: "Koreksi uji saldo", liabilityDelta: -2_000,
+      status: "approved", createdAt: new Date(to.getTime() - 125 * 86_400_000),
+    }).returning();
+    try {
+      expect((await aging())?.total).toBe(36_000);
+    } finally {
+      const { eq: same } = await import("drizzle-orm");
+      await t.getDb().delete(adjustments).where(same(adjustments.id, correction.id));
+    }
     const draft = await svc.createPartnerSettlement({ partnerId: partnerA.id, from, to }, kasir());
+    expect(await aging()).toMatchObject({ unsettledAmount: 0, openSettlementAmount: 38_000, total: 38_000 });
     expect(draft).toMatchObject({ status: "draft", liabilityTotal: 38_000, grossSales: 44_000, garageProfit: 6_000, lineCount: 1 });
     // Hari yang sama masih punya draft → ditolak (bukan draft kedua yang tumpang tindih).
     await expect(svc.createPartnerSettlement({ partnerId: partnerA.id, from, to }, kasir())).rejects.toThrow(/masih punya settlement/);
@@ -302,6 +317,7 @@ describe("Smart Partner Hub — settlement & payout", () => {
     // Daftar settlement membawa transfer yang menunggu verifikasi Owner (label "menunggu verifikasi", bukan terlambat).
     const listed = (await svc.listPartnerSettlements(outletId, partnerA.id)).find((row) => row.settlement.id === draft.id)!;
     expect(listed.pendingAmount).toBe(20_000);
+    expect((await aging())?.total).toBe(38000);
     // Buku kas: catatan Manajer yang belum diverifikasi belum mengurangi saldo bank.
     const ledgerOf = (payoutId: string) => d.select().from(t.schema.cashLedgerEntries).where(eq(t.schema.cashLedgerEntries.sourceId, payoutId));
     const { accountBalance } = await import("@/lib/cash-ledger");
@@ -316,6 +332,7 @@ describe("Smart Partner Hub — settlement & payout", () => {
     await expect(svc.verifyPartnerPayout(first.id, manager())).rejects.toThrow(/Owner/);
     const afterFirst = await svc.verifyPartnerPayout(first.id, owner());
     expect(afterFirst).toMatchObject({ paidAmount: 20_000, status: "partially_paid" });
+    expect((await aging())?.total).toBe(18000);
     // Terverifikasi → satu baris Rekening Jago → luar usaha; saldo Jago di buku kas turun 20.000.
     const jagoRows = await ledgerOf(first.id);
     expect(jagoRows).toHaveLength(1);
@@ -327,6 +344,7 @@ describe("Smart Partner Hub — settlement & payout", () => {
     const bniBefore = await accountBalance("bank_bni", outletId);
     const second = await svc.recordPartnerPayout(draft.id, { amount: 18_000, fundSource: "bank_bni", reference: "TRF-1002", paidAt: new Date(), idempotencyKey: "pay-1002-key" }, owner());
     expect(await accountBalance("bank_bni", outletId)).toBe(bniBefore - 18_000);
+    expect(await aging()).toBeUndefined();
     // Batal → baris pembalik (riwayat tetap), saldo BNI kembali; batal dua kali tidak menggandakan pembalik.
     await svc.voidPartnerPayout(second.id, "salah nominal transfer", owner());
     const bniRows = await ledgerOf(second.id);

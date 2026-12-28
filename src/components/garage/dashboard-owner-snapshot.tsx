@@ -157,8 +157,11 @@ export function DashboardOwnerSnapshot({
   });
 
   const active = useRef<AbortController | null>(null);
-  const load = useCallback(async () => {
-    active.current?.abort();
+  const timer = useRef<number | undefined>(undefined);
+  const load = useCallback(async function refresh() {
+    if (active.current || document.hidden) return;
+    window.clearTimeout(timer.current);
+    setData(d => ({ ...d, loading: true }));
     const controller = new AbortController();
     active.current = controller;
     const timeout = window.setTimeout(() => controller.abort(), 25_000);
@@ -202,9 +205,8 @@ export function DashboardOwnerSnapshot({
       const audit = await parse<AuditStats>(auditRes);
       const inventoryData =
         await parse<InventoryItem[] | { rows: InventoryItem[] }>(inventoryRes);
-      const inventory = Array.isArray(inventoryData)
-        ? inventoryData
-        : inventoryData?.rows ?? [];
+      const stockRows = Array.isArray(inventoryData) ? inventoryData : inventoryData?.rows;
+      const inventory = Array.isArray(stockRows) ? stockRows : [];
       const orderData = await parse<OrderRow[]>(ordersRes);
       const orders = Array.isArray(orderData) ? orderData : [];
       const capital = (await parse<{ capital: CapitalSnapshot }>(capitalRes))?.capital ?? null;
@@ -219,8 +221,8 @@ export function DashboardOwnerSnapshot({
       const missing = [
         !finance && "keuangan", !finance?.profitLoss && "laba bulanan",
         !financeGuard && "indikator keuangan", !Array.isArray(settlements) && "rekonsiliasi",
-        !approvals && "persetujuan", !audit && "audit", !inventoryData && "stok",
-        !Array.isArray(orderData) && "pesanan",
+        !approvals && "persetujuan", !audit && "audit", !Array.isArray(stockRows) && "stok",
+        !Array.isArray(orderData) && "pesanan", !capital && "balik modal",
       ].filter(Boolean);
       setData({
         finance,
@@ -241,19 +243,29 @@ export function DashboardOwnerSnapshot({
         error: "Pembaruan gagal. Data lain mungkin sudah berubah. Coba muat ulang." }));
     } finally {
       window.clearTimeout(timeout);
-      if (active.current === controller) active.current = null;
+      if (active.current === controller) {
+        active.current = null;
+        if (!document.hidden) timer.current = window.setTimeout(refresh, 30_000);
+      }
     }
   }, []);
 
   useEffect(() => {
-    const initial = window.setTimeout(() => void load(), 0);
-    // Auto-refresh tiap 30 detik supaya snapshot tetap fresh
-    const id = window.setInterval(() => void load(), 30_000);
-    return () => {
-      window.clearTimeout(initial);
-      window.clearInterval(id);
-      active.current?.abort();
+    const stop = () => {
+      window.clearTimeout(timer.current);
+      const previous = active.current;
       active.current = null;
+      previous?.abort();
+    };
+    const visibility = () => {
+      if (document.hidden) stop();
+      else void load();
+    };
+    timer.current = window.setTimeout(load, 0);
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      document.removeEventListener("visibilitychange", visibility);
+      stop();
     };
   }, [load]);
 
@@ -325,7 +337,7 @@ export function DashboardOwnerSnapshot({
     };
   }, [data.finance]);
 
-  if (data.loading && !data.finance) {
+  if (data.loading && !data.finance && !data.error) {
     return (
       <div className="rounded-lg border border-[#34343c] bg-[#111116] p-6 text-center text-sm text-[#8f8f99]">
         <RefreshCw className="mx-auto mb-2 size-5 animate-spin text-[#f5a742]" />
@@ -354,7 +366,7 @@ export function DashboardOwnerSnapshot({
               Kondisi Operasional GARAGE Saat Ini
             </h2>
             <p className="mt-1 text-xs text-[#b8b8bf]">
-              Auto-refresh tiap 30 detik · klik kartu untuk drill-down ke modul terkait.
+              Diperbarui setiap 30 detik saat tab aktif · Pilih kartu untuk membuka detail.
             </p>
           </div>
           <Button data-testid="snapshot-refresh" aria-label="Muat ulang"
@@ -363,6 +375,7 @@ export function DashboardOwnerSnapshot({
             size="sm"
             className="garage-press h-9 border-[#4a4a54] text-white"
             onClick={() => void load()}
+            aria-busy={data.loading}
             disabled={data.loading}
           >
             <RefreshCw className={`size-3.5 ${data.loading ? "animate-spin" : ""}`} />

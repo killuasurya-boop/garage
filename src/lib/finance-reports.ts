@@ -8,6 +8,7 @@ import { capitalTransactions, expenses, feePoolSplits, staffDailyWages, user } f
 import {
   addDays,
   classifyCategory,
+  balanceMovement,
   EXPENSE_GROUP_LABEL,
   jakartaDateKey,
   jakartaDayStart,
@@ -226,15 +227,16 @@ export async function buildFinanceReport(input: {
     }
     case "cashflow": {
       let balance = dashboard.cashflow.opening;
-      const rows = figures.map((f) => {
-        balance += f.cashIn - f.cashOut;
-        return { date: f.date, cashIn: f.cashIn, cashOut: f.cashOut, net: f.cashIn - f.cashOut, balance };
+      const rows = allFigures.map((f) => {
+        const net = balanceMovement(f, dashboard.cashflow.openingDate);
+        balance += net;
+        return { date: f.date, cashIn: f.cashIn, cashOut: f.cashOut, net, balance: f.date < dashboard.cashflow.openingDate ? null : balance };
       });
       const columns: Column[] = [
         { key: "date", label: "Tanggal", type: "text" },
         { key: "cashIn", label: "Cash in", type: "money" },
         { key: "cashOut", label: "Cash out", type: "money" },
-        { key: "net", label: "Net", type: "money" },
+        { key: "net", label: "Perubahan saldo", type: "money" },
         { key: "balance", label: "Saldo", type: "money" },
       ];
       const totals = totalsRow(rows, columns, "date");
@@ -257,6 +259,10 @@ export async function buildFinanceReport(input: {
         { label: "Cash out", value: money(dashboard.cashflow.cashOut) },
         { label: "Kas akhir", value: money(dashboard.cashflow.closing) },
       ];
+      notes.push(`Modal masuk ${money(dashboard.cashflow.capitalIn)}, penarikan ${money(dashboard.cashflow.capitalOut)}. Arus operasional bersih ${money(dashboard.cashflow.operatingNet)}.`);
+      if (period.fromKey <= dashboard.cashflow.openingDate) {
+        notes.push(`Saldo dihitung mulai ${dashboard.cashflow.openingDate}. Setoran modal sampai tanggal tersebut sudah termasuk dalam acuan saldo awal.`);
+      }
       if (!dashboard.cashflow.openingCashSet) notes.push("Saldo kas awal belum diisi di Pengaturan — saldo dihitung dari Rp0.");
       break;
     }

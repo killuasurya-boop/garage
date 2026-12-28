@@ -309,8 +309,9 @@ export function CashflowChart({ data }: { data: FinanceControlDashboard }) {
                   title={point.label}
                   rows={[
                     { name: "Cash in operasional", value: point.cashIn, color: COLOR.cashIn },
-                    { name: "Cash out", value: point.cashOut, color: COLOR.cashOut },
+                    { name: "Kas keluar operasi", value: point.cashOut, color: COLOR.cashOut },
                     { name: "Net cash operasional", value: point.netCash, color: COLOR.netCash },
+                    ...(point.capitalOut ? [{ name: "Penarikan modal (terpisah)", value: point.capitalOut, color: COLOR.bep }] : []),
                     ...(point.capitalIn ? [{ name: "Setoran modal (terpisah)", value: point.capitalIn, color: COLOR.bep }] : []),
                   ]}
                 />
@@ -318,11 +319,11 @@ export function CashflowChart({ data }: { data: FinanceControlDashboard }) {
             }}
           />
           <Bar dataKey="cashIn" name="Cash in" fill={COLOR.cashIn} radius={[4, 4, 0, 0]} maxBarSize={22} {...motion} />
-          <Bar dataKey="cashOut" name="Cash out" fill={COLOR.cashOut} radius={[4, 4, 0, 0]} maxBarSize={22} {...motion} />
+          <Bar dataKey="cashOut" name="Kas keluar operasi" fill={COLOR.cashOut} radius={[4, 4, 0, 0]} maxBarSize={22} {...motion} />
           <Line type="monotone" dataKey="netCash" name="Net cash" stroke={COLOR.netCash} strokeWidth={2.2} dot={false} {...motion} />
         </ComposedChart>
       </ChartFrame>
-      <Legend items={[["Cash in operasional", COLOR.cashIn], ["Cash out", COLOR.cashOut], ["Net cash", COLOR.netCash]]} />
+      <Legend items={[["Cash in operasional", COLOR.cashIn], ["Kas keluar operasi", COLOR.cashOut], ["Net cash", COLOR.netCash]]} />
     </div>
   );
 }

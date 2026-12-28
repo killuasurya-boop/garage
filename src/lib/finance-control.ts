@@ -48,6 +48,8 @@ import {
   computeCapitalRecovery,
   computeDayFigure,
   dayRecoveryValue,
+  balanceMovement,
+  operatingFlow,
   type CapitalRecoveryMethod,
   type VariableBudget,
   computeHealth,
@@ -737,6 +739,11 @@ function figureFromSnapshot(row: SnapshotRow): DayFigure {
     netProfit: Number(row.netProfit),
     cashIn: Number(row.cashIn),
     cashOut: Number(row.cashOut),
+    // Snapshot lama menyimpan semua pengeluaran selain penarikan per kelompok.
+    // Jangan baca transaksi modal terbaru untuk hari yang sudah dikunci.
+    capitalOut: Number(breakdown.capitalOut ?? (breakdown.cashOutByGroup
+      ? Math.max(0, Number(row.cashOut) - Object.values(record("cashOutByGroup")).reduce((a, b) => a + Number(b), 0))
+      : 0)),
     reserveAllocation: Number(row.reserveAllocation),
     fixedCost: Number(row.fixedCost),
     variableCost: Number(row.variableCost),
@@ -786,6 +793,7 @@ export function snapshotFromFigure(figure: DayFigure) {
     breakdown: {
       costLines: figure.costLines,
       cashOutByGroup: figure.cashOutByGroup,
+      capitalOut: figure.capitalOut,
       channels: figure.channels,
       linkedActual: figure.linkedActual,
       lineSales: figure.lineSales,
@@ -1008,6 +1016,7 @@ export type TrendPoint = {
   netCash: number;
   /** Setoran modal hari/bulan itu (tidak ikut cashIn grafik). */
   capitalIn: number;
+  capitalOut: number;
   prevNetProfit: number | null;
   prevRevenue: number | null;
 };
@@ -1065,15 +1074,15 @@ export async function getFinanceControlDashboard(input: {
   // dianggap SUDAH termasuk modal yang disetor s/d tanggal itu → modal di tanggal
   // saldo awal tidak dihitung lagi (hindari double counting).
   const openingKey = config.openingCash.date;
-  const dayCashNet = (day: DayFigure) =>
-    day.cashIn - day.cashOut - (day.date === openingKey ? (day.channels.Modal ?? 0) : 0);
+  const dayCashNet = (day: DayFigure) => balanceMovement(day, openingKey);
+  const periodFlow = operatingFlow(totals);
   const cashBefore = (key: string) =>
     config.openingCash.amount + range(openingKey, addDays(key, -1)).reduce((sum, day) => sum + dayCashNet(day), 0);
   const periodOpeningCash = cashBefore(max(period.fromKey, openingKey));
   const periodClosingCash = cashBefore(addDays(period.toKey, 1));
   const currentCash = cashBefore(addDays(todayKey, 1));
   const last30 = range(addDays(todayKey, -29), todayKey);
-  const avgDailyCashOut = last30.length ? last30.reduce((sum, day) => sum + day.cashOut, 0) / last30.length : 0;
+  const avgDailyCashOut = last30.length ? last30.reduce((sum, day) => sum + operatingFlow(day).cashOut, 0) / last30.length : 0;
   const burnDaily = Math.max(avgDailyCashOut, fixedDaily);
   const cashRunwayDays = burnDaily > 0 ? Math.max(0, Math.floor(currentCash / burnDaily)) : null;
   const cashStatus: CashStatus = !config.openingCash.isSet
@@ -1087,10 +1096,7 @@ export async function getFinanceControlDashboard(input: {
   // Capital recovery: akumulasi sejak mulai bisnis sesuai metode pilihan Owner
   // (default laba bersih). Rata-rata = performa aktual 30 hari terakhir.
   const recoveryMethod = config.capitalRecoveryMethod ?? "net_profit";
-  const capitalOutByDate = new Map<string, number>();
-  for (const tx of config.capital) {
-    if (tx.type === "withdrawal") capitalOutByDate.set(tx.date, (capitalOutByDate.get(tx.date) ?? 0) + tx.amount);
-  }
+  const capitalOutByDate = new Map(figures.map(day => [day.date, day.capitalOut] as const));
   const recoveryOf = (day: DayFigure) => dayRecoveryValue(day, recoveryMethod, capitalOutByDate);
   const sinceStart = range(config.businessStartDate, todayKey);
   const monthActive = range(max(config.businessStartDate, month.fromKey), todayKey);
@@ -1223,10 +1229,7 @@ export async function getFinanceControlDashboard(input: {
         grossProfit: sum.grossProfit,
         netProfit: sum.netProfit,
         cogs: sum.cogs,
-        cashIn: sum.cashIn - (sum.channels.Modal ?? 0),
-        cashOut: sum.cashOut,
-        netCash: sum.cashIn - (sum.channels.Modal ?? 0) - sum.cashOut,
-        capitalIn: sum.channels.Modal ?? 0,
+        ...operatingFlow(sum),
         prevNetProfit: prevSum ? prevSum.netProfit : null,
         prevRevenue: prevSum ? prevSum.netSales : null,
       };
@@ -1246,11 +1249,7 @@ export async function getFinanceControlDashboard(input: {
         grossProfit: figure?.grossProfit ?? 0,
         netProfit: figure?.netProfit ?? 0,
         cogs: figure?.cogs ?? 0,
-        // Grafik cashflow = operasional; setoran modal dipisah agar tidak menenggelamkan penjualan.
-        cashIn: (figure?.cashIn ?? 0) - (figure?.channels.Modal ?? 0),
-        cashOut: figure?.cashOut ?? 0,
-        netCash: (figure?.cashIn ?? 0) - (figure?.channels.Modal ?? 0) - (figure?.cashOut ?? 0),
-        capitalIn: figure?.channels.Modal ?? 0,
+        ...operatingFlow(figure ?? sumFigures([])),
         prevNetProfit: prev ? prev.netProfit : null,
         prevRevenue: prev ? prev.netSales : null,
       };
@@ -1345,11 +1344,13 @@ export async function getFinanceControlDashboard(input: {
       cashIn: totals.cashIn,
       cashOut: totals.cashOut,
       net: totals.cashIn - totals.cashOut,
-      // Setoran modal dipisah: cashflow operasional = uang masuk penjualan − pengeluaran.
-      capitalIn: totals.channels.Modal ?? 0,
-      operatingNet: totals.cashIn - (totals.channels.Modal ?? 0) - totals.cashOut,
+      capitalIn: periodFlow.capitalIn,
+      capitalOut: periodFlow.capitalOut,
+      operatingNet: periodFlow.netCash,
+      balanceChange: periodClosingCash - periodOpeningCash,
+      openingDate: openingKey,
       closing: periodClosingCash,
-      outByGroup: Object.entries(totals.cashOutByGroup)
+      outByGroup: Object.entries({ ...totals.cashOutByGroup, ...(periodFlow.capitalOut ? { "Penarikan modal": periodFlow.capitalOut } : {}) })
         .sort((a, b) => b[1] - a[1])
         .map(([group, amount]) => ({ group, amount })),
       openingCashSet: config.openingCash.isSet,

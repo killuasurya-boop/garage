@@ -237,6 +237,31 @@ describe("Approval expense 2 tingkat (PRD §46)", () => {
   });
 });
 
+describe("Rekonsiliasi arus kas", () => {
+  it("penarikan mengurangi saldo, tanpa mengurangi laba, arus operasi atau runway melalui biaya", async () => {
+    const before = await control.getFinanceControlDashboard({ period: "today" });
+    const { capitalTransactions } = t.schema;
+    const { eq } = await import("drizzle-orm");
+    const [tx] = await t.getDb().insert(capitalTransactions).values({
+      txDate: before.todayKey, type: "withdrawal", amount: 250_000, description: "Uji tarik modal",
+    }).returning();
+    try {
+      const after = await control.getFinanceControlDashboard({ period: "today" });
+      expect(after.pnl.netProfit).toBe(before.pnl.netProfit);
+      expect(after.cashflow.capitalOut).toBe(before.cashflow.capitalOut + 250_000);
+      expect(after.cashflow.operatingNet).toBe(before.cashflow.operatingNet);
+      expect(after.cashflow.closing).toBe(before.cashflow.closing - 250_000);
+      expect(after.trend.at(-1).netCash).toBe(after.cashflow.operatingNet);
+      const { buildFinanceReport } = await import("@/lib/finance-reports");
+      const report = await buildFinanceReport({ type: "cashflow", period: "today" });
+      expect(report.tables[0].rows[0].balance).toBe(after.cashflow.closing);
+      expect(report.tables[0].rows[0].net).toBe(after.cashflow.closing - after.cashflow.opening);
+    } finally {
+      await t.getDb().delete(capitalTransactions).where(eq(capitalTransactions.id, tx.id));
+    }
+  });
+});
+
 describe("Monthly closing", () => {
   it("bulan berjalan tidak bisa dikunci", async () => {
     const month = core.jakartaDateKey().slice(0, 7);

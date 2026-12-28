@@ -905,7 +905,7 @@ export async function loadOpeningStockPurchases(startKey: string, policy?: Busin
   return Number(row?.total ?? 0);
 }
 
-export async function getDayFigures(fromKey: string, toKey: string, config: FinanceConfig, todayKey: string) {
+export async function getDayFigures(fromKey: string, toKey: string, config: FinanceConfig, todayKey: string, options: { persist?: boolean } = {}) {
   const db = getDb();
   const liveFrom = addDays(todayKey, -LIVE_WINDOW_DAYS);
   const snapshotRows = await db
@@ -928,7 +928,7 @@ export async function getDayFigures(fromKey: string, toKey: string, config: Fina
     const raws = await loadDayRaws(missing[0], missing[missing.length - 1], config.businessDay);
     for (const day of missing) computed.set(day, computeDayFigure(raws.get(day) ?? emptyRaw(day), config));
     // Simpan hari yang sudah lewat; hari ini tetap live.
-    await storeSnapshots(missing.filter((day) => day < todayKey).map((day) => computed.get(day)!));
+    if (options.persist !== false) await storeSnapshots(missing.filter((day) => day < todayKey).map((day) => computed.get(day)!));
   }
 
   return days.map((day) => usable.get(day) ?? computed.get(day)!);

@@ -1,3 +1,4 @@
+import { ownerDailyProfit } from "./owner-daily-profit";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -72,6 +73,34 @@ function raw(partial: Partial<DayRaw>): DayRaw {
     ...partial,
   };
 }
+
+describe("ownerDailyProfit", () => {
+  for (const cogsBasis of ["purchase", "recipe"] as const) {
+    it(`rekonsiliasi Owner, tanpa menghitung mitra atau belanja dua kali (${cogsBasis})`, () => {
+      const figure = computeDayFigure(raw({
+        netSales: 100_000, orderCount: 2, discount: 5_000, refund: 1_000,
+        cogs: 25_000, shrinkage: 1_000, partnerCost: 12_000,
+        purchases: { bar: 30_000, dapur: 10_000, umum: 0 },
+        otherIncome: 7_000, capitalIn: 600_000, deliveryFees: 3_000,
+      }), { ...config, cogsBasis });
+      const pnl = ownerDailyProfit(figure);
+      expect(figure.cogs).toBe(cogsBasis === "purchase" ? 52_000 : 38_000);
+      expect(pnl.net).toBe(107_000 - pnl.expenses);
+      expect(pnl.avgOrderValue).toBe(50_000);
+      expect(Object.fromEntries(pnl.rows)).toMatchObject({
+        "Omzet bruto": 106_000, "Omzet bersih": 100_000,
+        "HPP mitra tercatat": 12_000, "Belanja diterima (informasi)": 40_000,
+        "Laba bersih": figure.netProfit,
+      });
+    });
+  }
+  it("mempertahankan rugi saat tidak ada order dan penanda kunci", () => {
+    const pnl = ownerDailyProfit({ ...computeDayFigure(raw({}), config), source: "locked" });
+    expect(pnl.net).toBeLessThan(0);
+    expect(pnl.avgOrderValue).toBe(0);
+    expect(pnl.status).toBe("Terkunci");
+  });
+});
 
 describe("computeDayFigure", () => {
   it("ongkir delivery dicatat terpisah: tidak menambah net sales / gross profit, kas tetap masuk", () => {

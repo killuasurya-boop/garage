@@ -136,6 +136,10 @@ describe("Daily closing", () => {
       .from(t.schema.financialSnapshots)
       .where((await import("drizzle-orm")).eq(t.schema.financialSnapshots.date, yesterday()));
     expect(snapshot.status).toBe("locked");
+    const [locked] = await control.getDayFigures(yesterday(), yesterday(), await control.loadFinanceConfig(), core.jakartaDateKey());
+    expect(locked.source).toBe("locked");
+    expect(locked.capitalOut).toBe(0);
+    expect(core.operatingFlow(locked).cashOut).toBe(Number(snapshot.cashOut));
     // Laporan Harian Rekening Bersama: ringkasan HPP produk ikut dibekukan di angka closing.
     const [dayClosing] = await t
       .getDb()

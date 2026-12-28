@@ -30,6 +30,7 @@ function totals(partial: Partial<DayFigure>) {
     netProfit: 0,
     cashIn: 0,
     cashOut: 0,
+    capitalOut: 0,
     reserveAllocation: 0,
     fixedCost: 0,
     variableCost: 0,

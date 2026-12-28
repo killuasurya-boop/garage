@@ -91,7 +91,16 @@ export function PosQuickRetail({
   const [confirmClear, setConfirmClear] = useState(false);
   // Hitungan ketukan per perangkat (sama dengan strip Favorit POS).
   const [favoriteCounts, setFavoriteCounts] = useState<Record<string, number>>({});
+  const searchRef = useRef<HTMLInputElement>(null);
   const paySectionRef = useRef<HTMLElement>(null);
+  const [focusTick, setFocusTick] = useState(0);
+
+  useEffect(() => {
+    if (focusTick === 0) return;
+    const timer = window.setTimeout(() => searchRef.current?.focus(), 50);
+    return () => window.clearTimeout(timer);
+  }, [focusTick]);
+
   useEffect(() => {
     if (!open) return;
     try {
@@ -156,6 +165,7 @@ export function PosQuickRetail({
     setNotice(null);
     setReceipt(null);
     setAttempt(null);
+    // Input dipasang lagi dengan autoFocus. Fokus tertunda hanya untuk clearCart.
   }
 
   function addLine(item: MenuItem, variantId: string) {
@@ -329,6 +339,7 @@ export function PosQuickRetail({
                 >
                   <ScanLine className="size-4 shrink-0 text-[var(--pos-l-amber)]" />
                   <Input
+                    ref={searchRef}
                     autoFocus
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}

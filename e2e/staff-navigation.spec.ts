@@ -151,6 +151,20 @@ test("Mitra: nama sama dan respons detail terlambat", async ({ page }) => {
     const settlement = rows[first ? 0 : 1].settlement;
     await route.fulfill({ json: { data: { settlement, payouts: [], reports: [] } } });
   });
+  // Simulasikan transport yang sudah menerima respons A dan tak bisa
+  // membatalkannya. Catat sinyal abort, lalu tetap kirim A sesudah B.
+  await page.addInitScript(() => {
+    const original = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      if (typeof input === "string" && input.endsWith("/api/finance/partner-settlements/a")) {
+        init?.signal?.addEventListener("abort", () => {
+          document.documentElement.dataset.abortedSettlement = "a";
+        }, { once: true });
+        return original(input, { ...init, signal: undefined });
+      }
+      return original(input, init);
+    };
+  });
   await page.goto("/partners?tab=finance");
   const filter = page.getByLabel("Filter mitra");
   const a = page.getByRole("button", { name: /ST-A/ });
@@ -166,6 +180,7 @@ test("Mitra: nama sama dan respons detail terlambat", async ({ page }) => {
   await b.click();
   const link = page.locator('a[href="/api/finance/partner-settlements/b/pdf"]');
   await expect(link).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-aborted-settlement", "a");
   const finished = page.waitForResponse("**/api/finance/partner-settlements/a");
   release();
   await finished;

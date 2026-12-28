@@ -1,6 +1,7 @@
 "use client";
 
 import { createLatestRead } from "@/lib/latest-read";
+import { keepIfEqual } from "@/lib/stable-state";
 
 import "@/components/crystal/crystal.css";
 import {
@@ -415,6 +416,8 @@ function GarageWorkspace({
   const [data, setData] = useState<GarageBootstrapData | null>(null);
   const { issue, block, verify } = useStaffContextGuard(data?.me);
   const [bootstrapRead] = useState(createLatestRead);
+  const [inventoryRead] = useState(createLatestRead);
+  const [performanceRead] = useState(createLatestRead);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloading, setReloading] = useState(false);
   // Voice low-stock tracking — announce hanya saat SKU baru transition jadi "low",
@@ -540,14 +543,18 @@ function GarageWorkspace({
   useEffect(() => {
     if (!data?.me) return;
     if (!canAccessModuleAs(data.me, "approvals")) return;
-    let cancelled = false;
+    const reads = createLatestRead();
+    let deferred = false;
     const load = async () => {
+      deferred = document.hidden;
+      if (deferred || reads.pending()) return;
+      const request = reads.start(30_000);
       try {
         const stats = await garageApi.get<{ pending: number }>(
           "/api/approvals/stats",
-          { cache: "no-store" },
+          { cache: "no-store", signal: request.signal },
         );
-        if (cancelled) return;
+        if (!request.current()) return;
         const nextCount = stats.pending ?? 0;
         const prev = lastPendingApprovalRef.current;
         setPendingApprovalCount(nextCount);
@@ -563,16 +570,19 @@ function GarageWorkspace({
         lastPendingApprovalRef.current = nextCount;
       } catch {
         /* silent fail, badge tetap stale */
+      } finally {
+        request.finish();
       }
     };
     void load();
     // Interval dari Pengaturan → Notifikasi (default 60 dtk, min 15 dtk).
     const intervalSec = Math.max(15, Number(data.settings?.approvalPollIntervalSec) || 60);
-    const id = window.setInterval(() => {
-      if (document.visibilityState !== "hidden") void load();
-    }, intervalSec * 1000);
+    const id = window.setInterval(load, intervalSec * 1000);
+    const resume = () => { if (deferred && !document.hidden) void load(); };
+    document.addEventListener("visibilitychange", resume);
     return () => {
-      cancelled = true;
+      document.removeEventListener("visibilitychange", resume);
+      reads.cancel();
       window.clearInterval(id);
     };
   }, [data?.me, data?.settings?.approvalPollIntervalSec]);
@@ -582,23 +592,32 @@ function GarageWorkspace({
   useEffect(() => {
     if (!data?.me) return;
     if (!canAccessModuleAs(data.me, "recruitment")) return;
-    let cancelled = false;
+    const reads = createLatestRead();
+    let deferred = false;
     const loadRec = async () => {
+      deferred = document.hidden;
+      if (deferred || reads.pending()) return;
+      const request = reads.start(30_000);
       try {
         const res = await garageApi.get<{ stats: { byStatus: Record<string, number> } }>(
           "/api/recruitment/candidates?status=Baru&pageSize=1",
-          { cache: "no-store" },
+          { cache: "no-store", signal: request.signal },
         );
-        if (cancelled) return;
+        if (!request.current()) return;
         setNewRecruitmentCount(res.stats?.byStatus?.["Baru"] ?? 0);
       } catch {
         /* silent fail */
+      } finally {
+        request.finish();
       }
     };
     void loadRec();
     const id = window.setInterval(loadRec, 90_000);
+    const resume = () => { if (deferred && !document.hidden) void loadRec(); };
+    document.addEventListener("visibilitychange", resume);
     return () => {
-      cancelled = true;
+      document.removeEventListener("visibilitychange", resume);
+      reads.cancel();
       window.clearInterval(id);
     };
   }, [data?.me]);
@@ -703,40 +722,49 @@ function GarageWorkspace({
       return;
     }
 
+    // Perubahan stok eksplisit boleh mengganti pembacaan sebelum transaksi.
+    const request = inventoryRead.start(30_000);
     try {
       const inventoryItems = await garageApi.get<InventoryItem[]>("/api/inventory", {
-        cache: "no-store",
+        cache: "no-store", signal: request.signal,
       });
-      setData((current) => (current ? { ...current, inventoryItems } : current));
+      if (!request.current()) return;
+      setData(current => {
+        if (!current || keepIfEqual(current.inventoryItems, inventoryItems) === current.inventoryItems) return current;
+        return { ...current, inventoryItems };
+      });
     } catch {
       // Inventory polling is best-effort; existing dashboard data stays usable.
+    } finally {
+      request.finish();
     }
-  }, [currentRole]);
+  }, [currentRole, inventoryRead]);
 
   const loadKitchenPerformance = useCallback(
     async (options: { silent?: boolean } = {}) => {
-      if (!options.silent) {
-        setKitchenPerformanceLoading(true);
-      }
+      if (options.silent && performanceRead.pending()) return;
+      const request = performanceRead.start(30_000);
+      setKitchenPerformanceLoading(!options.silent);
       setKitchenPerformanceError(null);
 
       try {
         const performance = await garageApi.get<KitchenPerformanceData>(
           "/api/kitchen/performance?range=month",
-          { cache: "no-store" },
+          { cache: "no-store", signal: request.signal },
         );
-        setKitchenPerformance(performance);
+        if (!request.current()) return;
+        setKitchenPerformance(previous => keepIfEqual(previous, performance));
       } catch (error) {
+        if (!request.current()) return;
         setKitchenPerformanceError(
           error instanceof Error ? error.message : "Analisa karyawan gagal dimuat.",
         );
       } finally {
-        if (!options.silent) {
-          setKitchenPerformanceLoading(false);
-        }
+        if (request.current()) setKitchenPerformanceLoading(false);
+        request.finish();
       }
     },
-    [],
+    [performanceRead],
   );
 
   const canSeeKitchenPerformance = data
@@ -817,7 +845,7 @@ function GarageWorkspace({
 
     const tick = () => {
       if (typeof document !== "undefined" && document.hidden) return;
-      void loadInventoryForNotifications();
+      if (!inventoryRead.pending()) void loadInventoryForNotifications();
     };
 
     const timeoutId = window.setTimeout(tick, 0);
@@ -833,8 +861,9 @@ function GarageWorkspace({
       window.clearTimeout(timeoutId);
       window.clearInterval(intervalId);
       document.removeEventListener("visibilitychange", onVisible);
+      inventoryRead.cancel();
     };
-  }, [currentRole, loadInventoryForNotifications]);
+  }, [currentRole, loadInventoryForNotifications, inventoryRead, data?.me.user.id, data?.me.outlet.id]);
 
   const osThemeVars = useMemo(
     () =>
@@ -867,8 +896,9 @@ function GarageWorkspace({
       window.clearTimeout(timeoutId);
       window.clearInterval(intervalId);
       document.removeEventListener("visibilitychange", onVisible);
+      performanceRead.cancel();
     };
-  }, [activeModule, canSeeKitchenPerformance, loadKitchenPerformance]);
+  }, [activeModule, canSeeKitchenPerformance, loadKitchenPerformance, performanceRead, data?.me.user.id, data?.me.outlet.id]);
 
   async function handleSignOut() {
     if (signOutInFlight.current) {

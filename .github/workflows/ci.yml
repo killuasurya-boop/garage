@@ -50,6 +50,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - spec: critical-flows
+            project: desktop-1366
+          - spec: staff-navigation
+            project: desktop-1366
+          - spec: partner-hub-uat
+            project: desktop-1366
+          - spec: partner-cashier
+            project: desktop-1366
+          - spec: pos-offline
+            project: desktop-1366
+          - spec: critical-flows
+            project: mobile-390
           - spec: module-activity
             project: desktop-1366
           - spec: pos-nav

@@ -19,6 +19,8 @@ test("Owner: kontrol utama dapat dijangkau di HP, tablet dan desktop", async ({ 
       await expect(control).toBeVisible({ timeout: 60_000 });
       await expect(control).toBeEnabled({ timeout: 60_000 });
       console.log("GARAGE_SAMPLE", name, width, Date.now() - start);
+      await control.scrollIntoViewIfNeeded();
+      await expect(control).toBeInViewport({ ratio: 0.9 });
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
         { message: name + " " + width }).toBeLessThanOrEqual(1);
     }

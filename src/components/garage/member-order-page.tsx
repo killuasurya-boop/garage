@@ -30,6 +30,8 @@ import {
 } from "lucide-react";
 
 import { AyaFloatingPet, requestAyaChirp, type LaneX } from "@/components/garage/aya/aya-floating-pet";
+import { AyaMascot } from "@/components/garage/aya/aya-mascot";
+import { AyaSoundToggle } from "@/components/garage/aya/aya-sound-toggle";
 import { AyaGreeting } from "@/components/garage/order/aya-greeting";
 import { usePartnerMenuRefresh } from "@/components/garage/partner-hub/use-partner-menu-refresh";
 import { AyaGuideBubble, useAyaOrderGuide } from "@/components/garage/order/aya-order-guide";
@@ -900,6 +902,8 @@ export function MemberOrderPage({
   const [menuViewChoice, setMenuView] = useState<"grid" | "list" | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [navTab, setNavTab] = useState<BottomNavTab>("home");
+  const [ayaHelpOpen, setAyaHelpOpen] = useState(false);
+  const ayaHelpButton = useRef<HTMLButtonElement>(null);
   const [ayaChatOpen, setAyaChatOpen] = useState(false);
   // Master prompt V5: navigasi pintar AYA, welcome (tanpa fullscreen sejak V3), meja info (mode Daftar Pilihan), muat ulang menu.
   const [ayaExpandToken, setAyaExpandToken] = useState(0);
@@ -1453,7 +1457,7 @@ export function MemberOrderPage({
     hasCart: cartLines.length > 0,
     hasOrderType: !staffOrder && !qrContext.tableIssue,
     orderType: effectiveOrderType,
-    blocked: !typeChosen || showTablePicker,
+    blocked: !typeChosen || showTablePicker || checkoutOpen || Boolean(detailItem) || daftarOpen,
   });
   // Chat diikat ke pesanan yang sedang dilacak (bukti kepemilikan = token invoice).
   const chatOrderId = lastOrder?.order.id ?? trackedOrderId ?? null;
@@ -2125,7 +2129,7 @@ export function MemberOrderPage({
     if (tab === "list") return openList();
     setNavTab("info");
     if (qrContext.orderType === "dine-in" && !staffOrder) setHelpOpen(true);
-    else setAyaChatOpen(true);
+    else backToAya();
   }
 
   function focusMenuSearch() {
@@ -2224,6 +2228,8 @@ export function MemberOrderPage({
   function backToAya() {
     ayaSpotlightCleanup.current?.();
     setAyaNavGuide(null);
+    setAyaHelpOpen(false);
+    orderGuide.stop();
     setAyaChatOpen(true);
     setAyaExpandToken((value) => value + 1);
   }
@@ -2865,7 +2871,7 @@ export function MemberOrderPage({
       onJump={jumpToCategory}
       onChip={chooseChip}
       onOpenList={openList}
-      onRecommend={staffOrder ? undefined : () => { setDrawerOpen(false); setAyaChatOpen(true); }}
+      onRecommend={staffOrder ? undefined : () => { setDrawerOpen(false); backToAya(); }}
       member={member ? { name: member.name, points: member.points ?? member.totalPoints ?? null } : null}
       memberHref={loginHref}
       registerHref={`${loginHref}&mode=register`}
@@ -2897,7 +2903,7 @@ export function MemberOrderPage({
           staff={staffOrder}
           onOpenDrawer={() => setDrawerOpen(true)}
           onSearch={focusMenuSearch}
-          onAya={staffOrder ? undefined : () => setAyaChatOpen(true)}
+          onAya={staffOrder ? undefined : backToAya}
           notice={
             staffOrder || (!trackId && !chatUnread)
               ? null
@@ -3291,7 +3297,54 @@ export function MemberOrderPage({
               </>
             ) : null}
             {!isDesktop ? (
-              <h2 className="gm5-title mt-1 text-[28px] font-black leading-[1.05] tracking-[-0.02em] text-white">Mau pesan apa?</h2>
+              <div className="mt-1">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="gm5-title text-[clamp(20px,6.6vw,28px)] font-black leading-[1.1] tracking-[-0.02em] text-white">Mau pesan apa?</h2>
+                  {!staffOrder ? (
+                    <button
+                      ref={ayaHelpButton}
+                      type="button"
+                      aria-label={ayaChatOpen ? "Buka lagi percakapan AYA" : "Bantuan AYA"}
+                      aria-expanded={ayaChatOpen ? undefined : ayaHelpOpen}
+                      aria-controls={ayaHelpOpen ? "aya-menu-help" : undefined}
+                      className="garage-press inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full border border-garage-line-2 bg-garage-bg-2 pl-1 pr-3 text-sm font-bold text-white aria-expanded:border-garage-red"
+                      onClick={() => {
+                        if (ayaChatOpen) return backToAya();
+                        orderGuide.stop();
+                        setAyaHelpOpen((open) => !open);
+                      }}
+                    >
+                      <AyaMascot crop="head" size={32} role="customer" />
+                      {ayaChatOpen ? "Chat" : "AYA"}
+                    </button>
+                  ) : null}
+                </div>
+                {!staffOrder && ayaHelpOpen ? (
+                  <section
+                    id="aya-menu-help"
+                    aria-label="Bantuan AYA"
+                    className="mt-2 rounded-xl border border-garage-line bg-garage-bg-2 p-3"
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") {
+                        setAyaHelpOpen(false);
+                        ayaHelpButton.current?.focus();
+                      }
+                    }}
+                  >
+                    <AyaGreeting
+                      name={member?.name ?? guestName}
+                      onFocusSearch={focusMenuSearch}
+                      onHelp={qrContext.orderType === "dine-in" ? () => setHelpOpen(true) : undefined}
+                      onStartGuide={() => { setAyaHelpOpen(false); orderGuide.start(); }}
+                      onChat={backToAya}
+                      onClose={() => setAyaHelpOpen(false)}
+                    />
+                    <div className="mt-2 flex justify-end border-t border-garage-line pt-2">
+                      <AyaSoundToggle audience="customer" />
+                    </div>
+                  </section>
+                ) : null}
+              </div>
             ) : null}
 
             {profileReady && pendingRestored && !staffOrder && !waiterList && !eventContext && !uncertainSubmission &&
@@ -3400,7 +3453,7 @@ export function MemberOrderPage({
                 />
                 {!staffOrder ? (
                   <div className="mt-6 lg:hidden">{/* Arah A: AYA di bawah daftar menu (HP) */}
-                    <AyaCardV5 compact onAsk={() => setAyaChatOpen(true)} />
+                    <AyaCardV5 compact onAsk={backToAya} />
                   </div>
                 ) : null}
                 <p className="mt-8 border-t border-garage-line pt-4 text-center text-sm text-garage-mute">
@@ -3447,7 +3500,7 @@ export function MemberOrderPage({
                 />
               </div>
             </div>
-            {!staffOrder ? <AyaCardV5 onAsk={() => setAyaChatOpen(true)} /> : null}
+            {!staffOrder ? <AyaCardV5 onAsk={backToAya} /> : null}
           </aside>
         </div>
       </div>
@@ -3544,8 +3597,16 @@ export function MemberOrderPage({
         playMenuSfx("add", { staff: Boolean(staffOrder) });
       }} /> : null}
 
-      {!staffOrder ? (
-        <AyaFloatingPet scope="order" guide={orderGuide.petGuide} onGuideExit={orderGuide.stop} laneBottom={isDesktop ? 12 : navHeight + PHONE_AYA_GAP + (itemCount > 0 ? CART_BAR_SPACE : 0)} laneX={isDesktop ? laneX : PHONE_AYA_LANE}>
+      {!staffOrder && (isDesktop || orderGuide.active) ? (
+        <AyaFloatingPet
+          scope={isDesktop ? "order" : "order-guide"}
+          greetingOnce={false}
+          openSignal={orderGuide.active ? 1 : 0}
+          guide={orderGuide.petGuide}
+          onGuideExit={orderGuide.stop}
+          laneBottom={isDesktop ? 12 : navHeight + PHONE_AYA_GAP + (itemCount > 0 ? CART_BAR_SPACE : 0)}
+          laneX={isDesktop ? laneX : PHONE_AYA_LANE}
+        >
           {({ close, hide }) =>
             orderGuide.active && orderGuide.step ? (
               <AyaGuideBubble
@@ -3573,7 +3634,7 @@ export function MemberOrderPage({
                 onFocusSearch={focusMenuSearch}
                 onHelp={qrContext.orderType === "dine-in" ? () => setHelpOpen(true) : undefined}
                 onStartGuide={orderGuide.start}
-                onChat={() => setAyaChatOpen(true)}
+                onChat={backToAya}
                 onClose={close}
                 onHide={hide}
               />
@@ -3585,6 +3646,7 @@ export function MemberOrderPage({
       {!staffOrder ? (
         <AyaChatV5
           open={ayaChatOpen}
+          dockMinimized={!isDesktop}
           onOpenChange={(open) => {
             setAyaChatOpen(open);
             if (!open) releaseNavTab();
@@ -3722,7 +3784,7 @@ export function MemberOrderPage({
           featuredLabel={heroLabel}
           memberHref={member ? "/member" : `${loginHref}&mode=register`}
           memberName={member?.name ?? null}
-          onAskAya={() => setAyaChatOpen(true)}
+          onAskAya={backToAya}
         />
       ) : null}
       {showTablePicker && tableAccessMode ? (

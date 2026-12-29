@@ -215,3 +215,44 @@ test("Pesan lagi meninjau varian, menyaring stok, dan tidak langsung mengirim @m
   }
   assertNoErrors();
 });
+
+test("AYA hanya muncul atas permintaan dan tidak menutupi Pesan lagi @mobile", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile-390", "Bantuan dalam alur menu HP dan tablet");
+  const assertNoErrors = failOnPageErrors(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("garage:reorder:v1:main:guest", JSON.stringify({ "bar-coffee-latte::cold": 1 }));
+  });
+  await page.goto("/order?source=qr");
+  await page.getByTestId("welcome-start").click({ timeout: 90_000 });
+  await page.getByTestId("order-type-takeaway").click();
+  const repeat = page.getByTestId("reorder");
+  await repeat.locator("summary").click();
+  // Sapaan lama memiliki timer 900 ms yang menimpa pratinjau yang sudah dibuka.
+  await page.waitForTimeout(1200);
+  await expect(page.locator(".aya-pet")).toHaveCount(0);
+  const restore = repeat.getByRole("button", { name: "Tambah 1 item" });
+  await restore.click({ trial: true });
+  if (process.env.V3_SHOTS) await page.screenshot({
+    path: `${process.env.V3_SHOTS}/aya-menu-${page.viewportSize()?.width}.png`,
+    style: "nextjs-portal { display: none }", animations: "disabled",
+  });
+  const toggle = page.getByRole("button", { name: "Bantuan AYA", exact: true });
+  await toggle.click();
+  const help = page.getByRole("region", { name: "Bantuan AYA" });
+  await expect(help).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  await help.getByRole("button", { name: "Tanya Aya", exact: true }).click();
+  const chat = page.getByRole("dialog", { name: "Tanya AYA" });
+  await expect(chat).toBeVisible();
+  await chat.getByRole("button", { name: "Minimalkan AYA" }).click();
+  await expect(page.locator(".gm5-aya-mini")).toHaveCount(0);
+  await page.getByRole("button", { name: "Buka lagi percakapan AYA" }).click();
+  await chat.getByRole("button", { name: "Tutup AYA" }).click();
+  await toggle.click();
+  await help.getByRole("button", { name: "Cara pesan" }).click();
+  await page.getByRole("button", { name: "Tutup panduan Aya" }).click();
+  await expect(page.locator(".aya-pet")).toHaveCount(0);
+  await restore.click();
+  await expect(page.getByTestId("cart-bar")).toBeVisible();
+  assertNoErrors();
+});

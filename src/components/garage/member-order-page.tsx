@@ -37,6 +37,7 @@ import { CategoryNav, type CategoryTab } from "@/components/garage/order/categor
 import {
   MENU_GRID_CLASS,
   MenuCardSkeleton,
+  VariantPhoto,
 } from "@/components/garage/order/menu-card";
 import {
   MenuSectionList,
@@ -58,7 +59,7 @@ import {
   type CategoryLink,
 } from "@/components/garage/order/v5/layout-v5";
 import { MENU_GRID_V5, MENU_LIST_V5, MenuCardV5 } from "@/components/garage/order/v5/menu-card-v5";
-import { CHIP_LABEL, availableChips, displayVariantLabel, matchingTemperatureVariant, menuSearchIndex, searchMenu, cardPrice, categoryPhoto, filterByChip, heroCtaLabel, type MenuChip } from "@/components/garage/order/v5/menu-v5-model";
+import { CHIP_LABEL, availableFirst, availableChips, displayVariantLabel, matchingTemperatureVariant, menuSearchIndex, searchMenu, cardPrice, categoryPhoto, filterByChip, heroCtaLabel, type MenuChip } from "@/components/garage/order/v5/menu-v5-model";
 import { OrderLandingCrystal } from "@/components/garage/order/order-landing-crystal";
 import { QrisViewer } from "@/components/garage/order/qris-viewer";
 import { decodeDaftar, encodeDaftar, readSavedCart, savedCartKey, writeSavedCart } from "@/components/garage/order/v5/saved-cart";
@@ -389,20 +390,39 @@ function CartRow({
 
   return (
     <div className="border-b border-garage-line/70 py-3 last:border-b-0">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center gap-3">
+        <span aria-hidden className="relative size-14 shrink-0 overflow-hidden rounded-xl bg-garage-bg-1">
+          <VariantPhoto item={line.item} variantId={line.variant.id} hideLabel iconClassName="size-6" />
+        </span>
         <div className="min-w-0 flex-1">
-          <p className="break-words text-sm font-bold leading-snug text-white">{line.item.name}</p>
-          <p className="mt-0.5 break-words text-sm text-garage-dim">
-            {line.item.variants.length > 1 ? `${displayVariantLabel(line.variant.label)} · ` : ""}
-            <span className="font-mono tabular-nums text-white">
-              {rupiah.format(variantPrice(line.item, line.variant) * line.qty)}
-            </span>
-          </p>
+          <p className="break-words text-base font-bold leading-snug text-white">{line.item.name}</p>
+          {line.item.variants.length > 1 ? (
+            <p className="break-words text-sm text-garage-dim">{displayVariantLabel(line.variant.label)}</p>
+          ) : null}
+          {line.item.stock === "sold_out" ? (
+            <p className="text-sm font-semibold text-[#ffb3b3]">Habis</p>
+          ) : null}
         </div>
+        <span className="shrink-0 font-mono text-sm font-bold tabular-nums text-white">
+          {rupiah.format(variantPrice(line.item, line.variant) * line.qty)}
+        </span>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+        {onNote && !showNote ? (
+          <button
+            type="button"
+            onClick={() => setNoteOpen(true)}
+            aria-label={`Tambah catatan untuk ${line.item.name} ${displayVariantLabel(line.variant.label)}`}
+            className="garage-press mr-auto inline-flex h-11 items-center gap-1 text-sm font-semibold text-garage-dim hover:text-white"
+          >
+            <Plus className="size-4" aria-hidden /> Catatan
+          </button>
+        ) : null}
         {onAdjust ? (
           <QuantityControl
             label={`${line.item.name} ${displayVariantLabel(line.variant.label)}`}
             qty={line.qty}
+            disabled={line.item.stock === "sold_out"}
             onMinus={() => onAdjust(line.item.id, line.variant.id, -1)}
             onPlus={() => onAdjust(line.item.id, line.variant.id, 1)}
           />
@@ -410,26 +430,16 @@ function CartRow({
           <p className="shrink-0 font-mono text-sm font-bold tabular-nums text-white">{line.qty}x</p>
         )}
       </div>
-      {onNote ? (
-        showNote ? (
-          <input
-            value={line.note}
-            onChange={(event) => onNote(line.item.id, line.variant.id, event.target.value)}
-            maxLength={160}
-            autoFocus={noteOpen && !hasNote}
-            placeholder="Catatan item (mis. less ice, tanpa bawang)"
-            aria-label={`Catatan ${line.item.name}`}
-            className="mt-2 h-10 w-full rounded-md border border-garage-line bg-garage-bg-1 px-3 text-sm text-white outline-none transition-colors placeholder:text-garage-mute focus:border-garage-amber"
-          />
-        ) : (
-          <button
-            type="button"
-            onClick={() => setNoteOpen(true)}
-            className="garage-press mt-1 inline-flex h-11 cursor-pointer items-center gap-1 text-sm font-semibold text-garage-amber hover:underline"
-          >
-            <Plus className="size-3.5" /> Catatan item
-          </button>
-        )
+      {onNote && showNote ? (
+        <input
+          value={line.note}
+          onChange={(event) => onNote(line.item.id, line.variant.id, event.target.value)}
+          maxLength={160}
+          autoFocus={noteOpen && !hasNote}
+          placeholder="Contoh: sedikit es, tanpa bawang"
+          aria-label={`Catatan ${line.item.name} ${displayVariantLabel(line.variant.label)}`}
+          className="mt-2 h-11 w-full rounded-md border border-garage-line bg-garage-bg-1 px-3 text-base text-white outline-none placeholder:text-garage-mute focus:border-garage-amber"
+        />
       ) : null}
     </div>
   );
@@ -2016,7 +2026,7 @@ export function MemberOrderPage({
     return chips.includes(menuChip) ? chips : [...chips, menuChip];
   }, [regularMenu, bestSellerSet, favorites.ids, menuChip]);
   const chipItems = useMemo(
-    () => filterByChip(regularMenu, menuChip, bestSellerSet, favorites.ids),
+    () => [...filterByChip(regularMenu, menuChip, bestSellerSet, favorites.ids)].sort(availableFirst),
     [regularMenu, menuChip, bestSellerSet, favorites.ids],
   );
   const v5GridClass = menuView === "list" ? MENU_LIST_V5 : MENU_GRID_V5;
@@ -2240,7 +2250,17 @@ export function MemberOrderPage({
 
   const checkoutContent = (
     <>
-      {canChooseFulfillment ? (
+      {canChooseFulfillment && !deliveryAvailable ? (
+        <div className="flex items-start gap-3 rounded-lg border border-garage-line bg-garage-bg-2/60 p-3">
+          <ShoppingBag className="mt-0.5 size-5 shrink-0 text-garage-dim" aria-hidden />
+          <div>
+            <p className="font-bold text-white">Ambil di kasir Garage</p>
+            <p className="mt-1 text-sm text-garage-dim">
+              Delivery sedang tidak tersedia.
+            </p>
+          </div>
+        </div>
+      ) : deliveryAvailable ? (
         <section className="rounded-lg border border-garage-line bg-garage-bg-2/60 p-3.5">
           <p className="text-sm font-bold text-white">Cara pesan</p>
           <div className="mt-2 grid grid-cols-2 gap-1 rounded-md border border-garage-line bg-garage-bg-1 p-1" role="radiogroup" aria-label="Cara pesan">
@@ -2250,22 +2270,18 @@ export function MemberOrderPage({
                 [
                   "delivery",
                   "Delivery",
-                  deliveryAvailable
-                    ? `Ongkir mulai ${rupiah.format(billingSettings.deliveryFee)}`
-                    : billingSettings.deliveryUnavailableReason ?? "Sedang tidak tersedia",
+                  `Ongkir mulai ${rupiah.format(billingSettings.deliveryFee)}`,
                   Bike,
                 ],
               ] as const
             ).map(([value, label, hint, Icon]) => {
               const selected = (value === "delivery" ? isDelivery : !isDelivery);
-              const disabled = value === "delivery" && !deliveryAvailable;
               return (
                 <button
                   key={value}
                   type="button"
                   role="radio"
                   aria-checked={selected}
-                  disabled={disabled}
                   onClick={() => {
                     setFulfillment(value);
                     // Delivery wajib bayar QRIS dulu (tanpa COD).
@@ -2391,7 +2407,7 @@ export function MemberOrderPage({
             </div>
           ) : (
             <p className="mt-2 text-sm leading-6 text-garage-dim">
-              Ambil di Garage. Bayar QRIS/Transfer dulu atau bayar di kasir — pesanan dibuat setelah lunas.
+              Ambil pesanan di kasir Garage setelah pembayaran dikonfirmasi.
             </p>
           )}
         </section>
@@ -2402,7 +2418,14 @@ export function MemberOrderPage({
         <StepHeading
           title="Pesananmu"
           aside={
-            <span className="font-mono text-sm font-bold tabular-nums text-garage-dim">{itemCount} item</span>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => { setCheckoutOpen(false); releaseNavTab(); }}
+              className="inline-flex min-h-11 items-center gap-1 text-sm font-bold text-white hover:underline"
+            >
+              <Plus className="size-4" aria-hidden /> Tambah menu
+            </button>
           }
         />
         <div className="mt-2">
@@ -2436,7 +2459,7 @@ export function MemberOrderPage({
         <div className="mt-3 grid grid-cols-2 gap-1 rounded-md border border-garage-line bg-garage-bg-1 p-1" role="radiogroup" aria-label="Jenis pemesan">
           {(
             [
-              ["guest", "Guest", "Tanpa login", ShoppingBag],
+              ["guest", "Tamu", "Tanpa login", ShoppingBag],
               ["member", "Member", member ? `${member.level} · ${number.format(member.totalPoints)} pts` : "Kumpulkan poin", User],
             ] as const
           ).map(([value, label, hint, Icon]) => {
@@ -2648,12 +2671,12 @@ export function MemberOrderPage({
             data-testid="online-payment-required"
             className="mt-3 rounded-md border border-garage-amber/55 bg-garage-amber/10 p-3 text-sm leading-6 text-white"
           >
-            <p className="font-bold">Pembayaran wajib online: QRIS, Transfer bank, atau DANA.</p>
+            <p className="font-bold">Bayar online dan kirim bukti ke WhatsApp</p>
             <p className="mt-1 text-[var(--garage-silver)]">
-              Setelah bayar, tekan <strong className="text-white">Kirim bukti ke WhatsApp</strong> dan lampirkan screenshot
-              bukti bayar. <strong className="text-white">Tanpa bukti di WhatsApp, pesanan tidak akan diproses.</strong> Kasir
-              mengecek pembayaranmu dulu, baru pesanan dibuat. Mau bayar tunai? Pesan langsung ke kasir.
+              Setelah bayar, tekan <strong className="text-white">Kirim bukti ke WhatsApp</strong> dan lampirkan foto atau tangkapan layar bukti bayar.
+              Pesanan diproses setelah kasir memeriksa bukti tersebut.
             </p>
+            {!isDelivery ? <p className="mt-1">Untuk bayar tunai, pesan langsung di kasir.</p> : null}
           </div>
         ) : null}
 
@@ -2778,33 +2801,40 @@ export function MemberOrderPage({
     </>
   );
 
+  const checkoutPrompt = !canCheckout && !busy && !checkoutBlockReason ? nextField : null;
+  const checkoutActionClass =
+    "garage-press flex min-h-12 grow cursor-pointer items-center justify-center gap-2 rounded-xl bg-garage-red px-3 py-2 text-sm font-bold text-white transition-colors hover:bg-garage-red-bright disabled:cursor-not-allowed disabled:opacity-60 sm:min-w-48 sm:grow-0";
   const checkoutFooter = (
-    <div className="border-t border-garage-line bg-garage-bg-1 p-3 sm:p-4">
+    <div className="shrink-0 border-t border-garage-line bg-garage-bg-1 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4">
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex-auto">
-          <p className="text-xs font-semibold text-garage-dim">Total estimasi</p>
-          <p className="font-mono text-xl font-bold tabular-nums text-white">{rupiah.format(total)}</p>
+          <p className="text-xs font-semibold text-garage-dim">Estimasi · {itemCount} item</p>
+          <p aria-live="polite" className="font-mono text-lg font-bold tabular-nums text-white sm:text-xl">{rupiah.format(total)}</p>
         </div>
-        <button
-          className="garage-press flex h-12 grow sm:grow-0 sm:min-w-[168px] cursor-pointer items-center justify-center gap-2 rounded-md bg-garage-red px-4 text-[15px] font-bold text-white transition-colors hover:bg-garage-red-bright disabled:cursor-not-allowed disabled:opacity-60"
-          onClick={checkout}
-          disabled={!canCheckout}
-        >
-          <Send className="size-4" aria-hidden />
-          {busy ? "Mengirim…" : staffOrder ? "Kirim ke kasir" : "Kirim pesanan"}
-        </button>
+        {checkoutPrompt ? (
+          <button
+            type="button"
+            className={checkoutActionClass}
+            onClick={() => checkoutPrompt.id === "checkout-table" ? pickTableFromCheckout() : focusCheckoutField(checkoutPrompt.id)}
+          >
+            {checkoutPrompt.label}
+            <ChevronUp className="size-4" aria-hidden />
+          </button>
+        ) : (
+          <button
+            key="submit-order"
+            type="button"
+            className={checkoutActionClass}
+            onClick={checkout}
+            disabled={!canCheckout}
+          >
+            <Send className="size-4" aria-hidden />
+            {busy ? "Mengirim…" : staffOrder ? "Kirim ke kasir" : "Kirim pesanan"}
+          </button>
+        )}
       </div>
       {!canCheckout && checkoutBlockReason ? (
-        <p role="status" className="mt-2 text-right text-sm font-semibold text-[#ffb3b3]">{checkoutBlockReason}</p>
-      ) : !canCheckout && !busy && nextField ? (
-        <button
-          type="button"
-          className="garage-press mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-garage-line-2 bg-garage-bg-2 text-sm font-bold text-white hover:bg-garage-bg-3"
-          onClick={() => nextField.id === "checkout-table" ? pickTableFromCheckout() : focusCheckoutField(nextField.id)}
-        >
-          {nextField.label}
-          <ChevronUp className="size-4" aria-hidden />
-        </button>
+        <p role="status" className="mt-2 text-sm font-semibold text-[#ffb3b3]">{checkoutBlockReason}</p>
       ) : null}
     </div>
   );
@@ -3630,13 +3660,13 @@ export function MemberOrderPage({
       >
         <SheetContent
           side="bottom"
-          className="inset-x-0 bottom-0 z-[90] mx-auto flex max-h-[92svh] w-full max-w-2xl flex-col overflow-hidden rounded-t-xl border-garage-line bg-garage-bg-1 p-0 text-white sm:inset-x-4 sm:bottom-4 sm:w-[min(640px,calc(100vw-32px))] sm:rounded-xl sm:border"
+          className="inset-x-0 bottom-0 z-[90] mx-auto flex max-h-[92dvh] w-full max-w-2xl flex-col gap-0 overflow-hidden rounded-t-xl border-garage-line bg-garage-bg-1 p-0 text-white sm:inset-x-4 sm:bottom-4 sm:w-[min(640px,calc(100vw-32px))] sm:rounded-xl sm:border"
         >
           <SheetHeader className="border-b border-garage-line p-4 text-left">
             <SheetTitle className="pr-8 font-sans text-xl font-bold text-white">
-              Checkout · {isDelivery ? "Delivery" : qrContext.tableLabel}
+              Pesanan · {isDelivery ? "Delivery" : qrContext.tableLabel}
             </SheetTitle>
-            <SheetDescription className="text-sm text-garage-dim">
+            <SheetDescription className="sr-only">
               {staffOrder
                 ? "Cek pesanan lalu kirim ke kasir."
                 : needsTable

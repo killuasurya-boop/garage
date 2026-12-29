@@ -4,6 +4,59 @@ import { menuGroupForCategory, type MenuItem } from "@/lib/garage-api-types";
 
 import { itemHasPromo, itemMinBasePrice, itemMinPrice, variantPrice } from "../order-ui";
 
+// Nama, kategori dan varian dapat diketik dalam urutan apa pun.
+function searchWords(text: string) {
+  return text.toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .replace(/\bnon ?(kopi|coffee)\b/g, "noncoffee")
+    .replace(/\bkopi\b/g, "coffee")
+    .replace(/\b(es|ice|iced|dingin)\b/g, "cold")
+    .replace(/\bpanas\b/g, "hot")
+    .trim()
+    .split(" ")
+    .filter(Boolean);
+}
+
+export function menuSearchIndex(items: MenuItem[]) {
+  return items.map((item) => ({
+    item,
+    name: searchWords(item.name).join(" "),
+    words: searchWords([
+      item.name, item.category, item.section, item.description,
+      ...item.tags, ...item.variants.map((variant) => variant.label),
+    ].join(" ")),
+  }));
+}
+
+// Kata ini harus utuh. Misalnya "coffee" bukan "noncoffee", dan "hot" bukan "shot".
+const exactWords = new Set(["hot", "cold", "coffee", "noncoffee"]);
+
+export function searchMenu(index: ReturnType<typeof menuSearchIndex>, query: string) {
+  const terms = searchWords(query);
+  if (!terms.length) return [];
+  const productName = terms.filter((term) => term !== "hot" && term !== "cold").join(" ");
+  const matches = index.filter(({ words }) => terms.every((term) => exactWords.has(term)
+    ? words.includes(term)
+    : words.some((word) => word.includes(term))
+  ));
+  // Pertahankan urutan katalog untuk hasil lain.
+  return matches
+    .sort((a, b) => Number(b.name === productName) - Number(a.name === productName))
+    .map(({ item }) => item);
+}
+
+export function matchingTemperatureVariant(item: MenuItem, query: string) {
+  if (!query || item.stock === "sold_out" || item.variants.length < 2) return;
+  const words = searchWords(query);
+  if (words.includes("hot") === words.includes("cold")) return;
+  const temperature = words.includes("hot") ? "hot" : "cold";
+  const matches = item.variants.filter((variant) =>
+    !("eventUnavailable" in variant && variant.eventUnavailable) &&
+    searchWords(variant.label).includes(temperature)
+  );
+  return matches.length === 1 ? matches[0].id : undefined;
+}
+
 /** Contoh catatan yang cocok dengan jenis menu (minuman ≠ makanan). */
 export function notePlaceholder(item: Pick<MenuItem, "category" | "menuGroup">) {
   const group = menuGroupForCategory(item.category, item.menuGroup);
@@ -31,7 +84,12 @@ export const CHIP_LABEL: Record<MenuChip, string> = {
 };
 
 /** Harga kartu: "mulai" hanya bila harga varian berbeda (keputusan Owner 4 Nov 2026). */
-export function cardPrice(item: MenuItem): { from: boolean; price: number; strike: number | null } {
+export function cardPrice(item: MenuItem, variantId?: string): { from: boolean; price: number; strike: number | null } {
+  const selected = item.variants.find((variant) => variant.id === variantId);
+  if (selected) {
+    const price = variantPrice(item, selected);
+    return { from: false, price, strike: price < selected.price ? selected.price : null };
+  }
   const prices = new Set(item.variants.map((variant) => variantPrice(item, variant)));
   const price = itemMinPrice(item);
   return {
@@ -43,9 +101,43 @@ export function cardPrice(item: MenuItem): { from: boolean; price: number; strik
 
 const PLAIN_VARIANT = /^(regular|reguler|biasa|default|all)$/i;
 
-/** Baris kecil di bawah nama: "Hot / Cold", "Cold", "8 pilihan", atau kosong untuk varian tunggal "Regular". */
+/** Hanya terjemahkan label suhu tunggal, pertahankan nama produk seperti "Cold Brew". */
+export function displayVariantLabel(label: string) {
+  if (/^hot$/i.test(label.trim())) return "Panas";
+  if (/^(cold|ice|iced)$/i.test(label.trim())) return "Dingin";
+  return label;
+}
+
+// Aset Garage berpasangan menampilkan cangkir panas di kiri dan gelas es di kanan.
+const pairedPhotos = new Map([
+  ["bar-gula-aren", "coffee-gula-aren-1781195931523.webp"],
+  ["bar-coffee-latte", "coffee-latte-1781195681971.webp"],
+  ["bar-sanger", "coffee-sanger-1781195438003.webp"],
+  ["bar-hazelnut-latte", "coffee-hazelnut-latte-1781197842288.webp"],
+  ["bar-vanilla-latte", "coffee-vanilla-latte-1781196592677.webp"],
+  ["bar-americano", "coffee-americano-1781194357282.webp"],
+]);
+
+type PhotoChoice = { src: string; side: "left" | "right"; label: string } | { placeholder: string };
+
+export function variantPhoto(item: MenuItem, variantId?: string): PhotoChoice | null {
+  if (!variantId || (item.imageUrl && item.imageUrl !== `/menu-photos/${item.id}.webp`)) return null;
+  const variant = item.variants.find((entry) => entry.id === variantId);
+  if (!variant) return null;
+  const label = displayVariantLabel(variant.label);
+  if (label !== "Panas" && label !== "Dingin") return null;
+  const paired = pairedPhotos.get(item.id);
+  if (paired) return { src: `/garage-uploads/menu/${paired}`, side: label === "Panas" ? "left" : "right", label };
+  // Foto bawaan minuman dua suhu lainnya menampilkan es.
+  if (label === "Panas" && item.variants.some((entry) => displayVariantLabel(entry.label) === "Dingin")) {
+    return { placeholder: label };
+  }
+  return null;
+}
+
+/** Baris kecil di bawah nama: "Panas / Dingin", "Dingin", "8 pilihan", atau kosong untuk varian tunggal "Regular". */
 export function variantSummary(item: MenuItem): string {
-  const labels = item.variants.map((variant) => variant.label.trim()).filter(Boolean);
+  const labels = item.variants.map((variant) => displayVariantLabel(variant.label.trim())).filter(Boolean);
   // Banyak varian (mis. Indomie 8 pilihan) → ringkas supaya kartu tidak memanjang; detail di pilihan varian.
   if (labels.length > 3) return `${labels.length} pilihan`;
   if (labels.length > 1) return labels.join(" / ");

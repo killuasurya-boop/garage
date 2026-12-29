@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   AlertTriangle,
   Banknote,
@@ -58,7 +58,7 @@ import {
   type CategoryLink,
 } from "@/components/garage/order/v5/layout-v5";
 import { MENU_GRID_V5, MENU_LIST_V5, MenuCardV5 } from "@/components/garage/order/v5/menu-card-v5";
-import { CHIP_LABEL, availableChips, cardPrice, categoryPhoto, filterByChip, heroCtaLabel, type MenuChip } from "@/components/garage/order/v5/menu-v5-model";
+import { CHIP_LABEL, availableChips, displayVariantLabel, matchingTemperatureVariant, menuSearchIndex, searchMenu, cardPrice, categoryPhoto, filterByChip, heroCtaLabel, type MenuChip } from "@/components/garage/order/v5/menu-v5-model";
 import { OrderLandingCrystal } from "@/components/garage/order/order-landing-crystal";
 import { QrisViewer } from "@/components/garage/order/qris-viewer";
 import { decodeDaftar, encodeDaftar, readSavedCart, savedCartKey, writeSavedCart } from "@/components/garage/order/v5/saved-cart";
@@ -393,7 +393,7 @@ function CartRow({
         <div className="min-w-0 flex-1">
           <p className="break-words text-sm font-bold leading-snug text-white">{line.item.name}</p>
           <p className="mt-0.5 break-words text-sm text-garage-dim">
-            {line.item.variants.length > 1 ? `${line.variant.label} · ` : ""}
+            {line.item.variants.length > 1 ? `${displayVariantLabel(line.variant.label)} · ` : ""}
             <span className="font-mono tabular-nums text-white">
               {rupiah.format(variantPrice(line.item, line.variant) * line.qty)}
             </span>
@@ -401,7 +401,7 @@ function CartRow({
         </div>
         {onAdjust ? (
           <QuantityControl
-            label={`${line.item.name} ${line.variant.label}`}
+            label={`${line.item.name} ${displayVariantLabel(line.variant.label)}`}
             qty={line.qty}
             onMinus={() => onAdjust(line.item.id, line.variant.id, -1)}
             onPlus={() => onAdjust(line.item.id, line.variant.id, 1)}
@@ -684,6 +684,7 @@ const PARTNER_VIA_STAFF = "Pesan ke kasir atau waiter.";
 /** Kartu Menu V5 dengan aksi berbasis id (aksi tidak dibungkus closure saat render induk). */
 function V5CardSlot({
   item,
+  query,
   index,
   layout,
   cartQty,
@@ -695,6 +696,7 @@ function V5CardSlot({
   staffOnlyNote,
 }: {
   item: MenuItem;
+  query: string;
   index: number;
   layout: "grid" | "list";
   cartQty: number;
@@ -703,11 +705,13 @@ function V5CardSlot({
   staffOnlyNote?: string | null;
   onToggleFavorite: (itemId: string) => void;
   onAdd: (itemId: string, variantId: string, delta: number) => void;
-  onOpen: (item: MenuItem) => void;
+  onOpen: (item: MenuItem, variantId?: string) => void;
 }) {
+  const variantId = matchingTemperatureVariant(item, query);
   return (
     <MenuCardV5
       item={item}
+      variantId={variantId}
       index={index}
       layout={layout}
       cartQty={cartQty}
@@ -715,7 +719,7 @@ function V5CardSlot({
       favorite={favorite}
       onToggleFavorite={() => onToggleFavorite(item.id)}
       onAdd={(variantId, delta) => onAdd(item.id, variantId, delta)}
-      onOpen={() => onOpen(item)}
+      onOpen={() => onOpen(item, variantId)}
       staffOnlyNote={staffOnlyNote}
     />
   );
@@ -726,13 +730,17 @@ type HeroKind = "featured" | "promo" | "best";
 
 // Menu V5: jalur aman AYA berbeda di HP (di atas navigasi bawah) dan desktop (tepi bawah layar).
 const DESKTOP_QUERY = "(min-width: 1024px)";
-function subscribeDesktop(onChange: () => void) {
-  const media = window.matchMedia(DESKTOP_QUERY);
-  media.addEventListener("change", onChange);
-  return () => media.removeEventListener("change", onChange);
+const TABLET_QUERY = "(min-width: 768px)";
+function subscribeMenuWidth(onChange: () => void) {
+  const screens = [window.matchMedia(TABLET_QUERY), window.matchMedia(DESKTOP_QUERY)];
+  for (const screen of screens) screen.addEventListener("change", onChange);
+  return () => {
+    for (const screen of screens) screen.removeEventListener("change", onChange);
+  };
 }
-function readDesktop() {
-  return window.matchMedia(DESKTOP_QUERY).matches;
+function readMenuWidth() {
+  if (window.matchMedia(DESKTOP_QUERY).matches) return "desktop";
+  return window.matchMedia(TABLET_QUERY).matches ? "tablet" : "phone";
 }
 
 export function MemberOrderPage({
@@ -896,8 +904,9 @@ export function MemberOrderPage({
   const [showWaiterOpen, setShowWaiterOpen] = useState(false);
   const [waiterQrUrl, setWaiterQrUrl] = useState<string | null>(null);
   const favorites = useMenuFavorites();
-  const isDesktop = useSyncExternalStore(subscribeDesktop, readDesktop, () => false);
-  const menuView: "grid" | "list" = menuViewChoice ?? (isDesktop ? "grid" : "list");
+  const menuWidth = useSyncExternalStore(subscribeMenuWidth, readMenuWidth, () => "phone");
+  const isDesktop = menuWidth === "desktop";
+  const menuView: "grid" | "list" = menuWidth === "phone" ? "list" : menuViewChoice ?? (isDesktop ? "grid" : "list");
   // Jalur AYA (audit F2): HP = tepat di atas navigasi bawah (tinggi diukur, ikut safe-area);
   // desktop = dibatasi kolom tengah supaya tidak berhenti di atas sidebar/panel kanan.
   const [navHeight, setNavHeight] = useState(72);
@@ -967,7 +976,6 @@ export function MemberOrderPage({
   const [helpMessage, setHelpMessage] = useState("");
   const [helpBusy, setHelpBusy] = useState<string | null>(null);
   // Field opsional checkout disembunyikan dulu agar tampilan minimalis.
-  const deferredQuery = useDeferredValue(query);
   const pendingStorageKey = `garage:eventCheckout:pending:${qrContext.outletId ?? "default"}`;
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -1191,24 +1199,10 @@ export function MemberOrderPage({
     }
   }, [orderStatus, currentStepKey, currentStepLabel]);
 
-  const normalizedQuery = deferredQuery.trim().toLowerCase();
-  const filteredMenu = useMemo(
-    () =>
-      menuItems.filter((item) =>
-        [
-          item.name,
-          item.category,
-          item.section,
-          item.description ?? "",
-          item.tags.join(" "),
-          item.variants.map((variant) => variant.label).join(" "),
-        ]
-          .join(" ")
-          .toLowerCase()
-          .includes(normalizedQuery),
-      ),
-    [menuItems, normalizedQuery],
-  );
+  // Siapkan teks sekali per katalog agar jumlah hasil, daftar, dan navigasi selalu sinkron.
+  const normalizedQuery = query.trim().toLowerCase();
+  const searchIndex = useMemo(() => menuSearchIndex(menuItems), [menuItems]);
+  const filteredMenu = useMemo(() => searchMenu(searchIndex, normalizedQuery), [searchIndex, normalizedQuery]);
   const cartLines = useMemo(
     () =>
       Object.entries(cart)
@@ -1631,33 +1625,46 @@ export function MemberOrderPage({
     !deliveryAddressMissing &&
     !deliveryBelowMin &&
     !deliveryOutOfRange;
+  // Pintasan hanya mengarahkan pelanggan ke kolom. Pengiriman tetap lewat tombol konfirmasi.
+  function focusCheckoutField(id: string) {
+    const field = document.getElementById(id);
+    field?.focus({ preventScroll: true });
+    field?.scrollIntoView({ block: "center", behavior: "instant" });
+  }
+  const nextField = deliveryPhoneMissing
+    ? { label: "Isi nomor WhatsApp", id: "checkout-phone" }
+    : deliveryAddressMissing
+      ? { label: "Lengkapi alamat", id: "checkout-address" }
+      : guestNameMissing
+        ? { label: "Isi nama", id: "checkout-name" }
+        : needsTable && !tableHold && !tableAccessMode
+          ? { label: "Pilih meja", id: "checkout-table" }
+          : !staffOrder && !chosenPaymentMethod && allowedPaymentMethods.length
+            ? { label: "Pilih cara bayar", id: "checkout-payment" }
+            : null;
   const checkoutBlockReason = uncertainSubmission
     ? "Periksa pesanan sebelumnya sebelum mengirim pesanan baru."
     : eventUnavailable
     ? mainEventMenu ? "Paket atau harga event di keranjang sudah tidak berlaku. Muat ulang menu sebelum melanjutkan." : "Menu event belum dibuka atau sudah berakhir. Kembali ke menu reguler untuk pesanan baru."
     : qrContext.tableIssue
     ? qrContext.tableIssue
-    : needsTable && !tableHold
-    ? "Pilih meja dulu."
-    : !staffOrder && !chosenPaymentMethod
-    ? "Pilih cara bayar dulu (QRIS, Transfer bank, atau DANA)."
-    : deliveryOutOfRange && !deliveryQuoteResult.ok
-    ? deliveryQuoteResult.reason
-    : deliveryBelowMin
-    ? `Minimal belanja delivery ${rupiah.format(billingSettings.deliveryMinSpend)}.`
-    : deliveryPhoneMissing
-    ? "Isi nomor WhatsApp untuk delivery."
-    : deliveryAddressMissing
-    ? "Isi alamat pengantaran lengkap."
     : !orderingOpen
-    ? "Kasir belum buka. Order bisa dikirim setelah outlet buka."
+    ? "Kasir belum buka. Pesanan bisa dikirim setelah outlet buka."
+    : !cartLines.length
+    ? "Keranjang kosong. Tambahkan menu terlebih dahulu."
+    : soldOutCartLine
+    ? `${soldOutCartLine.item.name} sedang habis. Hapus dari keranjang.`
     : memberMissing
     ? "Login member untuk lanjut."
-    : soldOutCartLine
-      ? `${soldOutCartLine.item.name} sedang habis. Hapus dari keranjang.`
-      : guestNameMissing
-        ? "Lengkapi nama customer."
-        : "";
+    : deliveryBelowMin
+    ? `Minimal belanja delivery ${rupiah.format(billingSettings.deliveryMinSpend)}.`
+    : deliveryOutOfRange && !deliveryQuoteResult.ok
+    ? deliveryQuoteResult.reason
+    : needsTable && !tableHold && tableAccessMode
+    ? "Pilih meja dulu."
+    : !staffOrder && !allowedPaymentMethods.length
+    ? "Belum ada cara bayar yang tersedia. Silakan hubungi kasir."
+    : "";
   const channelLabel =
     effectiveOrderType === "takeaway"
       ? "Takeaway"
@@ -1704,12 +1711,13 @@ export function MemberOrderPage({
     if (delta > 0 && item) {
       if (mainEventMenu && displayVariant?.eventPrice) setMenuItems(current => current.map(row => row.id === item.id ? item : row));
       const variant = item.variants.find((entry) => entry.id === variantId);
-      const name = variant && item.variants.length > 1 ? `${item.name} (${variant.label})` : item.name;
+      const name = variant && item.variants.length > 1 ? `${item.name} (${displayVariantLabel(variant.label)})` : item.name;
       showToast({ tone: "success", title: name, detail: "masuk Daftar Pilihan" });
       if (item.stock === "limited") showToast({ tone: "warning", title: "Stok terbatas", detail: `${item.name} tinggal sedikit.` });
       const press = lastPressRef.current;
       if (press && press.el.isConnected && performance.now() - press.at < 800) flyToList(press.el);
     }
+    if (delta < 0) setToasts((list) => list.filter((toast) => toast.tone !== "success"));
     if (delta !== 0) playMenuSfx(delta > 0 ? "add" : "remove", { staff: Boolean(staffOrder) });
 
     const key = cartKey(itemId, variantId);
@@ -1988,9 +1996,9 @@ export function MemberOrderPage({
   const heroLabel = hero.kind === "featured" ? "Unggulan" : hero.kind === "promo" ? "Promo" : "Terlaris";
   const categoryTabs = useMemo<CategoryTab[]>(
     () => [
-      ...(bundleItems.length ? [{ id: "menu-paket-event", label: "Paket Bundling" }] : []),
-      ...(hero.items.length ? [{ id: HERO_SECTION_ID, label: heroLabel }] : []),
-      ...menuGroups.map((group) => ({ id: categorySectionId(group.category), label: group.category })),
+      ...(bundleItems.length ? [{ id: "menu-paket-event", label: "Paket Bundling", count: bundleItems.length }] : []),
+      ...(hero.items.length ? [{ id: HERO_SECTION_ID, label: heroLabel, count: hero.items.length }] : []),
+      ...menuGroups.map((group) => ({ id: categorySectionId(group.category), label: group.category, count: group.count })),
     ],
     [bundleItems.length, hero.items.length, heroLabel, menuGroups],
   );
@@ -2039,6 +2047,7 @@ export function MemberOrderPage({
       favorite={favorites.ids.includes(item.id)}
       onToggleFavorite={toggleFavorite}
       onAdd={add}
+      query={normalizedQuery}
       onOpen={openMenuItem}
       staffOnlyNote={partnerSelfOrderBlocked && item.partner ? PARTNER_VIA_STAFF : null}
     />
@@ -2048,7 +2057,19 @@ export function MemberOrderPage({
     window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }
 
+  function changeMenuQuery(value: string) {
+    setQuery(value);
+    // Setelah banner desktop muncul/hilang, hasil pertama tetap di bawah pencarian.
+    window.requestAnimationFrame(() => {
+      const results = document.getElementById("menu-v5-results");
+      if (results && (results.getBoundingClientRect().top < 120 || isDesktop)) {
+        results.scrollIntoView({ block: "start", behavior: "instant" });
+      }
+    });
+  }
+
   function chooseChip(chip: MenuChip) {
+    setQuery("");
     setMenuChip(chip);
     setDrawerOpen(false);
     setNavTab(chip === "favorite" ? "favorite" : chip === "all" ? "home" : "menu");
@@ -2056,6 +2077,7 @@ export function MemberOrderPage({
   }
 
   function jumpToCategory(id: string | undefined) {
+    setQuery("");
     setMenuChip("all");
     setDrawerOpen(false);
     setNavTab("menu");
@@ -2063,6 +2085,7 @@ export function MemberOrderPage({
   }
 
   function goHome() {
+    setQuery("");
     setMenuChip("all");
     setDrawerOpen(false);
     setNavTab("home");
@@ -2295,6 +2318,7 @@ export function MemberOrderPage({
                 <label className="grid gap-1.5">
                   <span className="text-sm font-bold text-garage-dim">No. WhatsApp</span>
                   <input
+                    id="checkout-phone"
                     value={guestPhone}
                     onChange={(event) => setGuestPhone(event.target.value)}
                     inputMode="tel"
@@ -2307,6 +2331,7 @@ export function MemberOrderPage({
               <label className="grid gap-1.5">
                 <span className="text-sm font-bold text-garage-dim">Alamat lengkap</span>
                 <textarea
+                  id="checkout-address"
                   value={deliveryAddress}
                   onChange={(event) => setDeliveryAddress(event.target.value)}
                   rows={3}
@@ -2445,6 +2470,7 @@ export function MemberOrderPage({
             <input
               value={guestName}
               onChange={(event) => setGuestName(event.target.value)}
+              id="checkout-name"
               onBlur={() => setGuestNameTouched(true)}
               aria-invalid={showGuestNameError}
               aria-describedby={showGuestNameError ? "guest-name-error" : undefined}
@@ -2531,6 +2557,7 @@ export function MemberOrderPage({
                 <button
                   type="button"
                   onClick={pickTableFromCheckout}
+                  id="checkout-table"
                   data-testid="checkout-pick-table"
                   className="garage-press min-h-11 rounded-md border border-garage-line-2 px-3 text-sm font-bold text-white hover:bg-garage-bg-3"
                 >
@@ -2586,6 +2613,7 @@ export function MemberOrderPage({
             return (
               <button
                 key={method}
+                id={method === allowedPaymentMethods[0] ? "checkout-payment" : undefined}
                 type="button"
                 role="radio"
                 aria-checked={selected}
@@ -2752,13 +2780,13 @@ export function MemberOrderPage({
 
   const checkoutFooter = (
     <div className="border-t border-garage-line bg-garage-bg-1 p-3 sm:p-4">
-      <div className="flex items-center gap-3">
-        <div className="min-w-0 flex-1">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex-auto">
           <p className="text-xs font-semibold text-garage-dim">Total estimasi</p>
           <p className="font-mono text-xl font-bold tabular-nums text-white">{rupiah.format(total)}</p>
         </div>
         <button
-          className="garage-press flex h-12 min-w-[168px] cursor-pointer items-center justify-center gap-2 rounded-md bg-garage-red px-4 text-[15px] font-bold text-white transition-colors hover:bg-garage-red-bright disabled:cursor-not-allowed disabled:opacity-60"
+          className="garage-press flex h-12 grow sm:grow-0 sm:min-w-[168px] cursor-pointer items-center justify-center gap-2 rounded-md bg-garage-red px-4 text-[15px] font-bold text-white transition-colors hover:bg-garage-red-bright disabled:cursor-not-allowed disabled:opacity-60"
           onClick={checkout}
           disabled={!canCheckout}
         >
@@ -2767,7 +2795,16 @@ export function MemberOrderPage({
         </button>
       </div>
       {!canCheckout && checkoutBlockReason ? (
-        <p className="mt-2 text-right text-sm font-semibold text-[#ffb3b3]">{checkoutBlockReason}</p>
+        <p role="status" className="mt-2 text-right text-sm font-semibold text-[#ffb3b3]">{checkoutBlockReason}</p>
+      ) : !canCheckout && !busy && nextField ? (
+        <button
+          type="button"
+          className="garage-press mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-garage-line-2 bg-garage-bg-2 text-sm font-bold text-white hover:bg-garage-bg-3"
+          onClick={() => nextField.id === "checkout-table" ? pickTableFromCheckout() : focusCheckoutField(nextField.id)}
+        >
+          {nextField.label}
+          <ChevronUp className="size-4" aria-hidden />
+        </button>
       ) : null}
     </div>
   );
@@ -2855,21 +2892,23 @@ export function MemberOrderPage({
               <div className="mb-3 space-y-2" role="status">
                 {/* Arah A (Owner 2 Des 2026): tipe pesanan satu baris ringkas — menu langsung terlihat di layar pertama. */}
                 <div data-aya-anchor="order-type" className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[#5c1a1e] bg-[#2a1012] px-3 text-sm font-semibold text-[#ffd6d8]">
-                    {effectiveOrderType === "takeaway" ? <ShoppingBag className="size-4" aria-hidden /> : effectiveOrderType === "delivery" ? <Bike className="size-4" aria-hidden /> : <UtensilsCrossed className="size-4" aria-hidden />}
-                    {effectiveOrderType === "takeaway" ? "Take away" : effectiveOrderType === "delivery" ? "Delivery" : "Makan di Tempat"}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate text-sm text-garage-dim">
-                    {effectiveOrderType === "takeaway"
-                      ? "Ambil di kasir"
-                      : effectiveOrderType === "delivery"
-                        ? "Diantar ke alamatmu"
-                        : tableHold
-                          ? tableHold.tableLabel
-                          : deferTablePick
-                            ? "Pilih meja di checkout"
-                            : qrContext.tableLabel}
-                  </span>
+                  <div className="flex min-w-[8rem] flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[#5c1a1e] bg-[#2a1012] px-3 text-sm font-semibold text-[#ffd6d8]">
+                      {effectiveOrderType === "takeaway" ? <ShoppingBag className="size-4" aria-hidden /> : effectiveOrderType === "delivery" ? <Bike className="size-4" aria-hidden /> : <UtensilsCrossed className="size-4" aria-hidden />}
+                      {effectiveOrderType === "takeaway" ? "Take away" : effectiveOrderType === "delivery" ? "Delivery" : "Makan di Tempat"}
+                    </span>
+                    <span className="text-sm leading-5 text-garage-dim">
+                      {effectiveOrderType === "takeaway"
+                        ? "Ambil di kasir"
+                        : effectiveOrderType === "delivery"
+                          ? "Diantar ke alamatmu"
+                          : tableHold
+                            ? tableHold.tableLabel
+                            : deferTablePick
+                              ? "Pilih meja di checkout"
+                              : qrContext.tableLabel}
+                    </span>
+                  </div>
                   {qrContext.chooseType && typeChosen && !lastOrder ? <button type="button" aria-label="Ubah tipe pesanan" onClick={() => setTypeChosen(false)} className="garage-press min-h-11 shrink-0 rounded-md border border-garage-line px-3 text-sm font-bold text-garage-fg hover:bg-garage-bg-3 focus-visible:outline-2 focus-visible:outline-garage-amber">Ubah</button> : null}
                   {canChooseFulfillment ? <ChatLaunchButton compact label="Chat kasir (take away & delivery)" unread={chatUnread} onClick={() => setChatOpen(true)} /> : null}
                 </div>
@@ -3211,10 +3250,11 @@ export function MemberOrderPage({
               <h2 className="gm5-title mt-1 text-[28px] font-black leading-[1.05] tracking-[-0.02em] text-white">Mau pesan apa?</h2>
             ) : null}
 
-            <div className="mt-3 lg:mt-4">
+            <div className="sticky top-0 z-20 mt-3 lg:mt-4">
               <CategoryNav
                 query={query}
-                onQueryChange={setQuery}
+                showCurrentCategory={menuChip === "all"}
+                onQueryChange={changeMenuQuery}
                 tabs={categoryTabs}
                 resultCount={filteredMenu.length}
                 onTabSelect={(id) => {
@@ -3226,7 +3266,7 @@ export function MemberOrderPage({
             </div>
 
             <div id="menu-v5-results" className="scroll-mt-[124px]">
-              <FilterChipsV5 chips={v5Chips} active={menuChip} onChange={chooseChip} layout={menuView} onLayout={setMenuView} />
+              <FilterChipsV5 chips={searching || v5Chips.length === 1 ? [] : v5Chips} active={menuChip} onChange={chooseChip} layout={menuView} onLayout={setMenuView} />
             </div>
 
             {loading ? (
@@ -3242,10 +3282,10 @@ export function MemberOrderPage({
                 <div className="mt-6 flex flex-col items-center rounded-lg border border-dashed border-garage-line-2 p-8 text-center">
                   <Search className="size-7 text-garage-mute" aria-hidden />
                   <p className="mt-3 text-base font-bold text-white">Menu tidak ditemukan</p>
-                  <p className="mt-1 text-sm text-garage-dim">Coba kata lain, misalnya &ldquo;latte&rdquo; atau &ldquo;nasi&rdquo;.</p>
+                  <p className="mt-1 text-sm text-garage-dim">Coba nama yang lebih pendek atau hapus kata seperti &ldquo;panas&rdquo; dan &ldquo;dingin&rdquo;.</p>
                   <button
                     type="button"
-                    onClick={() => setQuery("")}
+                    onClick={() => changeMenuQuery("")}
                     className="garage-press mt-4 h-11 cursor-pointer rounded-md border border-garage-line-2 px-4 text-sm font-bold text-white transition-colors hover:bg-garage-bg-3"
                   >
                     Hapus pencarian
@@ -3349,9 +3389,10 @@ export function MemberOrderPage({
         </div>
       </div>
 
-      <MenuToastStackV5 toasts={toasts} onDismiss={dismissToast} />
+      <MenuToastStackV5 toasts={toasts.filter((toast) => toast.tone !== "success")} onDismiss={dismissToast} />
       {!isDesktop && !checkoutOpen ? (
         <CartBarV5
+          confirmation={toasts.slice().reverse().find((toast) => toast.tone === "success")?.title}
           count={itemCount}
           total={waiterList ? subtotal : total}
           label={waiterList ? "Tunjukkan ke Waiter" : staffOrder ? "Kirim ke kasir" : "Lihat pesanan"}
@@ -3359,7 +3400,7 @@ export function MemberOrderPage({
           onOpen={daftarPrimary}
         />
       ) : null}
-      <BottomNavV5 active={navTab} listCount={itemCount} listTotal={waiterList ? subtotal : total} onSelect={onBottomNav} staff={Boolean(staffOrder)} />
+      <BottomNavV5 active={navTab} listCount={itemCount} onSelect={onBottomNav} staff={Boolean(staffOrder)} />
 
       {showScrollTop ? (
         <button
@@ -3465,7 +3506,7 @@ export function MemberOrderPage({
               <AyaGreeting
                 name={member?.name ?? guestName}
                 heroLabel={hero.items.length ? heroLabel : null}
-                onShowHero={() => scrollToSection(HERO_SECTION_ID)}
+                onShowHero={() => jumpToCategory(HERO_SECTION_ID)}
                 onFocusSearch={focusMenuSearch}
                 onHelp={qrContext.orderType === "dine-in" ? () => setHelpOpen(true) : undefined}
                 onStartGuide={orderGuide.start}

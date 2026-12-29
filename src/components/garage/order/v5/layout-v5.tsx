@@ -12,7 +12,7 @@ import { GARAGE_LOCATION } from "@/lib/garage-location";
 import { GARAGE_SOCIALS, type GarageSocialId } from "@/lib/garage-socials";
 
 import { MenuPhoto } from "../menu-card";
-import { categoryIcon, rupiah } from "../order-ui";
+import { categoryIcon } from "../order-ui";
 import { CHIP_LABEL, type MenuChip } from "./menu-v5-model";
 
 
@@ -67,16 +67,16 @@ export function FilterChipsV5({
   onLayout: (layout: "grid" | "list") => void;
 }) {
   return (
-    <div className="mt-4 flex items-center gap-2">
-      <div className="garage-scroll-x -mx-4 flex min-w-0 flex-1 gap-2 px-4 pb-1 sm:mx-0 sm:px-0" role="group" aria-label="Filter menu">
+    <div className={`mt-3 items-center justify-end gap-2 ${chips.length ? "flex" : "hidden md:flex"}`}>
+      {chips.length > 0 && <div className="garage-scroll-x -mx-4 flex min-w-0 flex-1 gap-2 px-4 pb-1 sm:mx-0 sm:px-0" role="group" aria-label="Filter menu">
         {chips.map((chip) => (
           <button key={chip} type="button" className="gm5-chip" aria-pressed={chip === active} onClick={() => onChange(chip)}>
             <ChipIcon chip={chip} />
             {CHIP_LABEL[chip]}
           </button>
         ))}
-      </div>
-      <div className="hidden shrink-0 rounded-full border border-[color:var(--gm5-line)] bg-[#111216] p-1 sm:flex" role="group" aria-label="Tampilan menu">
+      </div>}
+      <div className="hidden shrink-0 rounded-full border border-[color:var(--gm5-line)] bg-[#111216] p-1 md:flex" role="group" aria-label="Tampilan menu">
         <button type="button" className={`gm5-icon-btn !h-9 !w-11 !rounded-full ${layout === "grid" ? "gm5-btn-red !border-0" : ""}`} aria-pressed={layout === "grid"} aria-label="Tampilan kotak" onClick={() => onLayout("grid")}>
           <LayoutGrid className="size-4" aria-hidden />
         </button>
@@ -382,7 +382,6 @@ export type BottomNavTab = "home" | "menu" | "favorite" | "list" | "info";
 export function BottomNavV5({
   active,
   listCount,
-  listTotal,
   onSelect,
   staff = false,
 }: {
@@ -390,7 +389,6 @@ export function BottomNavV5({
   staff?: boolean;
   active: BottomNavTab;
   listCount: number;
-  listTotal: number;
   onSelect: (tab: BottomNavTab) => void;
 }) {
   const all: Array<{ tab: BottomNavTab; label: string; icon: typeof Home }> = [
@@ -417,11 +415,7 @@ export function BottomNavV5({
               <Icon className="size-[22px]" aria-hidden />
               {tab === "list" && listCount ? <span className="gm5-count gm5-pulse absolute -right-3 -top-2.5" key={listCount}>{listCount}</span> : null}
             </span>
-            {tab === "list" && listCount ? (
-              <span className="whitespace-nowrap font-mono text-[11px] font-bold leading-tight tabular-nums">{rupiah.format(listTotal)}</span>
-            ) : (
-              <span className="line-clamp-2 max-w-full break-words px-0.5 text-center leading-[1.1]">{label}</span>
-            )}
+            <span className="line-clamp-2 max-w-full break-words px-0.5 text-center leading-[1.1]">{label}</span>
           </button>
         ))}
       </div>

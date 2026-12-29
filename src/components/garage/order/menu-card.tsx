@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Plus } from "lucide-react";
+import { Coffee, Plus } from "lucide-react";
 
 import type { MenuItem } from "@/lib/garage-api-types";
 
+import { variantPhoto } from "./v5/menu-v5-model";
 import {
   FeaturedBadge,
   PopularBadge,
@@ -17,6 +18,39 @@ import {
   itemMinPrice,
   rupiah,
 } from "./order-ui";
+
+/** Tampilkan bagian foto yang sesuai tanpa memodifikasi berkas asli. */
+export function VariantPhoto({ variantId, ...props }: React.ComponentProps<typeof MenuPhoto> & { variantId?: string }) {
+  const { item, eager, iconClassName } = props;
+  const choice = variantPhoto(item, variantId);
+  if (!choice) return <MenuPhoto {...props} />;
+  if ("placeholder" in choice) {
+    return (
+      <span className="flex h-full w-full flex-col items-center justify-center gap-1 text-[var(--menu-cream)]" role="img" aria-label={`${item.name} · ${choice.placeholder}`}>
+        <Coffee className={iconClassName ?? "size-8"} aria-hidden />
+        {!props.hideLabel && <span className="text-sm font-semibold">{choice.placeholder}</span>}
+      </span>
+    );
+  }
+  const palmSugar = item.id === "bar-gula-aren";
+  return (
+    <span className="relative block h-full w-full overflow-hidden">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        alt={`${item.name} · ${choice.label}`}
+        src={choice.src}
+        loading={eager ? "eager" : "lazy"}
+        decoding="async"
+        className="absolute top-1/2 h-auto max-w-none"
+        style={{
+          width: palmSugar ? "204%" : "218%",
+          [choice.side]: palmSugar ? 0 : "-9%",
+          transform: palmSugar ? "translateY(-71.5%)" : "translateY(-65%)",
+        }}
+      />
+    </span>
+  );
+}
 
 // Foto menu atau placeholder kategori (tanpa kotak kosong). Dipakai kartu grid, banner,
 // detail sheet & panel admin. Foto muncul halus (fade-in) di atas latar shimmer, jadi

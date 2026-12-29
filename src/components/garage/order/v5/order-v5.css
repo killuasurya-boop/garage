@@ -262,25 +262,59 @@
   }
   .gm5-heart[aria-pressed="true"] { color: var(--menu-red-bright); }
 
-  /* Arah A "Menu Dulu" (Owner 2 Des 2026): tombol "Tambah" di baris daftar, sebelum item masuk pesanan. */
-  .gm5-add-btn {
-    min-height: 44px;
-    min-width: 84px;
-    padding: 0 16px;
-    border-radius: 12px;
-    border: 1px solid var(--menu-red);
+  /* Ukuran mengikuti lebar kartu, termasuk saat tablet memakai dua kolom. */
+  .gm5-card.gm5-row {
+    container-type: inline-size;
+    border: 0;
+    border-bottom: 1px solid var(--gm5-line);
+    border-radius: 0;
     background: transparent;
-    color: #fff;
-    font-weight: 700;
-    font-size: 14px;
-    cursor: pointer;
-    transition: background-color 120ms ease-out, transform 80ms ease-in;
+    box-shadow: none;
   }
-  .gm5-add-btn:hover { background: color-mix(in srgb, var(--menu-red) 18%, transparent); }
-  .gm5-add-btn:active { transform: scale(0.97); }
-  .gm5-add-btn:focus-visible { outline: 2px solid var(--menu-red-bright); outline-offset: 2px; }
-  .gm5-add-btn:disabled { cursor: not-allowed; opacity: 0.5; border-color: var(--gm5-line); }
-  .gm5-row { border-radius: 16px; }
+  .gm5-card.gm5-row::before { display: none; }
+  .gm5-row[data-selected="true"] .gm5-card-photo {
+    outline: 2px solid var(--menu-red-bright);
+    outline-offset: -2px;
+  }
+  .gm5-row-actions { padding-right: 2px; }
+  .gm5-row-actions .gm5-btn-red, .gm5-row-actions .gm5-step-plus {
+    box-shadow: none;
+  }
+  .gm5-row-actions .gm5-btn-red {
+    border-color: var(--gc-edge-laser, var(--menu-red));
+    background: color-mix(in srgb, var(--menu-red) 13%, var(--menu-charcoal));
+    color: var(--menu-cream);
+  }
+  .gm5-row-actions .gm5-btn-red:is(:hover, :active) {
+    background: var(--menu-red);
+    color: white;
+  }
+  .gm5-row-actions .gm5-btn-red:focus-visible {
+    outline-offset: -3px;
+  }
+  @media (max-width: 767px) {
+    /* Sisakan akses bantuan di sisi foto tanpa menutupi sebagian besar produk. */
+    .gm5 .aya-pet[data-anchor="bottom"]:not(:has(.aya-bubble)) {
+      pointer-events: none;
+    }
+    .gm5 .aya-pet[data-anchor="bottom"] .aya-pet-button[aria-expanded="false"] {
+      pointer-events: auto;
+      scale: 0.7;
+      transform-origin: left bottom;
+    }
+  }
+  .gm5-row-actions .gm5-stepper { background: var(--gm5-surface-flat); }
+  .gm5-row .gm5-card-photo {
+    width: clamp(78px, 29cqi, 100px);
+    aspect-ratio: 1;
+  }
+  .gm5-row .gm5-heart { background: transparent; color: var(--gm5-mute); }
+  .gm5-row .gm5-heart[aria-pressed="true"] { color: var(--menu-red-bright); }
+  .gm5-row .gm5-heart svg { width: 21px; height: 21px; }
+  .gm5-row .gm5-stepper { flex-shrink: 0; }
+  @container (max-width: 300px) {
+    .gm5-row .gm5-card-photo { width: 72px; }
+  }
 
   /* Bilah "Lihat pesanan" (Arah A): di atas navigasi bawah HP saat pesanan berisi. */
   .gm5-cart-bar {
@@ -297,6 +331,9 @@
     box-shadow: 0 10px 28px color-mix(in srgb, var(--menu-red) 40%, transparent);
     cursor: pointer;
     transition: transform 80ms ease-in;
+  }
+  @media (max-width: 379px) {
+    .gm5-cart-bar { padding-inline: 10px; gap: 8px; }
   }
   .gm5-cart-bar:active { transform: scale(0.98); }
   .gm5-cart-bar:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
@@ -440,9 +477,18 @@
     cursor: pointer;
   }
   .gm5-nav-item[aria-current="true"] {
-    color: #fff;
-    background: linear-gradient(180deg, var(--menu-red-bright), var(--menu-red) 60%, #b9161d);
-    box-shadow: 0 6px 18px color-mix(in srgb, var(--menu-red) 45%, transparent);
+    color: white;
+    font-weight: 700;
+  }
+  .gm5-nav-item[aria-current="true"] svg { color: var(--menu-red-bright); }
+  .gm5-nav-item[aria-current="true"]::before {
+    content: "";
+    position: absolute;
+    top: -6px;
+    width: 32px;
+    height: 3px;
+    background: var(--menu-red-bright);
+    border-radius: 0 0 3px 3px;
   }
   .gm5-count {
     display: inline-flex;
@@ -576,7 +622,7 @@
     position: fixed;
     inset-inline: 1rem;
     bottom: calc(5.5rem + env(safe-area-inset-bottom));
-    z-index: 60;
+    z-index: 61; /* Di atas AYA (60) agar konfirmasi pesanan terbaca. */
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
@@ -701,8 +747,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .gm5 .gm5-badge-row .gm5-badge { animation: none; }
-  .gm5 :is(.gm5-add-btn, .gm5-cart-bar) { transition: none; }
-  .gm5 :is(.gm5-add-btn, .gm5-cart-bar):active { transform: none; }
+  .gm5 .gm5-cart-bar { transition: none; }
+  .gm5 .gm5-cart-bar:active { transform: none; }
 }
 
 /* ===========================================================================

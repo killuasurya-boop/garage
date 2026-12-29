@@ -63,7 +63,7 @@ export function MenuSectionList({
             key={group.category}
             id={categorySectionId(group.category)}
             data-order-section={group.category}
-            className="scroll-mt-[124px] pt-7"
+            className={v5 ? "scroll-mt-[124px] pt-5" : "scroll-mt-[124px] pt-7"}
           >
             <div className={`flex items-center gap-2.5 pb-2.5 ${v5 ? "" : "border-b border-garage-line"}`}>
               {v5 ? null : categoryIcon(group.category, "size-5 text-garage-amber")}
@@ -82,11 +82,11 @@ export function MenuSectionList({
             ).map((section) => (
               <div key={section.name} role="group" aria-label={showSubheads ? section.name : undefined}>
                 {showSubheads ? (
-                  <p aria-hidden className="mb-2.5 mt-5 text-[13px] font-semibold uppercase tracking-wider text-garage-dim">
+                  <p aria-hidden className="mt-3 text-[13px] font-semibold uppercase tracking-wider text-garage-dim">
                     {section.name}
                   </p>
                 ) : null}
-                <div className={`${gridClassName} ${showSubheads ? "" : "mt-4"}`}>
+                <div className={`${gridClassName} ${showSubheads || v5 ? "" : "mt-4"}`}>
                   {section.items.map((item, index) => renderItem ? renderItem(item, index) : (
                     <MenuCard
                       key={item.id}

@@ -21,3 +21,95 @@ test("Menu digital di tablet 768: QR umum, Makan di Tempat, langsung ke menu tan
   if (process.env.V3_SHOTS) await page.screenshot({ path: `${process.env.V3_SHOTS}/tablet-menu.png` });
   assertNoErrors();
 });
+
+test("Navigasi menu setelah mencari dan menambah pesanan @mobile", async ({ page }, info) => {
+  const assertNoErrors = failOnPageErrors(page);
+  await page.goto("/order?source=qr");
+  await page.getByTestId("welcome-start").click({ timeout: 90_000 });
+  await page.getByTestId("order-type-takeaway").click();
+  const search = page.getByRole("searchbox", { name: "Cari menu", exact: true });
+  await page.getByRole("button", { name: "Semua kategori", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Coffee/ }).click();
+  await expect(page.locator("#menu-coffee")).toBeInViewport();
+  await expect(search).toBeInViewport();
+
+  await search.fill("indomie");
+  await expect(page.getByRole("button", { name: "Tambah Indomie Kuah" }).first()).toBeVisible();
+  await expect(page.getByRole("group", { name: "Filter menu" })).toHaveCount(0);
+  const desktop = info.project.name === "desktop-1366";
+  await page.getByRole("button", { name: desktop ? "Favorit Saya" : "Favorit", exact: true }).first().click();
+  await expect(search).toHaveValue("");
+  await expect(page.getByText("Belum ada favorit", { exact: true })).toBeVisible();
+
+  await search.fill("zzzzqq");
+  await expect(page.getByText("Menu tidak ditemukan", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Hapus pencarian" }).first().click();
+  await expect(search).toBeFocused();
+  await page.getByRole("navigation", { name: "Kategori menu" }).getByText("Makanan", { exact: true }).click();
+  await page.getByRole("button", { name: "Tambah Indomie Kuah" }).first().click();
+  await expect(page.getByRole("button", { name: "Kurangi Indomie Kuah" }).first()).toBeEnabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+  assertNoErrors();
+});
+
+test("Pelanggan bisa memilih varian dan meninjau pesanan tanpa mengirim @mobile", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile-390", "Menguji bilah pesanan di HP");
+  const assertNoErrors = failOnPageErrors(page);
+  // Simulasi jam buka saja. Jangan kirim transaksi atau ubah status kasir.
+  await page.route("**/api/customer/ordering-status*", (route) => route.fulfill({ json: { data: { open: true } } }));
+  await page.goto("/order?source=qr");
+  await page.getByTestId("welcome-start").click({ timeout: 90_000 });
+  await page.getByTestId("order-type-takeaway").click();
+  const search = page.getByRole("searchbox", { name: "Cari menu", exact: true });
+  await search.fill("kuah indomie");
+  await page.getByRole("button", { name: "Simpan Indomie Kuah ke Favorit" }).click();
+  await expect(page.getByRole("button", { name: "Hapus Indomie Kuah dari Favorit" })).toBeVisible();
+  await page.getByRole("button", { name: "Tambah Indomie Kuah" }).click();
+  const bar = page.getByTestId("cart-bar");
+  await expect(bar.getByRole("button")).toHaveAccessibleName(/1 item/);
+  await search.fill("burger garage");
+  await page.getByRole("button", { name: "Pilih varian Burger Garage" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("radio", { name: /^Telur Keju Rp/ }).click();
+  await dialog.getByRole("button", { name: "Tambah jumlah" }).click();
+  await dialog.getByRole("button", { name: /^Tambah .*Rp/ }).click();
+  await expect(bar.getByRole("button")).toHaveAccessibleName(/3 item/);
+  await bar.getByRole("button").click();
+  await expect(dialog.getByText(/Telur Keju/).first()).toBeVisible();
+  await dialog.getByRole("button", { name: "Isi nama" }).click();
+  await expect(page.locator("#checkout-name")).toBeFocused();
+  await page.locator("#checkout-name").fill("Tamu");
+  await dialog.getByRole("button", { name: "Pilih cara bayar" }).click();
+  await expect(page.locator("#checkout-payment")).toBeFocused();
+  await expect(dialog.getByRole("button", { name: "Kirim pesanan" })).toBeDisabled();
+  await page.locator("#checkout-payment").click();
+  await expect(dialog.getByRole("button", { name: "Kirim pesanan" })).toBeEnabled();
+  assertNoErrors();
+});
+
+test("Kata panas memilih varian awal tanpa langsung menambah pesanan @mobile", async ({ page }) => {
+  const assertNoErrors = failOnPageErrors(page);
+  await page.goto("/order?source=qr");
+  await page.getByTestId("welcome-start").click({ timeout: 90_000 });
+  await page.getByTestId("order-type-takeaway").click();
+  await page.getByRole("searchbox", { name: "Cari menu", exact: true }).fill("gula aren panas");
+  const product = page.locator("article").filter({ has: page.getByRole("heading", { name: "Gula Aren", exact: true }) });
+  await expect(product.getByRole("img", { name: "Gula Aren · Panas" })).toBeVisible();
+  await product.getByRole("button", { name: /^(Pilih varian|Tambah) Gula Aren$/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("radio", { name: /^Panas / })).toHaveAttribute("aria-checked", "true");
+  await expect.poll(() => dialog.getByRole("img", { name: "Gula Aren · Panas" }).evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await dialog.getByRole("radio", { name: /^Dingin / }).click();
+  await expect(dialog.getByRole("img", { name: "Gula Aren · Dingin" })).toBeVisible();
+  await expect(dialog.getByRole("radio", { name: /^Dingin / })).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("cart-bar")).toHaveCount(0);
+  const search = page.getByRole("searchbox", { name: "Cari menu", exact: true });
+  const latte = page.locator("article").filter({ has: page.getByRole("heading", { name: "Coffee Latte", exact: true }) });
+  await search.fill("es coffee latte");
+  await expect(page.locator("article.gm5-card h3").first()).toHaveText("Coffee Latte");
+  await expect(latte).toContainText(/Rp\s*20\.000/);
+  await search.fill("coffee latte panas");
+  await expect(latte).toContainText(/Rp\s*18\.000/);
+  assertNoErrors();
+});

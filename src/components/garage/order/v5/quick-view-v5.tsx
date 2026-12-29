@@ -11,9 +11,9 @@ import { Clock, Flame, Minus, Plus, Snowflake, StickyNote } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { MenuItem } from "@/lib/garage-api-types";
 
-import { MenuPhoto } from "../menu-card";
+import { VariantPhoto } from "../menu-card";
 import { cartKey, rupiah, variantPrice } from "../order-ui";
-import { notePlaceholder } from "./menu-v5-model";
+import { variantPhoto, displayVariantLabel, notePlaceholder } from "./menu-v5-model";
 
 type Variant = MenuItem["variants"][number] & { eventUnavailable?: string | false | null };
 
@@ -93,6 +93,10 @@ function QuickViewBody({
   const price = variant ? variantPrice(item, variant) : 0;
   const strike = variant && price < variant.price ? variant.price : null;
   const multi = variants.length > 1;
+  const temperaturePhoto = variantPhoto(item, variant?.id);
+  const photoClass = temperaturePhoto
+    ? "mx-auto aspect-square w-[min(56vw,26svh)] sm:w-full"
+    : `${item.imageUrl ? "" : "hidden sm:block"} aspect-[4/3] ${multi ? "max-h-[22svh]" : "max-h-[34svh]"} w-full sm:aspect-[3/4] sm:max-h-none`;
 
   function pick(next: Variant) {
     setVariantId(next.id);
@@ -147,13 +151,13 @@ function QuickViewBody({
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 pt-1 sm:p-7">
         <div className="grid gap-4 sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] sm:gap-7">
-          <div className="gm5-card-photo relative aspect-[4/3] max-h-[34svh] w-full overflow-hidden rounded-2xl sm:aspect-[3/4] sm:max-h-none">
-            <MenuPhoto item={item} iconClassName="size-16" eager />
+          <div className={`gm5-card-photo relative overflow-hidden rounded-2xl ${photoClass}`}>
+            <VariantPhoto item={item} variantId={variant?.id} iconClassName="size-16" eager />
           </div>
 
           <div className="flex min-w-0 flex-col gap-4">
             <SheetHeader className="gap-1.5 p-0 pr-10 text-left">
-              <SheetTitle className="gm5-title font-menu-display break-words text-[26px] font-bold leading-tight text-white sm:text-[30px]">{item.name}</SheetTitle>
+              <SheetTitle className="gm5-title font-menu-display [overflow-wrap:anywhere] text-[26px] font-bold leading-tight text-white sm:text-[30px]">{item.name}</SheetTitle>
               {item.description ? <p className="text-base leading-6 text-[#d4d4d4]">{item.description}</p> : null}
               <SheetDescription className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <span className="font-mono text-[26px] font-bold tabular-nums text-white">{rupiah.format(price)}</span>
@@ -172,8 +176,7 @@ function QuickViewBody({
                 <div
                   role="radiogroup"
                   aria-label={`Varian ${item.name}`}
-                  className={variants.length <= 3 ? "grid gap-1 rounded-full border border-[color:var(--gm5-line)] bg-[#111216] p-1" : "flex flex-wrap gap-2"}
-                  style={variants.length <= 3 ? { gridTemplateColumns: `repeat(${variants.length}, minmax(0, 1fr))` } : undefined}
+                  className="grid min-w-0 gap-2"
                 >
                   {variants.map((entry) => {
                     const off = unavailable(item, entry);
@@ -186,12 +189,12 @@ function QuickViewBody({
                         aria-checked={entry.id === variant?.id}
                         disabled={off}
                         onClick={() => pick(entry)}
-                        className="gm5-chip !min-h-11 justify-center !px-3 disabled:cursor-not-allowed disabled:opacity-45"
+                        className="gm5-chip min-w-0 flex-wrap rounded-xl px-3 py-2 text-left disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         {variantIcon(entry.label)}
-                        <span className="truncate">{entry.label}</span>
+                        <span className="min-w-0 flex-1 whitespace-normal [overflow-wrap:anywhere]">{displayVariantLabel(entry.label)}</span>
                         {count ? <span className="gm5-count !min-w-5 !bg-white !text-[#08090b]">{count}</span> : null}
-                        {variants.length > 3 ? <span className="font-mono text-xs tabular-nums opacity-80">{rupiah.format(variantPrice(item, entry))}</span> : null}
+                        <span className="font-mono text-sm font-bold tabular-nums">{off ? "Tidak tersedia" : rupiah.format(variantPrice(item, entry))}</span>
                       </button>
                     );
                   })}
@@ -232,7 +235,7 @@ function QuickViewBody({
           type="button"
           onClick={save}
           disabled={blocked ? qty > 0 || !inList : qty === 0 && !inList}
-          className="gm5-btn-red min-h-12 min-w-0 flex-1 justify-between px-5 text-[15px]"
+          className="gm5-btn-red min-h-12 min-w-0 flex-1 flex-wrap justify-center gap-x-2 gap-y-0 px-2 py-1 text-sm sm:px-4"
         >
           <span className="min-w-0">
             {blocked && !inList ? "Tidak tersedia" : (

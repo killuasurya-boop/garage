@@ -6,12 +6,14 @@
 const rupiah = new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 });
 
 export function CartBarV5({
+  confirmation,
   count,
   total,
   label,
   bottom,
   onOpen,
 }: {
+  confirmation?: string;
   count: number;
   total: number;
   label: string;
@@ -26,9 +28,13 @@ export function CartBarV5({
         <span className="gm5-cart-bar-count" aria-hidden>
           {count}
         </span>
-        <span className="flex-1 text-left text-base font-bold">{label}</span>
-        <span className="font-mono text-[17px] font-extrabold tabular-nums">{rupiah.format(total)}</span>
+        <span className="min-w-0 flex-1 text-left text-sm font-bold leading-tight min-[380px]:text-base">
+          {label}
+          {confirmation && <span className="block truncate text-xs font-medium">✓ {confirmation}</span>}
+        </span>
+        <span className="shrink-0 font-mono text-sm font-extrabold tabular-nums min-[380px]:text-[17px]">{rupiah.format(total)}</span>
       </button>
+      <span className="sr-only" role="status">{confirmation && `${confirmation} ditambahkan. ${count} item, ${rupiah.format(total)}`}</span>
     </div>
   );
 }

@@ -6,13 +6,13 @@
 // - Habis → foto abu-abu, badge "Sold Out", tombol mati.
 // Data (nama, harga, varian, foto) selalu dari sistem.
 import type { CSSProperties } from "react";
-import { Crown, Flame, Heart, Minus, Plus, Star, TicketPercent, Timer, TrendingUp } from "lucide-react";
+import { ChevronRight, Crown, Flame, Heart, Minus, Plus, Star, TicketPercent, Timer, TrendingUp } from "lucide-react";
 
 import type { MenuItem } from "@/lib/garage-api-types";
 
-import { MenuPhoto } from "../menu-card";
+import { VariantPhoto } from "../menu-card";
 import { rupiah } from "../order-ui";
-import { cardBadges, cardPrice, variantSummary, type CardBadge, type CardBadgeKind } from "./menu-v5-model";
+import { displayVariantLabel, cardBadges, cardPrice, variantSummary, type CardBadge, type CardBadgeKind } from "./menu-v5-model";
 
 function Badge({ kind }: { kind: CardBadge }) {
   switch (kind) {
@@ -47,8 +47,9 @@ function BadgeRow({ kinds }: { kinds: CardBadgeKind[] }) {
   );
 }
 
-function Price({ item, size }: { item: MenuItem; size: "md" | "lg" }) {
-  const { from, price, strike } = cardPrice(item);
+function Price({ item, size, variantId }: { item: MenuItem; variantId?: string; size: "md" | "lg" }) {
+  if (!item.variants.length) return null;
+  const { from, price, strike } = cardPrice(item, variantId);
   return (
     <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0">
       {from ? <span className="text-xs font-semibold text-[#d4d4da]">mulai</span> : null}
@@ -93,6 +94,7 @@ function StaffOnly({ note }: { note: string }) {
 
 export function MenuCardV5({
   item,
+  variantId,
   cartQty,
   popular = false,
   favorite,
@@ -104,6 +106,7 @@ export function MenuCardV5({
   staffOnlyNote = null,
 }: {
   item: MenuItem;
+  variantId?: string;
   cartQty: number;
   popular?: boolean;
   favorite: boolean;
@@ -126,11 +129,12 @@ export function MenuCardV5({
     : null;
   // Tidak bisa ditambah: stok Habis / mitra nonaktif. Mitra Jeda/Tutup/offline tetap bisa dipesan (keterangan saja). Produk mitra tetap bisa
   // dibuka detailnya dan memakai lencana status mitra, bukan "Sold Out".
-  const unavailable = item.stock === "sold_out";
+  const unavailable = item.stock === "sold_out" || !item.variants.length;
   const soldOut = unavailable && !partnerItem;
   const multi = item.variants.length > 1;
   const single = item.variants[0]?.id;
-  const summary = variantSummary(item);
+  const selected = item.variants.find((entry) => entry.id === variantId);
+  const summary = selected ? displayVariantLabel(selected.label) : variantSummary(item);
   const badges = cardBadges(item, popular);
   const style = { ["--gm5-i" as string]: Math.min(index, 8) } as CSSProperties;
 
@@ -140,7 +144,7 @@ export function MenuCardV5({
   const heart = (
     <button
       type="button"
-      className="gm5-heart absolute right-2 top-2 z-10"
+      className={`gm5-heart absolute top-2 z-10 ${layout === "list" ? "right-1" : "right-2"}`}
       aria-pressed={favorite}
       aria-label={favorite ? `Hapus ${item.name} dari Favorit` : `Simpan ${item.name} ke Favorit`}
       onClick={onToggleFavorite}
@@ -151,46 +155,60 @@ export function MenuCardV5({
 
   const photo = (
     <button type="button" onClick={onOpen} disabled={soldOut} aria-label={`Lihat detail ${item.name}`} className="block h-full w-full cursor-pointer disabled:cursor-not-allowed">
-      <MenuPhoto item={item} hideLabel={layout === "list"} />
+      <VariantPhoto item={item} variantId={variantId} hideLabel={layout === "list"} />
     </button>
   );
 
   if (layout === "list") {
-    // Arah A "Menu Dulu" (Owner 2 Des 2026): baris ringkas — foto kecil, nama, keterangan, harga; kanan "Tambah" lalu
-    // stepper setelah ada di pesanan. Banyak menu terlihat di layar pertama HP.
-    const addButton =
-      cartQty > 0 || multi ? (
-        <Stepper label={item.name} qty={cartQty} soldOut={unavailable} onMinus={minus} onPlus={plus} minusOpens={multi} />
-      ) : (
-        <button
-          type="button"
-          className="gm5-add-btn"
-          onClick={plus}
-          disabled={unavailable}
-          data-aya-anchor="add-item"
-          aria-label={unavailable ? `${item.name} habis` : `Tambah ${item.name}`}
-        >
-          {unavailable ? "Habis" : "Tambah"}
-        </button>
-      );
+    const detail = summary || item.description?.trim();
+    const action = staffOnlyNote ? (
+      <StaffOnly note={staffOnlyNote} />
+    ) : unavailable && (!cartQty || multi) ? (
+      <span className="rounded-full bg-white/10 px-3 py-2 text-sm font-semibold text-[var(--gm5-dim)]">
+        {soldOut ? "Habis" : "Tidak tersedia"}
+      </span>
+    ) : multi ? (
+      <button
+        type="button"
+        className="gm5-btn-red min-h-11 gap-1 px-3 text-sm"
+        aria-label={cartQty ? `Ubah varian ${item.name}, ${cartQty} di pesanan` : `Pilih varian ${item.name}`}
+        aria-haspopup="dialog"
+        data-aya-anchor="add-item"
+        onClick={onOpen}
+      >
+        {cartQty ? `Ubah · ${cartQty}` : "Pilih"}
+        <ChevronRight className="size-4" aria-hidden />
+      </button>
+    ) : cartQty ? (
+      <Stepper label={item.name} qty={cartQty} soldOut={unavailable} onMinus={minus} onPlus={plus} />
+    ) : (
+      <button type="button" className="gm5-btn-red size-11" onClick={plus} data-aya-anchor="add-item" aria-label={`Tambah ${item.name}`}>
+        <Plus className="size-6" strokeWidth={2.4} aria-hidden />
+      </button>
+    );
+
     return (
-      <article className="gm5-card gm5-row gm5-rise flex-row items-center gap-3 p-2.5" style={style} data-selected={cartQty > 0} data-sold-out={unavailable}>
-        <div className="gm5-card-photo relative size-[76px] shrink-0 rounded-xl sm:size-[96px]">
-          {photo}
-          {soldOut ? <span className="gm5-badge gm5-badge-soldout absolute bottom-1 left-1">Habis</span> : null}
-        </div>
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          {badges.length ? <BadgeRow kinds={badges} /> : null}
-          <h3 className="gm5-title break-words text-[15px] leading-snug text-white sm:text-base">
-            <button type="button" onClick={onOpen} disabled={soldOut} className="text-left hover:underline disabled:no-underline">{item.name}</button>
-          </h3>
-          {summary ? <p className="truncate text-[13px] text-[#c8c8ce]">{summary}</p> : null}
-          {partnerStatusText ? <p className="text-xs font-semibold text-[#d4d4da]">{partnerStatusText}</p> : null}
-          {item.partner ? <p className="text-xs font-semibold text-[#d4d4da]">Disiapkan mitra · {item.partner.name}{partnerWaitText}</p> : null}
-          <Price item={item} size="md" />
-        </div>
-        <div className="flex shrink-0 flex-col items-end gap-2">
-          {staffOnlyNote ? <StaffOnly note={staffOnlyNote} /> : addButton}
+      <article className="gm5-card gm5-row gm5-rise flex-row items-center gap-3 py-3" style={style} data-selected={cartQty > 0} data-sold-out={unavailable}>
+        <div className="gm5-card-photo relative shrink-0 rounded-xl">{photo}</div>
+        <div className="flex min-w-0 flex-1 flex-col self-stretch gap-1">
+          {heart}
+          <div className="flex min-h-11 flex-1 flex-col justify-center gap-1 pr-10">
+            <BadgeRow kinds={badges} />
+            <h3 className="gm5-title text-base leading-tight text-white">
+              <button type="button" onClick={onOpen} disabled={soldOut} className="max-w-full text-left [overflow-wrap:anywhere] hover:underline disabled:no-underline">
+                {item.name}
+              </button>
+            </h3>
+            {detail && detail !== item.name ? (
+              <p className="line-clamp-2 text-[13px] leading-[1.35] text-[var(--gm5-mute)] [overflow-wrap:anywhere]">{detail}</p>
+            ) : null}
+          </div>
+          {partnerStatusText ? <p className="text-xs font-semibold text-[var(--gm5-dim)]">{partnerStatusText}</p> : null}
+          {item.partner ? <p className="break-words text-xs text-[var(--gm5-dim)]">Disiapkan mitra · {item.partner.name}{partnerWaitText}</p> : null}
+          <div className="gm5-row-actions flex min-h-11 flex-wrap items-center justify-between gap-x-1 gap-y-1">
+            <Price item={item} variantId={variantId} size="md" />
+            <div className="ml-auto flex max-w-full">{action}</div>
+          </div>
         </div>
       </article>
     );
@@ -210,7 +228,7 @@ export function MenuCardV5({
         {summary ? <p className="text-sm leading-5 text-[#d4d4da]">{summary}</p> : null}
         {item.partner ? <p className="text-xs font-semibold leading-4 text-[#d4d4da]">Disiapkan mitra · {item.partner.name}{partnerWaitText}</p> : null}
         <span className="mt-auto flex flex-col gap-2 pt-1.5">
-          <Price item={item} size="md" />
+          <Price item={item} variantId={variantId} size="md" />
           <span className="flex justify-center">
             {staffOnlyNote ? <StaffOnly note={staffOnlyNote} /> : <Stepper label={item.name} qty={cartQty} soldOut={unavailable} onMinus={minus} onPlus={plus} minusOpens={multi} />}
           </span>
@@ -220,5 +238,5 @@ export function MenuCardV5({
   );
 }
 
-export const MENU_GRID_V5 = "grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4";
-export const MENU_LIST_V5 = "grid grid-cols-1 gap-2 md:grid-cols-2 md:gap-3";
+export const MENU_GRID_V5 = "grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4";
+export const MENU_LIST_V5 = "grid grid-cols-1 gap-x-5 gap-y-0 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2";

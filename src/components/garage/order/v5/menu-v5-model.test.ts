@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { MenuItem } from "@/lib/garage-api-types";
 
-import { variantPhoto, matchingTemperatureVariant, menuSearchIndex, searchMenu, availableChips, cardBadge, cardBadges, cardPrice, categoryPhoto, filterByChip, heroCtaLabel, isSignature, isUnggulan, notePlaceholder, variantSummary } from "./menu-v5-model";
+import { checkoutPairings, variantPhoto, matchingTemperatureVariant, menuSearchIndex, searchMenu, availableChips, cardBadge, cardBadges, cardPrice, categoryPhoto, filterByChip, heroCtaLabel, isSignature, isUnggulan, notePlaceholder, variantSummary } from "./menu-v5-model";
 import { decodeDaftar, encodeDaftar, restoreCart } from "./saved-cart";
 import { toggleFavoriteIds } from "./use-menu-favorites";
 
@@ -192,4 +192,44 @@ it("produk habis tetap bisa dicari sesudah alternatif yang tersedia", () => {
   const empty = { ...latte, stock: "sold_out" as const };
   const other = { ...latte, id: "vanilla", name: "Vanilla Latte" };
   expect(searchMenu(menuSearchIndex([empty, other]), "coffee latte")).toEqual([other, empty]);
+});
+
+describe("pendamping checkout", () => {
+  const fries = menu({ id: "f", category: "Cemilan", name: "Kentang" });
+  const cake = menu({ id: "k", category: "Camilan", name: "Kue" });
+  const toast = menu({ id: "t", category: "Cemilan", name: "Roti" });
+
+  it("menawarkan maksimal dua camilan, mengutamakan terlaris lalu promo", () => {
+    const promo = { ...cake, promoActive: true, promoPrice: 9000 };
+    const catalog = [fries, promo, toast, nasi];
+    expect(checkoutPairings(catalog, [latte], new Set(["t"]))).toEqual([toast, promo]);
+    expect(catalog[0]).toBe(fries);
+  });
+
+  it("menawarkan minuman untuk makanan, berhenti setelah pasangan lengkap", () => {
+    expect(checkoutPairings([choco, fries], [nasi], new Set())).toEqual([choco]);
+    for (const cart of [[], [latte, fries], [nasi, choco], [habis], [{ ...latte, category: "Rokok" }]]) {
+      expect(checkoutPairings([fries, choco], cart, new Set())).toEqual([]);
+    }
+  });
+
+  it("memasangkan kopi dengan satu cookies dan satu camilan, serta makanan dengan teh", () => {
+    const cookie = menu({ id: "cookie", category: "Cookies", name: "Dark Charm" });
+    const cookie2 = { ...cookie, id: "second", name: "Choco Kiss" };
+    const tea = menu({ id: "tea", category: "Non-Coffee", name: "Peach Tea" });
+    const ice = { ...tea, id: "ice", name: "Es kosong" };
+    expect(checkoutPairings([fries, cookie, cookie2], [latte], new Set())).toEqual([cookie, fries]);
+    const dimsum = menu({ id: "dim", category: "Dimsum", menuGroup: "Dapur", name: "Bola Udang" });
+    expect(checkoutPairings([ice, choco, tea], [dimsum], new Set())).toEqual([tea, choco]);
+  });
+
+  it("hanya menawarkan item reguler yang bisa langsung ditambahkan", () => {
+    const blocked: Partial<MenuItem>[] = [
+      { stock: "sold_out" }, { stock: "limited" }, { status: "archived" }, { showInDigitalMenu: false },
+      { partner: { name: "Mitra", label: null } }, { productType: "bundle" }, { id: "event:1" },
+      { variants: [] }, { variants: latte.variants }, { variants: [{ ...fries.variants[0], price: 0 }] },
+    ];
+    const catalog = blocked.map((overrides, i) => ({ ...fries, id: String(i), ...overrides }));
+    expect(checkoutPairings([...catalog, fries], [latte], new Set())).toEqual([fries]);
+  });
 });

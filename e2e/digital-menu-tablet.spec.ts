@@ -136,3 +136,82 @@ test("Kata panas memilih varian awal tanpa langsung menambah pesanan @mobile", a
   await expect(latte).toContainText(/Rp\s*18\.000/);
   assertNoErrors();
 });
+
+test("Saran pendamping opsional memakai harga katalog dan bisa dibatalkan @mobile", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile-390", "Bilah pesanan di HP");
+  const assertNoErrors = failOnPageErrors(page);
+  await page.route("**/api/customer/ordering-status*", (route) => route.fulfill({ json: { data: { open: true } } }));
+  await page.goto("/order?source=qr");
+  await page.getByTestId("welcome-start").click({ timeout: 90_000 });
+  await page.getByTestId("order-type-takeaway").click();
+  await page.getByRole("searchbox", { name: "Cari menu", exact: true }).fill("es coffee latte");
+  await page.getByRole("button", { name: "Pilih varian Coffee Latte", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: /^Tambah .*Rp/ }).click();
+  await page.getByTestId("cart-bar").getByRole("button").click();
+  const suggestions = dialog.getByTestId("checkout-pairings");
+  const buttons = suggestions.getByRole("button");
+  await expect(buttons).toHaveCount(2);
+  await expect(dialog.getByText("Estimasi · 1 item")).toBeVisible();
+  await expect.poll(() => dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  if (process.env.V3_SHOTS) await page.screenshot({
+    path: `${process.env.V3_SHOTS}/checkout-pairings.png`,
+    style: "nextjs-portal { display: none }",
+    animations: "disabled",
+  });
+  const summary = suggestions.locator("summary");
+  await summary.click();
+  await expect(buttons.first()).toBeHidden();
+  await summary.click();
+  const first = suggestions.getByRole("listitem").first();
+  const name = await first.locator("p").first().innerText();
+  const amount = (value: string) => Number(value.replace(/\D/g, ""));
+  const price = amount(await first.locator("p").last().innerText());
+  const subtotal = dialog.getByText("Subtotal", { exact: true }).locator("..").locator("strong");
+  const before = amount(await subtotal.innerText());
+  await buttons.first().click();
+  await expect(suggestions).toHaveCount(0);
+  await expect(dialog.getByText("Estimasi · 2 item")).toBeVisible();
+  await expect.poll(async () => amount(await subtotal.innerText())).toBe(before + price);
+  await dialog.getByRole("button", { name: `Kurangi ${name}` }).click();
+  await expect.poll(async () => amount(await subtotal.innerText())).toBe(before);
+  await expect(buttons).toHaveCount(2);
+  assertNoErrors();
+});
+
+test("Pesan lagi meninjau varian, menyaring stok, dan tidak langsung mengirim @mobile", async ({ page }) => {
+  const assertNoErrors = failOnPageErrors(page);
+  const key = "garage:reorder:v1:main:guest";
+  await page.addInitScript((storageKey) => {
+    localStorage.setItem(storageKey, JSON.stringify({
+      "bar-coffee-latte::hot": 2, "makanan-indomie-kuah::regular": 1, "removed::old": 1,
+    }));
+  }, key);
+  await page.goto("/order?source=qr");
+  await page.getByTestId("welcome-start").click({ timeout: 90_000 });
+  await page.getByTestId("order-type-takeaway").click();
+  const repeat = page.getByTestId("reorder");
+  await repeat.locator("summary").click();
+  await expect(repeat).toContainText(/3 item · Rp\s*48\.000/);
+  await expect(repeat).toContainText("Panas");
+  await expect(repeat).toContainText("1 pilihan tidak tersedia");
+  const restore = repeat.getByRole("button", { name: "Tambah 3 item" });
+  await expect.poll(() => restore.evaluate((button) => button.getBoundingClientRect().bottom <= window.innerHeight - 80)).toBe(true);
+  await repeat.locator("img").evaluateAll((images) => Promise.allSettled(images.map((image) => (image as HTMLImageElement).decode())));
+  await expect(page.getByTestId("cart-bar")).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  if (process.env.V3_SHOTS) await page.screenshot({
+    path: `${process.env.V3_SHOTS}/reorder-${page.viewportSize()?.width}.png`,
+    style: "nextjs-portal { display: none }", animations: "disabled",
+  });
+  await restore.click();
+  await expect(repeat).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  if ((page.viewportSize()?.width ?? 0) < 1024) {
+    const bar = page.getByTestId("cart-bar").getByRole("button");
+    await expect(bar).toHaveAccessibleName(/3 item/);
+    await bar.click();
+    await expect(page.getByRole("dialog")).toContainText("Panas");
+  }
+  assertNoErrors();
+});

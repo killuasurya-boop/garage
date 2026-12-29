@@ -228,3 +228,47 @@ export function filterByChip(
 export function categoryPhoto(items: MenuItem[], category: string): MenuItem | null {
   return items.find((item) => item.category === category && Boolean(item.imageUrl)) ?? null;
 }
+
+function pairingGroup(item: MenuItem) {
+  const category = item.category.trim().toLowerCase();
+  if (["cemilan", "camilan", "snack"].includes(category)) return "snack";
+  if (category === "cookies") return "cookies";
+  if (category === "rokok") return null;
+  const group = menuGroupForCategory(item.category, item.menuGroup);
+  if (category === "makanan" || group === "Dapur") return "meal";
+  if (group === "Bar" || ["coffee", "non-coffee", "minuman botol", "minuman"].includes(category)) return "drink";
+  return null;
+}
+
+// Jangan memilih varian atas nama pelanggan atau menawarkan paket dengan alur khusus.
+export function checkoutPairings(catalog: MenuItem[], cart: MenuItem[], bestSellers: ReadonlySet<string>) {
+  if (!cart.length || cart.some((item) => item.stock === "sold_out")) return [];
+  const groups = cart.map(pairingGroup);
+  const onlyDrinks = groups.every((group) => group === "drink");
+  const onlyFood = groups.every((group) => group === "meal" || group === "snack" || group === "cookies");
+  if (!onlyDrinks && !onlyFood) return [];
+
+  // Utamakan pasangan yang relevan, lalu terlaris dan promo dalam kelompok yang sama.
+  const hasCoffee = cart.some((item) => item.category.toLowerCase() === "coffee");
+  const rank = (item: MenuItem) => {
+    const preferred = onlyDrinks
+      ? hasCoffee && pairingGroup(item) === "cookies"
+      : /\b(tea|teh)\b/i.test(item.name);
+    return Number(preferred) * 4 + Number(bestSellers.has(item.id)) * 2 + Number(itemHasPromo(item));
+  };
+  const choices = catalog.filter((item) => {
+    const group = pairingGroup(item);
+    if (onlyDrinks ? group !== "snack" && group !== "cookies" : group !== "drink") return false;
+    if (item.stock !== "ready" || item.status === "archived" || item.showInDigitalMenu === false ||
+        item.partner || item.productType === "bundle" || item.id.startsWith("event:") ||
+        item.variants.length !== 1 || /^es kosong$/i.test(item.name.trim())) return false;
+    const price = variantPrice(item, item.variants[0]);
+    return Number.isFinite(price) && price > 0;
+  }).sort((a, b) => rank(b) - rank(a));
+
+  if (onlyDrinks && choices.length > 1) {
+    const other = choices.find((item) => pairingGroup(item) !== pairingGroup(choices[0]));
+    if (other) return [choices[0], other];
+  }
+  return choices.slice(0, 2);
+}

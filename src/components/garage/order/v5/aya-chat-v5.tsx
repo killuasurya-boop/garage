@@ -137,6 +137,7 @@ export function AyaChatV5({
   historyScope = "default",
   menuState = "ready",
   onRetryMenu,
+  dockMinimized = false,
   expandToken = 0,
 }: {
   open: boolean;
@@ -161,6 +162,8 @@ export function AyaChatV5({
   onRetryMenu?: () => void;
   /** Naikkan angka ini untuk membuka lagi panel yang sedang diminimalkan (mis. "Kembali ke AYA"). */
   expandToken?: number;
+  /** Di HP tombol AYA di judul menu membuka kembali percakapan. */
+  dockMinimized?: boolean;
 }) {
   const ctx = useMemo<AyaContext>(() => ({ items, bestSellerIds, mode, tableLabel }), [items, bestSellerIds, mode, tableLabel]);
   const quick = useMemo(() => ayaQuickPrompts(ctx), [ctx]);
@@ -273,10 +276,11 @@ export function AyaChatV5({
   }, [onOpenChange, stopListening]);
 
   const minimize = useCallback(() => {
+    if (dockMinimized) stopAyaSpeech();
     stopListening();
     setSettingsOpen(false);
     setMinimized(true);
-  }, [stopListening]);
+  }, [dockMinimized, stopListening]);
 
   const restore = useCallback(() => {
     setMinimized(false);
@@ -462,7 +466,7 @@ export function AyaChatV5({
     else close();
   }
 
-  if (!open) return null;
+  if (!open || (minimized && dockMinimized)) return null;
 
   const shownPresence: AyaPresence = listening ? "listening" : speaking ? "talking" : thinking ? "thinking" : presence;
   const lastAya = [...messages].reverse().find((message) => message.from === "aya");

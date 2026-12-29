@@ -6,6 +6,7 @@ import type { MenuItem } from "@/lib/garage-api-types";
 
 import { MENU_GRID_CLASS, MenuCard } from "./menu-card";
 import { categoryIcon, itemCartQty } from "./order-ui";
+import { availableFirst } from "./v5/menu-v5-model";
 
 export type MenuGroup = {
   category: string;
@@ -23,7 +24,7 @@ export function buildMenuGroups(items: MenuItem[]): MenuGroup[] {
     groups.set(item.category, sections);
   }
   return Array.from(groups, ([category, sections]) => {
-    const list = Array.from(sections, ([name, sectionItems]) => ({ name, items: sectionItems }));
+    const list = Array.from(sections, ([name, sectionItems]) => ({ name, items: sectionItems.sort(availableFirst) }));
     return { category, count: list.reduce((sum, s) => sum + s.items.length, 0), sections: list };
   });
 }

@@ -187,3 +187,9 @@ it("nama singkat di katalog outlet didahulukan setelah nama lengkap", () => {
   expect(searchMenu(index, "latte kopi dingin")).toEqual([plain, flavored]);
   expect(searchMenu(menuSearchIndex([flavored, plain, latte]), "es coffee latte")).toEqual([latte, plain, flavored]);
 });
+
+it("produk habis tetap bisa dicari sesudah alternatif yang tersedia", () => {
+  const empty = { ...latte, stock: "sold_out" as const };
+  const other = { ...latte, id: "vanilla", name: "Vanilla Latte" };
+  expect(searchMenu(menuSearchIndex([empty, other]), "coffee latte")).toEqual([other, empty]);
+});

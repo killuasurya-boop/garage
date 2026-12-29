@@ -76,12 +76,35 @@ test("Pelanggan bisa memilih varian dan meninjau pesanan tanpa mengirim @mobile"
   await expect(bar.getByRole("button")).toHaveAccessibleName(/3 item/);
   await bar.getByRole("button").click();
   await expect(dialog.getByText(/Telur Keju/).first()).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Kirim pesanan" })).toHaveCount(0);
+  await expect(dialog.getByText("Estimasi · 3 item")).toBeVisible();
+  const total = dialog.locator('p[aria-live="polite"]');
+  const initialTotal = await total.innerText();
+  await expect.poll(() => dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  if (process.env.V3_SHOTS) await page.screenshot({
+    path: `${process.env.V3_SHOTS}/checkout-mobile.png`,
+    style: "nextjs-portal { display: none }",
+    animations: "disabled",
+  });
+  await dialog.getByRole("button", { name: /^Kurangi Burger Garage/ }).click();
+  await expect(dialog.getByText("Estimasi · 2 item")).toBeVisible();
+  await expect(total).not.toHaveText(initialTotal);
+  await dialog.getByRole("button", { name: /^Tambah Burger Garage/ }).click();
+  await expect(total).toHaveText(initialTotal);
+  await dialog.getByRole("button", { name: /^Tambah catatan untuk Indomie Kuah/ }).click();
+  const note = dialog.getByRole("textbox", { name: /^Catatan Indomie Kuah/ });
+  await note.fill("Tanpa bawang");
+  await dialog.getByRole("button", { name: "Tambah menu", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await bar.getByRole("button").click();
+  await expect(note).toHaveValue("Tanpa bawang");
+  await expect(total).toHaveText(initialTotal);
   await dialog.getByRole("button", { name: "Isi nama" }).click();
   await expect(page.locator("#checkout-name")).toBeFocused();
   await page.locator("#checkout-name").fill("Tamu");
   await dialog.getByRole("button", { name: "Pilih cara bayar" }).click();
   await expect(page.locator("#checkout-payment")).toBeFocused();
-  await expect(dialog.getByRole("button", { name: "Kirim pesanan" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Kirim pesanan" })).toHaveCount(0);
   await page.locator("#checkout-payment").click();
   await expect(dialog.getByRole("button", { name: "Kirim pesanan" })).toBeEnabled();
   assertNoErrors();

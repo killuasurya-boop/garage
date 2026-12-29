@@ -31,6 +31,10 @@ export function menuSearchIndex(items: MenuItem[]) {
 // Kata ini harus utuh. Misalnya "coffee" bukan "noncoffee", dan "hot" bukan "shot".
 const exactWords = new Set(["hot", "cold", "coffee", "noncoffee"]);
 
+export function availableFirst(a: MenuItem, b: MenuItem) {
+  return Number(a.stock === "sold_out") - Number(b.stock === "sold_out");
+}
+
 export function searchMenu(index: ReturnType<typeof menuSearchIndex>, query: string) {
   const terms = searchWords(query);
   if (!terms.length) return [];
@@ -48,7 +52,7 @@ export function searchMenu(index: ReturnType<typeof menuSearchIndex>, query: str
   ));
   // Pertahankan urutan katalog untuk hasil lain.
   return matches
-    .sort((a, b) => rank(b.name) - rank(a.name))
+    .sort((a, b) => availableFirst(a.item, b.item) || rank(b.name) - rank(a.name))
     .map(({ item }) => item);
 }
 

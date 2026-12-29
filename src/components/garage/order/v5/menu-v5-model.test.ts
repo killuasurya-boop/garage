@@ -178,3 +178,12 @@ it("nama produk yang sama dengan pencarian tampil sebelum kecocokan kategori", (
   expect(searchMenu(index, "es coffee latte")).toEqual([latte, spanish]);
   expect(searchMenu(index, "latte")).toEqual([spanish, latte]);
 });
+
+it("nama singkat di katalog outlet didahulukan setelah nama lengkap", () => {
+  const plain = { ...latte, id: "plain", name: "Latte" };
+  const flavored = { ...latte, id: "flavored", name: "Butterscotch Latte" };
+  const index = menuSearchIndex([flavored, plain]);
+  expect(searchMenu(index, "es coffee latte")).toEqual([plain, flavored]);
+  expect(searchMenu(index, "latte kopi dingin")).toEqual([plain, flavored]);
+  expect(searchMenu(menuSearchIndex([flavored, plain, latte]), "es coffee latte")).toEqual([latte, plain, flavored]);
+});

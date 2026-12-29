@@ -34,14 +34,21 @@ const exactWords = new Set(["hot", "cold", "coffee", "noncoffee"]);
 export function searchMenu(index: ReturnType<typeof menuSearchIndex>, query: string) {
   const terms = searchWords(query);
   if (!terms.length) return [];
-  const productName = terms.filter((term) => term !== "hot" && term !== "cold").join(" ");
+  const nameTerms = terms.filter((term) => term !== "hot" && term !== "cold");
+  const productName = nameTerms.join(" ");
+  // Outlet bisa menamai produk "Latte" dan hanya mencantumkan "Coffee" di kategori.
+  const shortName = nameTerms.filter((term) => term !== "coffee" && term !== "noncoffee").join(" ");
+  const rank = (name: string) => {
+    if (name === productName) return 2;
+    return shortName && name === shortName ? 1 : 0;
+  };
   const matches = index.filter(({ words }) => terms.every((term) => exactWords.has(term)
     ? words.includes(term)
     : words.some((word) => word.includes(term))
   ));
   // Pertahankan urutan katalog untuk hasil lain.
   return matches
-    .sort((a, b) => Number(b.name === productName) - Number(a.name === productName))
+    .sort((a, b) => rank(b.name) - rank(a.name))
     .map(({ item }) => item);
 }
 

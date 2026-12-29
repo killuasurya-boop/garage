@@ -98,6 +98,12 @@ test("Tanpa kode meja: menu → checkout (nama, meja, catatan, DANA) → WhatsAp
   await page.getByRole("button", { name: "Kirim pesanan" }).click();
   // Layar hasil: tujuan bayar DANA + tombol WhatsApp dengan pesan berisi nama, meja, item, catatan, total.
   await expect(page.getByTestId("pay-to-card")).toContainText("DANA", { timeout: 60_000 });
+  // Hanya kunci produk + varian dan jumlah. Riwayat tidak muncul saat pesanan masih aktif.
+  const repeatKey = "garage:reorder:v1:main:guest";
+  const saved = await page.evaluate((key) => localStorage.getItem(key), repeatKey);
+  expect(saved).toBeTruthy();
+  expect(Object.values(JSON.parse(saved!))).toEqual([1]);
+  await expect(page.getByTestId("reorder")).toHaveCount(0);
   const wa = page.getByTestId("garage-wa-notice");
   await expect(wa).toContainText("Kirim bukti ke WhatsApp");
   const text = decodeURIComponent(((await wa.getAttribute("href")) ?? "").split("text=")[1] ?? "");
@@ -118,5 +124,14 @@ test("Tanpa kode meja: menu → checkout (nama, meja, catatan, DANA) → WhatsAp
   if (process.env.V3_SHOTS) {
     await page.getByTestId("pay-to-card").locator("xpath=ancestor::section[1]").screenshot({ path: `${process.env.V3_SHOTS}/result-dana.png` });
   }
+  // Simulasi kunjungan baru setelah pelacakan selesai di perangkat uji.
+  await page.evaluate(() => localStorage.removeItem("garage:trackedOrder"));
+  await page.goto("/order");
+  await page.getByTestId("order-type-takeaway").click();
+  const repeat = page.getByTestId("reorder");
+  await repeat.locator("summary").click();
+  await repeat.getByRole("button", { name: "Hapus riwayat" }).click();
+  await expect(repeat).toHaveCount(0);
+  expect(await page.evaluate((key) => localStorage.getItem(key), repeatKey)).toBeNull();
   assertNoErrors();
 });

@@ -59,9 +59,12 @@ import {
   type CategoryLink,
 } from "@/components/garage/order/v5/layout-v5";
 import { MENU_GRID_V5, MENU_LIST_V5, MenuCardV5 } from "@/components/garage/order/v5/menu-card-v5";
+import { CheckoutPairings } from "@/components/garage/order/v5/checkout-pairings";
 import { CHIP_LABEL, availableFirst, availableChips, displayVariantLabel, matchingTemperatureVariant, menuSearchIndex, searchMenu, cardPrice, categoryPhoto, filterByChip, heroCtaLabel, type MenuChip } from "@/components/garage/order/v5/menu-v5-model";
 import { OrderLandingCrystal } from "@/components/garage/order/order-landing-crystal";
 import { QrisViewer } from "@/components/garage/order/qris-viewer";
+import { rememberReorder, reorderKey } from "@/components/garage/order/v5/reorder";
+import { ReorderV5 } from "@/components/garage/order/v5/reorder-v5";
 import { decodeDaftar, encodeDaftar, readSavedCart, savedCartKey, writeSavedCart } from "@/components/garage/order/v5/saved-cart";
 import { QuickViewV5 } from "@/components/garage/order/v5/quick-view-v5";
 import { DaftarListV5, DaftarSheetV5, DaftarSummaryV5, ShowToWaiterSheetV5 } from "@/components/garage/order/v5/daftar-pilihan-v5";
@@ -812,6 +815,7 @@ export function MemberOrderPage({
 }) {
   const hasInitialMenuItems = initialMenuItems !== undefined || Boolean(eventContext && eventContext.mode !== "main");
   const bestSellerSet = useMemo(() => new Set(bestSellerIds ?? []), [bestSellerIds]);
+  const [profileReady, setProfileReady] = useState(false);
   const [member, setMember] = useState<MemberProfile | null>(null);
   const [mode, setMode] = useState<"guest" | "member">("guest");
   const [menuItemState, setMenuItems] = useState<MenuItem[]>(() => initialMenuItems ?? []);
@@ -1035,6 +1039,8 @@ export function MemberOrderPage({
       if (profile.member) setMode("member");
     } catch {
       setMember(null);
+    } finally {
+      setProfileReady(true);
     }
   }, []);
 
@@ -1499,6 +1505,7 @@ export function MemberOrderPage({
   const itemCount = cartLines.reduce((sum, line) => sum + line.qty, 0);
 
   // Daftar Pilihan bertahan saat reload / sempat keluar ke website (audit F2): sessionStorage per outlet & meja.
+  const previousOrderKey = reorderKey(qrContext.outletId, mode === "member" ? member?.id : undefined);
   const cartStoreKey = savedCartKey(qrContext.outletId, qrContext.tableLabel);
   const cartRestored = useRef(false);
   useEffect(() => {
@@ -1773,6 +1780,9 @@ export function MemberOrderPage({
 
   function adoptCustomerOrder(result: CustomerOrderCreateResponse, submitted?: FrozenEventSubmission) {
     requireOrderAck(result);
+    if (submitted && !staffOrder && !submitted.payload.eventId && !eventContext) {
+      rememberReorder(reorderKey(qrContext.outletId, submitted.memberId), submitted.payload.items);
+    }
     const cartUnchanged = !submitted || submitted.cartSignature === JSON.stringify(cart) || !cartLines.length;
     if (cartUnchanged) {
       setCart({});
@@ -2433,6 +2443,10 @@ export function MemberOrderPage({
         </div>
         <div className="mt-2 space-y-1.5 border-t border-garage-line pt-3 text-sm">{billLines}</div>
       </section>
+
+      {checkoutOpen && orderingOpen && !staffOrder && !waiterList && !eventContext && !busy && !uncertainSubmission ? (
+        <CheckoutPairings catalog={regularMenu} lines={cartLines} bestSellers={bestSellerSet} onAdd={add} />
+      ) : null}
 
       {staffOrder ? (
         <section className="rounded-lg border border-garage-line bg-garage-bg-2/60 p-3.5 text-sm leading-6 text-garage-dim">
@@ -3279,6 +3293,25 @@ export function MemberOrderPage({
             {!isDesktop ? (
               <h2 className="gm5-title mt-1 text-[28px] font-black leading-[1.05] tracking-[-0.02em] text-white">Mau pesan apa?</h2>
             ) : null}
+
+            {profileReady && pendingRestored && !staffOrder && !waiterList && !eventContext && !uncertainSubmission &&
+              !busy && !searching && menuChip === "all" && !Object.keys(cart).length && regularMenu.length > 0 &&
+              (!trackId || (orderStatus?.id === trackId && isTrackedOrderFinished(orderStatus))) ? (
+                <ReorderV5
+                  key={previousOrderKey}
+                  storageKey={previousOrderKey}
+                  menu={regularMenu}
+                  blockPartners={partnerSelfOrderBlocked}
+                  onRestore={(previous) => {
+                    setCart(previous);
+                    setCartNotes({});
+                    setPaymentMethod(null);
+                    setPaymentReference("");
+                    setCustomerNote("");
+                    showToast({ tone: "success", title: "Pilihan ditambahkan", detail: "Cek jumlah dan catatan sebelum mengirim." });
+                  }}
+                />
+              ) : null}
 
             <div className="sticky top-0 z-20 mt-3 lg:mt-4">
               <CategoryNav

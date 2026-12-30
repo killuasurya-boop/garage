@@ -102,8 +102,8 @@ export function HubSheet({
 export const STATUS_TONE: Record<HubStatus, { text: string; bg: string; bar: string }> = {
   waiting: { text: "text-[#1a1203]", bg: "bg-[var(--phv4-wait)]", bar: "border-l-[var(--phv4-wait)]" },
   processing: { text: "text-[#04222f]", bg: "bg-[var(--phv4-process)]", bar: "border-l-[var(--phv4-process)]" },
-  ready: { text: "text-[#052e16]", bg: "bg-[var(--phv4-success)]", bar: "border-l-[var(--phv4-success)]" },
-  delivering: { text: "text-[#052e16]", bg: "bg-[#86efac]", bar: "border-l-[#86efac]" },
+  ready: { text: "text-[#081d38]", bg: "bg-[var(--phv4-success)]", bar: "border-l-[var(--phv4-success)]" },
+  delivering: { text: "text-[#081d38]", bg: "bg-[var(--gos-status-success)]", bar: "border-l-[var(--gos-status-success)]" },
   done: { text: "text-white", bg: "bg-[#4b5563]", bar: "border-l-[#4b5563]" },
 };
 

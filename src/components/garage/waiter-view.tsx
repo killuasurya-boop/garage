@@ -132,7 +132,7 @@ function ServiceRequestAge({ createdAt, now }: { createdAt: string; now: Date | 
         ? "bg-[#f5a742] text-[#1a1000]"
         : "bg-black/35 text-white/85";
   return (
-    <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-garage-dim">
+    <p className="mt-0.5 flex items-center gap-1.5 text-xs text-garage-dim">
       <span className={`rounded-sm px-1 py-0.5 font-mono font-bold leading-none ${cls}`} data-testid="service-request-age" data-level={level}>
         {minutes < 1 ? "baru" : `${minutes} mnt`}
       </span>
@@ -801,7 +801,7 @@ export function WaiterView({ me }: Props) {
             {item.icon}
             {item.label}
             {item.count ? (
-              <span className="grid min-w-5 place-items-center rounded-sm bg-[#f5a742] px-1 font-mono text-[11px] leading-5 text-[#1a1000]">
+              <span className="grid min-w-5 place-items-center rounded-sm bg-[#f5a742] px-1 font-mono text-xs leading-5 text-[#1a1000]">
                 {item.count}
               </span>
             ) : null}
@@ -825,7 +825,7 @@ export function WaiterView({ me }: Props) {
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
               <h2 className="text-[13px] font-bold uppercase tracking-[0.14em] text-white">Peta meja</h2>
               {/* Keterangan warna: setiap kartu juga menulis statusnya. */}
-              <ul className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-garage-dim" aria-label="Keterangan warna meja">
+              <ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-garage-dim" aria-label="Keterangan warna meja">
                 {TABLE_LEGEND.map((item) => (
                   <li key={item.label} className="inline-flex items-center gap-1.5">
                     <span className={`size-3 rounded-[3px] ${item.swatch}`} aria-hidden />
@@ -872,7 +872,7 @@ export function WaiterView({ me }: Props) {
                       aria-pressed={active}
                     >
                       {chip.label}
-                      <span className="rounded-sm bg-black/40 px-1.5 py-0.5 font-mono text-[11px] text-white">{chip.count}</span>
+                      <span className="rounded-sm bg-black/40 px-1.5 py-0.5 font-mono text-xs text-white">{chip.count}</span>
                     </button>
                   );
                 })}
@@ -943,13 +943,13 @@ export function WaiterView({ me }: Props) {
                         <span className="flex items-start justify-between gap-1">
                           <TablePlate number={row.tableNumber} size="sm" />
                           {row.capacity ? (
-                            <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-garage-dim" title={`${row.capacity} kursi`}>
+                            <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-garage-dim" title={`${row.capacity} kursi`}>
                               <Users size={10} aria-hidden />
                               {row.capacity}
                             </span>
                           ) : null}
                         </span>
-                        <span className={`inline-flex max-w-full items-center gap-1 text-[11px] font-bold leading-tight ${tone.labelColor}`}>
+                        <span className={`inline-flex max-w-full items-center gap-1 text-xs font-bold leading-tight ${tone.labelColor}`}>
                           <span className={`size-1.5 shrink-0 rounded-full ${tone.dot}`} aria-hidden />
                           <span className="line-clamp-2">{tone.label}</span>
                         </span>
@@ -959,24 +959,24 @@ export function WaiterView({ me }: Props) {
                           </span>
                         ) : null}
                         {(row.billTotal ?? row.total) > 0 ? (
-                          <span className="truncate font-mono text-[11px] font-semibold leading-tight text-white">
+                          <span className="truncate font-mono text-xs font-semibold leading-tight text-white">
                             {formatRupiah(row.billTotal ?? row.total)}
                           </span>
                         ) : row.area ? (
-                          <span className="truncate text-[11px] leading-tight text-garage-dim">{row.area}</span>
+                          <span className="truncate text-xs leading-tight text-garage-dim">{row.area}</span>
                         ) : null}
                         {row.idleWarning && !row.staleFromPreviousDay ? (
-                          <span className="mt-1 self-start rounded-sm bg-[#facc15] px-1 py-0.5 text-[10px] font-bold leading-none text-[#1a1400]">
+                          <span className="mt-1 self-start rounded-sm bg-[#facc15] px-1 py-0.5 text-xs font-bold leading-none text-[#1a1400]">
                             Cek meja · {formatTableDuration(row.idleMinutes ?? 0)} diam
                           </span>
                         ) : null}
                         {row.staleFromPreviousDay ? (
-                          <span className="mt-1 self-start rounded-sm bg-[#d11a2a] px-1 py-0.5 text-[10px] font-bold leading-none text-white">
+                          <span className="mt-1 self-start rounded-sm bg-[#d11a2a] px-1 py-0.5 text-xs font-bold leading-none text-white">
                             Cek kasir
                           </span>
                         ) : showDuration ? (
                           <span
-                            className={`mt-1 self-start rounded-sm px-1 py-0.5 font-mono text-[11px] font-bold leading-none ${
+                            className={`mt-1 self-start rounded-sm px-1 py-0.5 font-mono text-xs font-bold leading-none ${
                               level === "late"
                                 ? "bg-[#d11a2a] text-white"
                                 : level === "watch"

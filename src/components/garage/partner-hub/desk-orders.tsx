@@ -84,7 +84,7 @@ function OrderSteps({ order }: { order: PartnerOrder }) {
         <li key={step.key} className="min-w-0">
           <span
             aria-hidden
-            className={`block h-1.5 rounded-full ${step.state === "done" ? "bg-[#22c55e]" : step.state === "current" ? "bg-[#ffb020]" : "bg-[#3a3a42]"}`}
+            className={`block h-1.5 rounded-full ${step.state === "done" ? "bg-[var(--garage-success)]" : step.state === "current" ? "bg-[#ffb020]" : "bg-[#3a3a42]"}`}
           />
           <span className={`mt-1 block truncate text-[11px] font-semibold ${step.state === "todo" ? "text-[#9a9aa3]" : "text-[#e4e4e8]"}`}>
             {step.label}
@@ -289,7 +289,7 @@ export function DeskOrders({
         </p>
       ) : null}
       {readyPickup.length && viewer.canHandleMoney ? (
-        <p role="status" className="flex items-center gap-2 rounded-lg border border-[#22c55e]/50 bg-[#0f2a1a] px-3 py-2 text-sm font-semibold text-[#bbf7d0]">
+        <p role="status" className="flex items-center gap-2 rounded-lg border border-[var(--garage-success)]/50 bg-[#10243d] px-3 py-2 text-sm font-semibold text-[var(--gos-status-success)]">
           <HandPlatter className="size-4 shrink-0" aria-hidden /> {readyPickup.length} pesanan mitra take away siap — ambil di mitra, panggil pelanggan, lalu tekan &quot;Serahkan ke pelanggan&quot;.
         </p>
       ) : null}
@@ -395,7 +395,7 @@ export function DeskOrders({
               <li
                 key={order.ticketNo}
                 data-testid="partner-order-card"
-                className={`rounded-xl border bg-[#17171c] p-4 ${late || order.needsRefund ? "border-[#ff5a66]/70" : order.status === "ready" && !done ? "border-[#22c55e]/60" : "border-[#34343c]"}`}
+                className={`rounded-xl border bg-[#17171c] p-4 ${late || order.needsRefund ? "border-[#ff5a66]/70" : order.status === "ready" && !done ? "border-[var(--garage-success)]/60" : "border-[#34343c]"}`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-base font-bold text-white">
@@ -471,7 +471,7 @@ export function DeskOrders({
                         );
                       })}
                     {link && mode === "monitor" && !done ? (
-                      <a href={link} target="_blank" rel="noopener" className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#22c55e]/50 px-3 text-sm font-semibold text-[#bbf7d0] hover:bg-[#14532d]/50">
+                      <a href={link} target="_blank" rel="noopener" className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[var(--garage-success)]/50 px-3 text-sm font-semibold text-[var(--gos-status-success)] hover:bg-[#17345a]/50">
                         <MessageCircle className="size-4" /> WA mitra
                       </a>
                     ) : null}

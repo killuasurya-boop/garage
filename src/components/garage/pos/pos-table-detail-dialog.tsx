@@ -113,7 +113,7 @@ export function PosTableDetailDialog({
                   <DialogTitle className="flex items-center gap-2">
                     <span
                       className={`size-2.5 rounded-full ${
-                        detailEmpty ? "bg-[#22c55e]" : "bg-[#d11a2a]"
+                        detailEmpty ? "bg-[var(--pos-chrome-good)]" : "bg-[#d11a2a]"
                       }`}
                     />
                     Meja {tableDetail.tableNumber}
@@ -138,7 +138,7 @@ export function PosTableDetailDialog({
                     {tableDetail.kitchenStatus ? (
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[#b8b8bf]">Status dapur</span>
-                        <Badge className={`${statusClass[tableDetail.kitchenStatus] ?? statusClass.info} px-2 text-[10px]`}>
+                        <Badge className={`${statusClass[tableDetail.kitchenStatus] ?? statusClass.info} px-2 text-xs`}>
                           {({
                             queue: "Antre",
                             cooking: "Dimasak",
@@ -194,14 +194,14 @@ export function PosTableDetailDialog({
                       (tableDetail.paidBillCount ?? 0) >
                       0 || (tableOrderBills?.length ?? 0) > 0 ? (
                       <div className="flex flex-wrap items-center gap-1.5 border-t border-[#34343c] pt-2">
-                        <Badge className="border-[#f5a742]/45 bg-[#f5a742]/12 px-2 text-[10px] text-[#ffd08a]">
+                        <Badge className="border-[#f5a742]/45 bg-[#f5a742]/12 px-2 text-xs text-[#ffd08a]">
                           {tableDetail.openBillCount ?? 0} bill terbuka
                         </Badge>
-                        <Badge className="border-[#22c55e]/45 bg-[#22c55e]/12 px-2 text-[10px] text-[#dcfce7]">
+                        <Badge className="border-[var(--pos-chrome-good)]/45 bg-[var(--pos-chrome-good)]/12 px-2 text-xs text-[var(--pos-success)]">
                           {tableDetail.paidBillCount ?? 0} lunas
                         </Badge>
                         {tableOrderBills ? (
-                          <Badge className="garage-mono border-[#4a4a54] bg-white/[0.06] px-2 text-[10px] text-[#d6d6dc]">
+                          <Badge className="garage-mono border-[#4a4a54] bg-white/[0.06] px-2 text-xs text-[#d6d6dc]">
                             {tableOrderBills.reduce(
                               (sum, bill) =>
                                 sum +
@@ -214,7 +214,7 @@ export function PosTableDetailDialog({
                       </div>
                     ) : null}
                     <div className="border-t border-[#34343c] pt-2">
-                      <p className="mb-1.5 text-[10px] uppercase tracking-wide text-[#8f8f98]">
+                      <p className="mb-1.5 text-xs uppercase tracking-wide text-[#8f8f98]">
                         Rincian pesanan
                       </p>
                       {tableItemsLoading ? (
@@ -237,7 +237,7 @@ export function PosTableDetailDialog({
                                 <span className="garage-mono truncate text-xs font-semibold text-[#d6d6dc]">
                                   {bill.orderNo}
                                 </span>
-                                <Badge className={`${statusClass[bill.status] ?? statusClass.info} shrink-0 px-2 text-[10px]`}>
+                                <Badge className={`${statusClass[bill.status] ?? statusClass.info} shrink-0 px-2 text-xs`}>
                                   {billStatusLabel(bill.status)}
                                 </Badge>
                               </div>
@@ -270,7 +270,7 @@ export function PosTableDetailDialog({
                                     return (
                                       <span
                                         key={station}
-                                        className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${kitchenStatusTone(status)}`}
+                                        className={`rounded border px-1.5 py-0.5 text-xs font-semibold ${kitchenStatusTone(status)}`}
                                       >
                                         {station} {qty} · {kitchenStatusLabel(status)}
                                       </span>
@@ -301,9 +301,9 @@ export function PosTableDetailDialog({
                                         </span>
                                       </div>
                                       <div className="mt-0.5 flex items-center gap-1 pl-4">
-                                        <span className="text-[10px] text-[#8f8f98]">{item.station}</span>
+                                        <span className="text-xs text-[#8f8f98]">{item.station}</span>
                                         <span
-                                          className={`rounded border px-1 text-[10px] font-semibold ${kitchenStatusTone(itemStatus)}`}
+                                          className={`rounded border px-1 text-xs font-semibold ${kitchenStatusTone(itemStatus)}`}
                                         >
                                           {kitchenStatusLabel(itemStatus)}
                                         </span>
@@ -394,7 +394,7 @@ export function PosTableDetailDialog({
                                     <Button
                                       type="button"
                                       size="sm"
-                                      className={`garage-press h-10 bg-[#22c55e] px-2 text-xs font-bold text-black hover:bg-[#34d76b] ${
+                                      className={`garage-press min-h-11 bg-blue-700 px-2 text-xs font-bold text-white hover:bg-blue-800 ${
                                         bill.canSplit ? "" : "col-span-2"
                                       }`}
                                       onClick={() => void payTableBill(bill)}
@@ -460,7 +460,7 @@ export function PosTableDetailDialog({
                     <Button
                       type="button"
                       variant="outline"
-                      className="garage-press h-12 border-[#22c55e]/55 bg-[#22c55e]/12 text-sm text-[#dcfce7]"
+                      className="garage-press h-12 border-[var(--pos-chrome-good)]/55 bg-[var(--pos-chrome-good)]/12 text-sm text-[var(--pos-success)]"
                       onClick={() => {
                         const target = tableDetail;
                         setTableDetail(null);

@@ -1075,7 +1075,7 @@ export function ProductionHubV4({
               <p
                 role="status"
                 className={`shrink-0 rounded-md border px-2.5 py-1.5 text-[12px] font-semibold ${
-                  toast.tone === "error" ? "border-[var(--phv4-critical)] bg-[#2a1215] text-[#fecaca]" : "border-[var(--phv4-success)]/60 bg-[#0f2418] text-[#bbf7d0]"
+                  toast.tone === "error" ? "border-[var(--phv4-critical)] bg-[#2a1215] text-[#fecaca]" : "border-[var(--phv4-success)]/60 bg-[#0f2418] text-[var(--gos-status-success)]"
                 }`}
               >
                 {toast.text}
@@ -1196,7 +1196,7 @@ export function ProductionHubV4({
             ) : null}
           </span>
           {printer.notice && now - printer.notice.at < 15_000 ? (
-            <span className={`min-w-0 truncate ${printer.notice.tone === "ok" ? "text-[#86efac]" : "text-[#fca5a5]"}`}>{printer.notice.text}</span>
+            <span className={`min-w-0 truncate ${printer.notice.tone === "ok" ? "text-[var(--gos-status-success)]" : "text-[#fca5a5]"}`}>{printer.notice.text}</span>
           ) : null}
           {/* Beban per station (fitur layar lama, audit P3): antre, terlama, rata-rata, risiko SLA. */}
           {(board?.load ?? [])
@@ -1264,7 +1264,7 @@ export function ProductionHubV4({
           className={`phv4-sheet-in fixed bottom-1 left-1/2 z-[49] flex h-7 max-w-[34vw] -translate-x-1/2 items-center truncate rounded-md border px-3 text-[12px] font-semibold shadow-xl ${
             toast.tone === "error"
               ? "border-[var(--phv4-critical)] bg-[#2a1215] text-[#fecaca]"
-              : "border-[var(--phv4-success)]/60 bg-[#0f2418] text-[#bbf7d0]"
+              : "border-[var(--phv4-success)]/60 bg-[#0f2418] text-[var(--gos-status-success)]"
           }`}
         >
           {toast.text}
@@ -1402,7 +1402,7 @@ export function ProductionHubV4({
                     setSheet(null);
                     pickup(waiterTicket, w.id);
                   }}
-                  className="h-11 rounded-[6px] border border-[var(--phv4-border)] bg-[var(--phv4-card)] px-2 text-[13px] font-semibold hover:border-[#86efac]"
+                  className="h-11 rounded-[6px] border border-[var(--phv4-border)] bg-[var(--phv4-card)] px-2 text-[13px] font-semibold hover:border-[var(--gos-status-success)]"
                 >
                   {w.name}
                 </button>

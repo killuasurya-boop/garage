@@ -29,7 +29,7 @@ export const DESIGN_TOKENS = [
   { name: "text.secondary", cssVar: "--gos-text-secondary", hex: "#d0d0d6", group: "text", use: "Label, metadata penting" },
   { name: "text.muted", cssVar: "--gos-text-muted", hex: "#9a9aa4", group: "text", use: "Helper, keterangan — batas terendah untuk teks" },
   // Status (teks/ikon di latar gelap; selalu bersama label, tidak hanya warna)
-  { name: "status.success", cssVar: "--gos-status-success", hex: "#a8f0c4", group: "status", use: "Sesuai / terverifikasi / berhasil" },
+  { name: "status.success", cssVar: "--gos-status-success", hex: "#a9d5ff", group: "status", use: "Sesuai / terverifikasi / berhasil" },
   { name: "status.warning", cssVar: "--gos-status-warning", hex: "#ffd8a8", group: "status", use: "Perlu perhatian / menunggu" },
   { name: "status.danger", cssVar: "--gos-status-danger", hex: "#ff5a66", group: "status", use: "Kurang / kritis / ditolak (teks merah yang lolos kontras)" },
   { name: "status.info", cssVar: "--gos-status-info", hex: "#93c5fd", group: "status", use: "Informasi, tautan kontekstual" },

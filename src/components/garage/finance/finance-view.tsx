@@ -68,11 +68,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 const statusClass: Record<string, string> = {
-  good: "border-[#22c55e]/45 bg-[#22c55e]/12 text-[#86efac]",
+  good: "border-[var(--garage-success)]/45 bg-[var(--garage-success)]/12 text-[var(--gos-status-success)]",
   watch: "border-[#f5a742]/45 bg-[#f5a742]/12 text-[#ffd79a]",
   warning: "border-[#f5a742]/45 bg-[#f5a742]/12 text-[#ffd79a]",
   critical: "border-[#d11a2a]/45 bg-[#d11a2a]/12 text-[#ffc2c8]",
-  healthy: "border-[#22c55e]/45 bg-[#22c55e]/12 text-[#86efac]",
+  healthy: "border-[var(--garage-success)]/45 bg-[var(--garage-success)]/12 text-[var(--gos-status-success)]",
   info: "border-[#3b82f6]/45 bg-[#3b82f6]/12 text-[#93c5fd]",
 };
 
@@ -276,7 +276,7 @@ export function FinanceView({
                 <Wallet className="mr-2 size-3.5" />
                 <span className="whitespace-nowrap">Pengeluaran</span>
                 {(overview?.expenseAnalysis.pendingApprovalCount ?? 0) > 0 ? (
-                  <Badge className="ml-1 border-[#d11a2a]/45 bg-[#d11a2a]/14 px-1.5 text-[10px] text-[#ffc2c8]">
+                  <Badge className="ml-1 border-[#d11a2a]/45 bg-[#d11a2a]/14 px-1.5 text-xs text-[#ffc2c8]">
                     {overview?.expenseAnalysis.pendingApprovalCount}
                   </Badge>
                 ) : null}
@@ -298,7 +298,7 @@ export function FinanceView({
                     <Button
                       type="button"
                       variant="outline"
-                      className="garage-press h-10 border-[#22c55e]/45 bg-[#22c55e]/10 text-[#bbf7d0] hover:bg-[#22c55e]/18"
+                      className="garage-press h-10 border-[var(--garage-success)]/45 bg-[var(--garage-success)]/10 text-[var(--gos-status-success)] hover:bg-[var(--garage-success)]/18"
                       onClick={() => setMarginDialogOpen(true)}
                     >
                       <BarChart3 className="mr-2 size-3.5" />
@@ -513,7 +513,7 @@ export function FinanceView({
                 {overview?.financeGuard.level ?? "loading"}
               </Badge>
               <div className="rounded-md border border-[#34343c] bg-[#17171d] px-3 py-2 text-right">
-                <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#8f8f99]">
+                <p className="font-mono text-xs uppercase tracking-[0.14em] text-[#8f8f99]">
                   Health score
                 </p>
                 <p className="text-xl font-black text-white">
@@ -568,7 +568,7 @@ export function FinanceView({
               {(overview?.financeGuard.nextActions ?? ["Muat data finance untuk melihat rekomendasi."]).map(
                 (action, index) => (
                   <div key={action} className="flex gap-3 rounded-md border border-[#2b2b33] bg-[#111116] p-3">
-                    <span className="font-mono text-[10px] text-[#f5a742]">
+                    <span className="font-mono text-xs text-[#f5a742]">
                       {String(index + 1).padStart(2, "0")}
                     </span>
                     <p className="text-sm text-[#f4f4f5]">{action}</p>
@@ -725,7 +725,7 @@ export function FinanceView({
                     </span>
                   </div>
                   <Progress value={item.share} className="h-2" />
-                  <p className="text-right font-mono text-[10px] text-[#888]">
+                  <p className="text-right font-mono text-xs text-[#888]">
                     {item.share}%
                   </p>
                 </div>
@@ -763,7 +763,7 @@ export function FinanceView({
             ) : (
               <Table className="min-w-[640px]">
                 <TableHeader>
-                  <TableRow className="font-mono text-[10px] uppercase tracking-wider text-[#8f8f99] hover:bg-transparent">
+                  <TableRow className="font-mono text-xs uppercase tracking-wider text-[#8f8f99] hover:bg-transparent">
                     <TableHead className="font-normal text-[#8f8f99]">Metode</TableHead>
                     <TableHead className="font-normal text-[#8f8f99]">Provider</TableHead>
                     <TableHead className="text-right font-normal text-[#8f8f99]">Nominal</TableHead>
@@ -838,7 +838,7 @@ export function FinanceView({
                       {currency.format(row.amount)}
                     </p>
                   </div>
-                  <p className="mt-1 text-[10px] text-[#888]">{row.note}</p>
+                  <p className="mt-1 text-xs text-[#888]">{row.note}</p>
                 </div>
               ))}
             </div>
@@ -876,7 +876,7 @@ export function FinanceView({
                 <div key={row.period} className="garage-surface rounded-md p-3">
                   <div className="flex items-center justify-between gap-3 text-xs">
                     <span className="font-mono text-[#b8b8bf]">{row.period}</span>
-                    <span className="text-[#dcfce7]">IN {currency.format(row.cashIn)}</span>
+                    <span className="text-[var(--gos-status-success)]">IN {currency.format(row.cashIn)}</span>
                     <span className="text-[#ffc2c8]">OUT {currency.format(row.cashOut)}</span>
                     <span className="font-semibold text-white">{currency.format(row.netFlow)}</span>
                   </div>
@@ -945,7 +945,7 @@ export function FinanceView({
             </div>
             <Table className="min-w-[560px]">
               <TableHeader>
-                <TableRow className="font-mono text-[10px] uppercase tracking-wider text-[#8f8f99] hover:bg-transparent">
+                <TableRow className="font-mono text-xs uppercase tracking-wider text-[#8f8f99] hover:bg-transparent">
                   <TableHead className="font-normal text-[#8f8f99]">Supplier</TableHead>
                   <TableHead className="font-normal text-[#8f8f99]">Invoice</TableHead>
                   <TableHead className="font-normal text-[#8f8f99]">Jatuh tempo</TableHead>
@@ -981,7 +981,7 @@ export function FinanceView({
                         <Button
                           size="sm"
                           variant="outline"
-                          className="h-8 border-[#22c55e]/45 text-[#dcfce7]"
+                          className="h-8 border-[var(--garage-success)]/45 text-[var(--gos-status-success)]"
                           disabled={row.status === "Paid"}
                           onClick={() =>
                             setPayInvoice({
@@ -995,7 +995,7 @@ export function FinanceView({
                           Mark paid
                         </Button>
                       ) : (
-                        <span className="font-mono text-[10px] text-[#666]">Seed</span>
+                        <span className="font-mono text-xs text-[#666]">Seed</span>
                       )}
                     </TableCell>
                   </TableRow>
@@ -1022,7 +1022,7 @@ export function FinanceView({
               overview?.alerts.map((alert) => (
                 <div key={`${alert.type}-${alert.message}`} className="garage-surface rounded-md p-3">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#b8b8bf]">
+                    <p className="font-mono text-xs uppercase tracking-[0.14em] text-[#b8b8bf]">
                       {alert.type}
                     </p>
                     <Badge className={statusClass[alert.level.toLowerCase()] ?? statusClass.info}>
@@ -1030,7 +1030,7 @@ export function FinanceView({
                     </Badge>
                   </div>
                   <p className="mt-2 text-sm text-white">{alert.message}</p>
-                  <p className="mt-1 font-mono text-[10px] text-[#888]">{alert.time}</p>
+                  <p className="mt-1 font-mono text-xs text-[#888]">{alert.time}</p>
                 </div>
               ))
             )}
@@ -1048,7 +1048,7 @@ export function FinanceView({
         <CardContent>
           <Table className="min-w-[760px]">
             <TableHeader>
-              <TableRow className="font-mono text-[10px] uppercase tracking-wider text-[#8f8f99] hover:bg-transparent">
+              <TableRow className="font-mono text-xs uppercase tracking-wider text-[#8f8f99] hover:bg-transparent">
                 {["Role", "Sales", "Expense", "Cashflow", "Settlement", "P&L", "Supplier", "CEO Panel"].map((head) => (
                   <TableHead key={head} className="font-normal text-[#8f8f99]">{head}</TableHead>
                 ))}

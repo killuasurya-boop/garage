@@ -14,7 +14,7 @@ import { filterTables, floorsOf, noTableAvailable, occupancySummary, tableFloor,
 
 // =============================================================================
 // Pilih meja di menu digital (PDF owner, Okt 2026). Grid meja dengan warna +
-// label teks: hanya hijau (Kosong) bisa dipilih; merah (Terisi) bisa digabung
+// label teks: hanya berstatus Kosong bisa dipilih; merah (Terisi) bisa digabung
 // dengan kode 4 digit dari teman semeja. Konfirmasi "Kamu di Meja 07, benar?"
 // lalu meja dikunci sementara di server (kuning untuk pelanggan lain).
 // =============================================================================
@@ -324,7 +324,7 @@ export function CustomerTablePicker({
               Pilih meja kamu
             </h2>
             <p className="mt-1 text-sm leading-5 text-[var(--gc-text-2)]">
-              Pilih meja <strong className="text-[var(--gc-emerald)]">hijau (Kosong)</strong>. Teman semeja sudah pesan? Ketuk meja{" "}
+              Pilih meja <strong className="text-[var(--gc-emerald)]">berstatus Kosong</strong>. Teman semeja sudah pesan? Ketuk meja{" "}
               <strong className="text-[var(--gc-laser-bright)]">Terisi</strong>
               {tables?.some((row) => row.customerStatus === "occupied" && row.joinCodeRequired === false) ? " untuk menambah pesanan." : " lalu masukkan kode gabung."}
             </p>

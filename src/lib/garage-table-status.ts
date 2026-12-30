@@ -1,7 +1,7 @@
 // =============================================================================
 // Status & warna meja untuk menu digital dan layar staf (owner, Okt 2026 —
 // "Flow Pemesanan Menu Digital — Pilih Meja & Indikator Warna"). Hanya meja
-// hijau (Kosong) yang bisa dipilih pelanggan; warna SELALU disertai label teks.
+// berstatus Kosong yang bisa dipilih pelanggan; warna SELALU disertai label teks.
 // Modul ini aman dipakai di klien (tanpa import server).
 // =============================================================================
 
@@ -32,16 +32,16 @@ export const CUSTOMER_TABLE_STATUS_COPY: Record<
   cleaning: { label: "Perlu dibersihkan", hint: "Sedang disiapkan", selectable: false },
 };
 
-/** Warna PDF owner: hijau / kuning / merah / biru / abu-abu. */
+/** Warna Garage: biru muda / kuning / merah / ungu / abu-abu. */
 export const TABLE_STATUS_COLORS: Record<CustomerTableStatus, { dot: string; border: string; bg: string; text: string }> = {
-  available: { dot: "#22c55e", border: "rgba(34,197,94,0.65)", bg: "rgba(34,197,94,0.14)", text: "#bbf7d0" },
+  available: { dot: "#77bdff", border: "rgba(119,189,255,0.65)", bg: "rgba(119,189,255,0.14)", text: "#cfe8ff" },
   held: { dot: "#facc15", border: "rgba(250,204,21,0.7)", bg: "rgba(250,204,21,0.14)", text: "#fef08a" },
   occupied: { dot: "#ef4444", border: "rgba(239,68,68,0.7)", bg: "rgba(239,68,68,0.14)", text: "#fecaca" },
-  reserved: { dot: "#3b82f6", border: "rgba(59,130,246,0.7)", bg: "rgba(59,130,246,0.15)", text: "#bfdbfe" },
+  reserved: { dot: "#a78bfa", border: "rgba(167,139,250,0.7)", bg: "rgba(167,139,250,0.15)", text: "#e4d4ff" },
   cleaning: { dot: "#9ca3af", border: "rgba(156,163,175,0.6)", bg: "rgba(156,163,175,0.14)", text: "#e5e7eb" },
 };
 
-/** Warna status staf (getTableLiveData.status) mengikuti palet PDF yang sama. */
+/** Warna status staf (getTableLiveData.status) mengikuti palet Garage yang sama. */
 export function staffTableColorKey(status: string, needsCleaning?: boolean): CustomerTableStatus {
   return customerTableStatusFor({ status, needsCleaning }) ?? "cleaning";
 }

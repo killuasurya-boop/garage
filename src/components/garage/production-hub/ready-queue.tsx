@@ -106,7 +106,7 @@ export function ReadyQueue({
                   <div className="flex items-center gap-1.5">
                     <span className="phv4-mono text-[13px] font-bold">#{order.orderNo ?? "-"}</span>
                     <span className="text-[12px] text-[#d1d5db]">{tableText(order.table)}</span>
-                    <span className="ml-auto inline-flex items-center gap-1 text-[12px] font-semibold text-[#86efac]">
+                    <span className="ml-auto inline-flex items-center gap-1 text-[12px] font-semibold text-[var(--gos-status-success)]">
                       <Check className="size-3" /> {pickup ? "Sudah Diambil" : "Selesai Antar"}
                     </span>
                   </div>
@@ -145,7 +145,7 @@ export function ReadyQueue({
                     <span className="phv4-mono min-w-0 truncate text-[13px] font-bold">#{ticket.orderNo ?? ticket.ticketNo}</span>
                     {pickup ? null : <FloorBadge floor={ticket.floor} />}
                     <span className="shrink-0 text-[12px] text-[#e5e7eb]">{tableText(ticket.table)}</span>
-                    <span className={`phv4-mono ml-auto shrink-0 text-[12px] font-bold ${overdue ? "text-[var(--phv4-critical)]" : "text-[#86efac]"}`}>
+                    <span className={`phv4-mono ml-auto shrink-0 text-[12px] font-bold ${overdue ? "text-[var(--phv4-critical)]" : "text-[var(--gos-status-success)]"}`}>
                       {formatElapsed(since)}
                     </span>
                   </div>
@@ -170,7 +170,7 @@ export function ReadyQueue({
                       type="button"
                       disabled={!allowed || busy}
                       onClick={() => (pickup ? onServe(ticket) : onCall(ticket))}
-                      className="flex h-9 w-full items-center justify-center gap-1.5 rounded-[6px] bg-[#15803d] text-[12px] font-bold uppercase text-white hover:bg-[var(--phv4-success)] disabled:opacity-55"
+                      className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-[6px] bg-[#1d4ed8] text-[12px] font-bold uppercase text-white hover:bg-[var(--phv4-success)] disabled:opacity-55"
                     >
                       {busy ? <Loader2 className="size-3.5 animate-spin" /> : pickup ? <Hand className="size-3.5" /> : <Bike className="size-3.5" />}
                       {!allowed ? "Menunggu helper" : pickup ? "Ambil" : "Antar"}
@@ -188,7 +188,7 @@ export function ReadyQueue({
                               setChoosing(null);
                               onPickup(ticket, w.id);
                             }}
-                            className="h-9 rounded-[6px] border border-[var(--phv4-border)] bg-[var(--phv4-bg)] px-2.5 text-[12px] font-semibold hover:border-[#86efac]"
+                            className="h-9 rounded-[6px] border border-[var(--phv4-border)] bg-[var(--phv4-bg)] px-2.5 text-[12px] font-semibold hover:border-[var(--gos-status-success)]"
                           >
                             {w.name}
                           </button>
@@ -211,7 +211,7 @@ export function ReadyQueue({
                       type="button"
                       disabled={!allowed || busy}
                       onClick={() => setChoosing(ticket.ticketNo)}
-                      className="flex h-9 w-full items-center justify-center gap-1.5 rounded-[6px] border border-[#86efac]/50 bg-[var(--phv4-elev)] text-[12px] font-bold uppercase text-white disabled:opacity-55"
+                      className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-[6px] border border-[var(--gos-status-success)]/50 bg-[var(--phv4-elev)] text-[12px] font-bold uppercase text-white disabled:opacity-55"
                     >
                       {busy ? <Loader2 className="size-3.5 animate-spin" /> : <UserCheck className="size-3.5" />}
                       {allowed ? "Selesai Antar" : "Menunggu helper"}

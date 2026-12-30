@@ -63,7 +63,7 @@ export function PartnerHubDesk({
   }
 
   return (
-    <main className="min-h-dvh bg-[#0b0b0d] pb-12 text-[#f4f4f5]">
+    <main className="gos-partners min-h-dvh bg-[#0b0b0d] pb-12 text-[#f4f4f5]">
       <header className="border-b border-[#2a2a30] bg-[#111114] px-4 py-3">
         <div className="mx-auto flex max-w-7xl items-center gap-2 sm:gap-4">
           <a href={role === "Kasir" ? "/pos" : "/os"} onClick={(event) => {
@@ -96,7 +96,7 @@ export function PartnerHubDesk({
             Partner Hub belum aktif di outlet ini. {viewer.isManager ? "Siapkan data mitra dan aktifkan lewat Pengaturan → Partner Hub." : "Hubungi Owner atau Manajer untuk mengaktifkannya."}
           </p>
         ) : null}
-        <nav ref={tabList} className="flex min-w-0 gap-2 overflow-x-auto overscroll-x-contain pb-1" role="tablist" aria-label="Menu Partner Hub">
+        <nav ref={tabList} className="garage-scroll flex min-w-0 gap-2 overflow-x-auto overscroll-x-contain pb-1" role="tablist" aria-label="Menu Partner Hub">
           {tabs.map((t, index) => (
             <button
               key={t.id}
@@ -117,7 +117,7 @@ export function PartnerHubDesk({
                 choose(next);
                 document.getElementById("partner-tab-" + next)?.focus({ preventScroll: true });
               }}
-              className={`focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white min-h-11 shrink-0 rounded-lg border px-4 text-sm font-bold transition-colors ${tab === t.id ? "border-[#ff5a66] bg-[#d11a2a] text-white" : "border-[#3a3a42] bg-white/[0.04] text-[#e4e4e8] hover:bg-white/10"}`}
+              className={`focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white min-h-11 shrink-0 rounded-lg border px-4 text-sm font-bold transition-colors ${tab === t.id ? "border-[var(--gos-brand-primary)] bg-[var(--gos-brand-primary)] text-white" : "border-[#3a3a42] bg-white/[0.04] text-[#e4e4e8] hover:bg-white/10"}`}
             >
               {t.label}
             </button>

@@ -237,7 +237,7 @@ export function WmsShell({
   return (
     <div
       style={{ fontFamily: "var(--font-wms-sans), Inter, system-ui, sans-serif" }}
-      className="flex h-dvh min-h-0 w-full min-w-0 bg-[#F8F9FB] text-[#111111]"
+      className="gos-warehouse flex h-dvh min-h-0 w-full min-w-0 bg-[#F8F9FB] text-[#111111]"
     >
       {!collapsed && (
         <button type="button" onClick={() => setCollapsed(true)}
@@ -516,7 +516,7 @@ export function WmsShell({
         {/* Content — wms-scope: scrollbar modern 2026 (light) untuk seluruh area konten */}
         <div className="wms-scope relative min-h-0 min-w-0 flex-1 overflow-y-auto">
           <div className="absolute inset-x-0 top-0 h-1 bg-[#C8102E]" />
-          <main className="min-w-0 p-3 sm:p-6">{children}</main>
+          <main className="mx-auto w-full min-w-0 max-w-[1680px] p-4 sm:p-6 xl:p-8">{children}</main>
         </div>
       </div>
       <WmsCommandPalette open={palette.open} onClose={() => palette.setOpen(false)} />
@@ -536,7 +536,7 @@ function StockBadge({ items, low, empty }: { items: number; low: number; empty: 
   }
   if (items > 0) {
     return (
-      <span className="shrink-0 rounded-full bg-[#DCFCE7] px-2 py-0.5 text-[10px] font-bold text-[#15803D]">
+      <span className="shrink-0 rounded-full bg-[#DBEAFE] px-2 py-0.5 text-xs font-bold text-[#174D96]">
         {items} item
       </span>
     );

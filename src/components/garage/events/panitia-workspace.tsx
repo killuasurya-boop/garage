@@ -245,7 +245,7 @@ function EventSection({ ev, onChanged }: { ev: EventView; onChanged: () => Promi
                       disabled={busyId === t.id || t.status === s}
                       onClick={() => void setStatus(t.id, s)}
                       className={`inline-flex min-h-10 items-center gap-1 rounded-md border px-3 text-sm disabled:cursor-not-allowed ${
-                        t.status === s ? "border-emerald-400/50 text-emerald-200" : "border-white/15 text-zinc-100 hover:bg-white/10"
+                        t.status === s ? "border-blue-400/50 text-blue-200" : "border-white/15 text-zinc-100 hover:bg-white/10"
                       }`}
                     >
                       {t.status === s ? <CheckCircle2 size={14} /> : null}
@@ -421,7 +421,7 @@ function RegistrantsCard({ eventId }: { eventId: string }) {
                   {r.members ? ` · ${r.members} orang` : ""}
                 </span>
               </span>
-              <span className={`text-xs font-semibold ${r.status === "disetujui" ? "text-[#a8f0c4]" : r.status === "ditolak" ? "text-zinc-400" : "text-amber-200"}`}>
+              <span className={`text-xs font-semibold ${r.status === "disetujui" ? "text-[var(--gos-status-success)]" : r.status === "ditolak" ? "text-zinc-400" : "text-amber-200"}`}>
                 {REG_STATUS[r.status] ?? r.status}
               </span>
             </li>

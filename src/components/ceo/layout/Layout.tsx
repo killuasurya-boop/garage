@@ -1,7 +1,7 @@
 "use client";
 
 import { Toaster } from "sonner";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { DashboardProvider } from "../store/dashboardStore";
@@ -11,14 +11,11 @@ import { NotificationCenter } from "../panels/NotificationCenter";
 
 export function CeoLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const reducedMotion = useReducedMotion();
   return (
     <DashboardProvider>
       <div
-        className="min-h-screen text-zinc-100"
-        style={{
-          background:
-            "radial-gradient(ellipse 80% 40% at 50% -10%, color-mix(in srgb, var(--garage-red) 12%, transparent) 0%, transparent 70%), radial-gradient(ellipse 60% 30% at 85% 80%, color-mix(in srgb, var(--garage-amber) 8%, transparent) 0%, transparent 70%), var(--garage-bg-0)",
-        }}
+        className="gos-owner min-h-screen bg-[var(--gos-bg-app)] text-zinc-100"
       >
         <div className="flex">
           <Sidebar />
@@ -28,11 +25,11 @@ export function CeoLayout({ children }: { children: ReactNode }) {
               <AnimatePresence mode="wait">
                 <motion.div
                   key={pathname}
-                  initial={{ opacity: 0, y: 12 }}
+                  initial={false}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  transition={{ duration: 0.3 }}
-                  className="p-4 md:p-6"
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: reducedMotion ? 0 : 0.14 }}
+                  className="mx-auto w-full max-w-[1680px] p-4 md:p-6 xl:p-8"
                 >
                   {children}
                 </motion.div>

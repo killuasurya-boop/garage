@@ -146,13 +146,13 @@ export default function BriefingPage() {
           <div className="flex flex-wrap items-center gap-2">
             <a
               href="/api/owner/daily-brief/export?format=pdf"
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[color-mix(in_srgb,var(--garage-amber)_45%,transparent)] bg-[color-mix(in_srgb,var(--garage-amber)_12%,transparent)] px-3 py-1.5 text-[11px] font-semibold uppercase text-[#ffd8a8] hover:bg-[color-mix(in_srgb,var(--garage-amber)_20%,transparent)]"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[color-mix(in_srgb,var(--garage-amber)_45%,transparent)] bg-[color-mix(in_srgb,var(--garage-amber)_12%,transparent)] px-3 py-1.5 text-xs font-semibold uppercase text-[#ffd8a8] hover:bg-[color-mix(in_srgb,var(--garage-amber)_20%,transparent)]"
             >
               <Download className="h-3.5 w-3.5" /> PDF
             </a>
             <a
               href="/api/owner/daily-brief/export?format=xlsx"
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-white/10 bg-[var(--garage-bg-2)] px-3 py-1.5 text-[11px] font-semibold uppercase text-zinc-200 hover:bg-[var(--garage-bg-3)]"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-white/10 bg-[var(--garage-bg-2)] px-3 py-1.5 text-xs font-semibold uppercase text-zinc-200 hover:bg-[var(--garage-bg-3)]"
             >
               <FileSpreadsheet className="h-3.5 w-3.5" /> Excel
             </a>
@@ -162,7 +162,7 @@ export default function BriefingPage() {
               aria-busy={loading}
               aria-label="Segarkan ringkasan"
               onClick={() => void refresh()}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-white/10 bg-[var(--garage-bg-2)] px-3 py-1.5 text-[11px] font-semibold uppercase text-zinc-200 hover:bg-[var(--garage-bg-3)]"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-white/10 bg-[var(--garage-bg-2)] px-3 py-1.5 text-xs font-semibold uppercase text-zinc-200 hover:bg-[var(--garage-bg-3)]"
             >
               <RefreshCw className={loading ? "size-4 motion-safe:animate-spin" : "size-4"} /> {loading ? "Memuat" : error ? "Coba lagi" : "Segarkan"}
             </button>
@@ -182,7 +182,7 @@ export default function BriefingPage() {
         <div className="flex items-start gap-3">
           <Sparkles className="mt-1 h-5 w-5 shrink-0 text-[#ffd8a8]" />
           <div className="min-w-0 flex-1">
-            <p className="text-[10px] font-bold uppercase text-[#ffd8a8]">Headline</p>
+            <p className="text-xs font-bold uppercase text-[#ffd8a8]">Ringkasan hari ini</p>
             <p className="mt-1 font-[var(--garage-font-display)] text-base font-semibold leading-relaxed text-zinc-50 sm:text-lg">
               {brief?.headline ?? (loading ? "Menyusun briefing…" : "—")}
             </p>
@@ -342,14 +342,14 @@ function DomainCard({
   const body = (
     <div className="rounded-lg border border-[color-mix(in_srgb,var(--garage-line)_78%,transparent)] bg-[var(--garage-bg-2)] p-4 transition hover:border-[color-mix(in_srgb,var(--garage-amber)_45%,transparent)]">
       <div className="flex items-center justify-between">
-        <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase text-zinc-400">
+        <p className="flex items-center gap-1.5 text-xs font-bold uppercase text-zinc-400">
           {icon} {title}
         </p>
         {href && <ArrowRight className="h-3.5 w-3.5 text-[var(--gos-text-muted)]" />}
       </div>
       <div className="mt-2 space-y-1">
         {rows.length === 0 && emptyMsg ? (
-          <p className="text-xs text-emerald-300">{emptyMsg}</p>
+          <p className="text-xs text-blue-300">{emptyMsg}</p>
         ) : rows.length === 0 ? (
           <p className="text-xs text-[var(--gos-text-muted)]">
             <Clock className="mr-1 inline h-3 w-3" /> Memuat…
@@ -360,7 +360,7 @@ function DomainCard({
               key={`${k}-${i}`}
               className="flex items-center justify-between gap-2 text-xs"
             >
-              <span className="truncate text-zinc-400">{k}</span>
+              <span className="min-w-0 break-words text-zinc-300">{k}</span>
               <span className="min-w-0 max-w-[65%] break-words text-right font-mono font-semibold text-zinc-100">{v}</span>
             </div>
           ))

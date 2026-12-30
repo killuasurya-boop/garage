@@ -106,7 +106,7 @@
   --garage-button-hover: var(--garage-red-bright);
   --garage-button-text: #ffffff;
   --garage-focus-ring: var(--garage-amber);
-  --garage-success: #22c55e;
+  --garage-success: #60a5fa;
   --garage-warning: var(--garage-amber);
   --garage-danger: var(--garage-red-bright);
   --garage-shell-bg:
@@ -153,7 +153,7 @@
   --gos-text-primary: #f4f4f5;
   --gos-text-secondary: #d0d0d6;
   --gos-text-muted: #9a9aa4;
-  --gos-status-success: #a8f0c4;
+  --gos-status-success: #a9d5ff;
   --gos-status-warning: #ffd8a8;
   --gos-status-danger: #ff5a66;
   --gos-status-info: #93c5fd;
@@ -614,7 +614,7 @@ body {
     --pos-chrome-active-fg: #ffffff;
     --pos-chrome-chip: rgba(255, 255, 255, 0.05);
     /* Status di chrome (topbar/sidebar): ikon & titik ≥ 3:1 di latar chrome. */
-    --pos-chrome-good: #22c55e;
+    --pos-chrome-good: #60a5fa;
     --pos-chrome-warn: #f5a742;
     --pos-chrome-danger: #e5484d;
     --pos-chrome-danger-fg: #ff8a8f;
@@ -633,7 +633,7 @@ body {
     --pos-price: #ff8a92;
     --pos-total-bg: #2a1116;
     --pos-total-fg: #ff9aa2;
-    --pos-success: #4ade80;
+    --pos-success: #82c4ff;
     --pos-success-soft: #0f2a1a;
     --pos-warning: #fbbf24;
     --pos-warning-soft: #2a2010;
@@ -654,7 +654,7 @@ body {
     --pos-chrome-active-fg: #ffffff;
     --pos-chrome-chip: rgba(255, 255, 255, 0.07);
     /* Status di chrome (topbar/sidebar): ikon & titik ≥ 3:1 di latar chrome. */
-    --pos-chrome-good: #22c55e;
+    --pos-chrome-good: #60a5fa;
     --pos-chrome-warn: #f5a742;
     --pos-chrome-danger: #e5484d;
     --pos-chrome-danger-fg: #ff8a8f;
@@ -673,7 +673,7 @@ body {
     --pos-border: #e4dddb;
     --pos-price: #b5121b;
     --pos-total-bg: #fce8e9;
-    --pos-success: #13703a;
+    --pos-success: #174d96;
     --pos-success-soft: #e7f6ec;
     --pos-warning: #a15c00;
     --pos-warning-soft: #fdf1df;
@@ -696,7 +696,7 @@ body {
     --pos-chrome-active-fg: #ffffff;
     --pos-chrome-chip: #f6f7f9;
     /* Status di chrome (topbar/sidebar): ikon & titik ≥ 3:1 di latar chrome. */
-    --pos-chrome-good: #15803d;
+    --pos-chrome-good: #174d96;
     --pos-chrome-warn: #b45309;
     --pos-chrome-danger: #c81e2c;
     --pos-chrome-danger-fg: #b5121b;
@@ -715,7 +715,7 @@ body {
     --pos-border: #e2e4e9;
     --pos-price: #b5121b;
     --pos-total-bg: #fdecee;
-    --pos-success: #13703a;
+    --pos-success: #174d96;
     --pos-success-soft: #e7f6ec;
     --pos-warning: #a15c00;
     --pos-warning-soft: #fdf1df;
@@ -738,7 +738,7 @@ body {
     --pos-chrome-active-fg: #ffffff;
     --pos-chrome-chip: rgba(255, 240, 220, 0.08);
     /* Status di chrome (topbar/sidebar): ikon & titik ≥ 3:1 di latar chrome. */
-    --pos-chrome-good: #22c55e;
+    --pos-chrome-good: #60a5fa;
     --pos-chrome-warn: #f5a742;
     --pos-chrome-danger: #e5484d;
     --pos-chrome-danger-fg: #ff8a8f;
@@ -757,7 +757,7 @@ body {
     --pos-border: #e8dccb;
     --pos-price: #a3141c;
     --pos-total-bg: #f9e6e2;
-    --pos-success: #3f7a2a;
+    --pos-success: #174d96;
     --pos-success-soft: #ebf3e3;
     --pos-warning: #94590f;
     --pos-warning-soft: #fbefdc;
@@ -780,7 +780,7 @@ body {
     --pos-chrome-active-fg: #ffffff;
     --pos-chrome-chip: #f2f6fb;
     /* Status di chrome (topbar/sidebar): ikon & titik ≥ 3:1 di latar chrome. */
-    --pos-chrome-good: #15803d;
+    --pos-chrome-good: #174d96;
     --pos-chrome-warn: #b45309;
     --pos-chrome-danger: #c81e2c;
     --pos-chrome-danger-fg: #b5121b;
@@ -799,7 +799,7 @@ body {
     --pos-border: #d8e0eb;
     --pos-price: #1a4fae;
     --pos-total-bg: #e6eefc;
-    --pos-success: #13703a;
+    --pos-success: #174d96;
     --pos-success-soft: #e7f6ec;
     --pos-warning: #a15c00;
     --pos-warning-soft: #fdf1df;
@@ -2253,13 +2253,13 @@ body {
   }
 
   /* Titik status meja POS — statis (tanpa animasi berulang: puluhan titik
-     berkedip berat di tablet & melanggar aturan motion). Palet PDF owner, sama
-     dengan menu digital & peta waiter: kosong hijau, sedang dipilih kuning,
-     terisi/belum bayar/lunas merah, reserved biru, perlu dibersihkan abu-abu.
+     berkedip berat di tablet & melanggar aturan motion). Palet Garage, sama
+     dengan menu digital & peta waiter: kosong biru muda, sedang dipilih kuning,
+     terisi/belum bayar/lunas merah, reserved ungu, perlu dibersihkan abu-abu.
      Label teks selalu menyertai titik. */
   .pos-table-indicator[data-state="ready"] {
-    background: #22c55e;
-    box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.45);
+    background: #77bdff;
+    box-shadow: 0 0 0 1px rgb(119 189 255 / 45%);
   }
 
   .pos-table-indicator[data-state="held"] {
@@ -2275,8 +2275,8 @@ body {
   }
 
   .pos-table-indicator[data-state="reserved"] {
-    background: #3b82f6;
-    box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.45);
+    background: #a78bfa;
+    box-shadow: 0 0 0 1px rgb(167 139 250 / 45%);
   }
 
   .pos-table-indicator[data-state="cleaning"] {
@@ -2594,6 +2594,7 @@ body {
 
   .garage-os-shell {
     --garage-canvas-bg: var(--garage-bg-0);
+    --garage-chrome-shadow: none;
     --garage-canvas-fg: var(--garage-fg);
     --garage-balanced-card: var(--garage-bg-2);
     --garage-balanced-panel: var(--garage-bg-1);
@@ -2613,9 +2614,7 @@ body {
     --garage-os-critical-bg: color-mix(in srgb, var(--garage-danger) 18%, var(--garage-bg-2));
     --garage-os-success-bg: color-mix(in srgb, var(--garage-success) 14%, var(--garage-bg-2));
     --garage-os-warning-bg: color-mix(in srgb, var(--garage-warning) 16%, var(--garage-bg-2));
-    --garage-shadow-panel: var(--garage-os-shadow-panel);
-    --garage-shadow-raised: var(--garage-os-shadow-card);
-    --garage-shadow-button: var(--garage-os-shadow-button);
+    /* Keep the root shadows as inputs. Aliasing them back here creates a CSS cycle. */
     --garage-glow-primary: 0 0 32px color-mix(in srgb, var(--garage-red) 28%, transparent);
     --garage-glow-accent: 0 0 28px color-mix(in srgb, var(--garage-amber) 22%, transparent);
     background: var(--garage-shell-bg) !important;
@@ -2944,6 +2943,14 @@ body {
   .garage-os-shell h2,
   .garage-os-shell h3 {
     letter-spacing: 0;
+  }
+
+  .garage-os-shell .gos-module-title {
+    color: var(--garage-canvas-fg);
+    font-family: var(--garage-font-body);
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.025em;
   }
 
   .garage-os-shell .garage-display {
@@ -4113,7 +4120,7 @@ body {
   }
 
   .garage-print-invoice-total-row.discount span:last-child {
-    color: #16a34a;
+    color: #174d96;
   }
 
   .garage-print-invoice-grand-total {
@@ -4357,7 +4364,7 @@ body {
   --phv4-brand: #ee5c68;
   --phv4-text: #ffffff;
   --phv4-muted: #c6d0dd;
-  --phv4-success: #4ade80;
+  --phv4-success: #82c4ff;
   --phv4-process: #38bdf8;
   --phv4-wait: #fbbf24;
   --phv4-overdue: #fb7185;
@@ -4478,5 +4485,78 @@ html[data-phv4="on"][data-phv4-aya="on"] .aya-pet {
 @media (max-width: 767px) {
   html[data-phv4="on"][data-phv4-aya="on"] .aya-pet {
     display: none;
+  }
+}
+
+/* Ruang kerja staf. Jangan menimpa tema kasir, website publik atau dokumen cetak. */
+@media screen {
+  :where(.gos-owner, .gos-partners, .gos-admin, .gos-warehouse, .garage-os-shell) {
+    font-variant-numeric: lining-nums tabular-nums;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  :where(.gos-owner, .gos-partners, .gos-admin, .gos-warehouse, .garage-os-shell)
+    :is(h1, h2, h3) {
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+
+  :where(.gos-owner, .gos-partners, .gos-admin, .gos-warehouse, .garage-os-shell)
+    :where(button, a[href], input, select, textarea, [tabindex="0"]):focus-visible {
+    outline: 2px solid var(--gos-control-focus);
+    outline-offset: 2px;
+  }
+
+  .gos-warehouse main :focus-visible {
+    outline-color: #174d96;
+  }
+
+  :where(.gos-owner, .gos-partners, .gos-admin, .gos-warehouse, .garage-os-shell)
+    :where(table) {
+    font-variant-numeric: tabular-nums;
+  }
+
+  :where(.gos-owner, .gos-partners, .gos-admin, .gos-warehouse, .garage-os-shell)
+    :where(tbody > tr:is(:focus-within, :hover)) {
+    background-color: rgb(128 128 148 / 7%);
+  }
+
+  .gos-page-heading :where(button, a[href]) {
+    min-height: 44px;
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  .gos-metric {
+    container-type: inline-size;
+  }
+
+  .gos-metric > p:nth-child(2) {
+    font-size: clamp(1rem, 10cqi, 1.5rem);
+    line-height: 1.3;
+    letter-spacing: -0.025em;
+  }
+
+  [data-slot="dialog-content"]:has(> [data-slot="dialog-close"])
+    > [data-slot="dialog-header"] {
+    padding-inline-end: 2.75rem;
+  }
+
+  [data-slot="dialog-title"] {
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
+}
+
+@media screen and (pointer: coarse) {
+  :where(.gos-owner, .gos-admin, .gos-warehouse, .gos-partners, .garage-os-shell, [data-slot="dialog-content"])
+    :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]) {
+    min-height: 44px;
+    font-size: max(16px, 1rem);
+  }
+
+  [data-slot="dialog-footer"] [data-slot="button"] {
+    min-height: 44px;
+    white-space: normal;
   }
 }

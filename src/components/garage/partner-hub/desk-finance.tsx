@@ -48,7 +48,7 @@ type PartnerFinance = {
   lines: FinanceLine[];
 };
 /** Untung hijau, rugi merah — angka negatif tidak boleh tampil seperti untung. */
-const profitTone = (value: number) => (value < 0 ? "text-[#ff8a94]" : "text-[#86efac]");
+const profitTone = (value: number) => (value < 0 ? "text-[#ff8a94]" : "text-[var(--gos-status-success)]");
 
 type SettlementRow = { pendingAmount?: number; settlement: { id: string; partnerId: string; settlementNo: string; status: string; liabilityTotal: number; paidAmount: number; grossSales: number; garageProfit: number | null; periodFrom: string; periodTo: string; lineCount: number }; partnerName: string; partnerCode: string };
 type SettlementDetail = {
@@ -63,11 +63,11 @@ const NUMERIC_HEADS = new Set(["Qty", "Harga", "Total jual", "HPP", "Profit", "S
 
 /** Angka kecil berlabel di kepala kartu mitra. */
 function Stat({ label, value, tone = "default" }: { label: string; value: string; tone?: "default" | "red" | "amber" | "green" }) {
-  const color = tone === "red" ? "text-[#ff8a94]" : tone === "amber" ? "text-[#ffd08a]" : tone === "green" ? "text-[#86efac]" : "text-white";
+  const color = tone === "red" ? "text-[#ff8a94]" : tone === "amber" ? "text-[#ffd08a]" : tone === "green" ? "text-[var(--gos-status-success)]" : "text-white";
   return (
     <div className="min-w-0 rounded-lg border border-[#2a2a30] bg-black/20 px-3 py-2">
       <dt className="text-xs text-[#b8b8bf]">{label}</dt>
-      <dd className={`mt-0.5 break-words text-sm font-bold tabular-nums ${color}`}>{value}</dd>
+      <dd className={`mt-0.5 [overflow-wrap:anywhere] text-sm font-bold tabular-nums ${color}`}>{value}</dd>
     </div>
   );
 }
@@ -153,7 +153,7 @@ function PartnerDebtAgingCard() {
             ))}
           </ul>
         ) : (
-          <p className="mt-2 text-xs text-[#bbf7d0]">Tidak ada hak mitra yang belum dibayar.</p>
+          <p className="mt-2 text-xs text-[var(--gos-status-success)]">Tidak ada hak mitra yang belum dibayar.</p>
         )}
         {data.total ? <p className="mt-2 text-xs text-[#b8b8bf]">Bayar lewat Rekap setoran → setujui → payout transfer dengan nomor referensi.</p> : null}
       </div>
@@ -194,7 +194,7 @@ function ShiftCoverageCard({ from, to }: { from: string; to: string }) {
           <Stat label="Tidak masuk shift mana pun" value={rp(data.uncoveredPayable)} tone={match ? "default" : "red"} />
         </dl>
         {match ? (
-          <p className="mt-2 text-xs text-[#bbf7d0]">Semua pesanan mitra yang wajib dibayar sudah tercatat di laporan shift kasir.</p>
+          <p className="mt-2 text-xs text-[var(--gos-status-success)]">Semua pesanan mitra yang wajib dibayar sudah tercatat di laporan shift kasir.</p>
         ) : (
           <>
             <p className="mt-2 text-xs text-[#ffd08a]">Pesanan di bawah tetap wajib dibayar ke mitra (masuk rekap setoran), tetapi tidak tercatat di laporan shift kasir mana pun. Periksa sebelum menyetujui setoran.</p>
@@ -386,7 +386,7 @@ export function DeskFinance({ role, userId }: { role: string; userId: string }) 
           Periode {dateWib(`${from}T00:00:00+07:00`)}
           {to !== from ? ` – ${dateWib(`${to}T00:00:00+07:00`)}` : ""}
         </h3>
-        <div className={`grid grid-cols-2 gap-3 ${showCost ? "lg:grid-cols-4" : "lg:grid-cols-2"}`}>
+        <div className={`grid grid-cols-1 min-[380px]:grid-cols-2 gap-3 ${showCost ? "lg:grid-cols-4" : "lg:grid-cols-2"}`}>
           <Kpi label="Penjualan mitra (bersih)" value={rp(totals.gross)} />
           {showCost ? <Kpi label="Total HPP mitra" value={rp(totals.cost)} hint="semua item terjual" /> : null}
           {showCost ? <Kpi label="Profit kotor Garage" value={rp(totals.profit)} tone={totals.profit < 0 ? "red" : "green"} hint={totals.profit < 0 ? "rugi: cek refund/void setelah siap" : undefined} /> : null}
@@ -480,12 +480,12 @@ export function DeskFinance({ role, userId }: { role: string; userId: string }) 
               </li>
             ))}
           </ul>
-          <div className="garage-scroll mt-3 hidden max-h-[28rem] overflow-auto rounded-lg border border-[#2a2a30] sm:block">
-            <table className="w-full min-w-[960px] text-left text-sm">
+          <div role="region" aria-label={`Transaksi ${partner.partnerName} (${partner.partnerCode})`} tabIndex={0} className="garage-scroll mt-3 hidden max-h-[28rem] overflow-auto rounded-lg border border-[#2a2a30] sm:block">
+            <table className="w-full min-w-[960px] text-left text-sm tabular-nums">
               <thead className="sticky top-0 z-[1] bg-[#0f0f12] text-xs uppercase tracking-wide text-[#b8b8bf]">
                 <tr>
                   {["Jam", "No. Order", "Meja", "Pemesan", "Produk", "Qty", "Harga", "Total jual", ...(showCost ? ["HPP", "Profit"] : []), "Setoran", "Status", "Settlement"].map((h) => (
-                    <th key={h} className={`px-2 py-2 font-semibold ${NUMERIC_HEADS.has(h) ? "text-right" : ""}`}>
+                    <th scope="col" key={h} className={`px-2 py-2 font-semibold ${NUMERIC_HEADS.has(h) ? "text-right" : ""}`}>
                       {h}
                     </th>
                   ))}
@@ -576,12 +576,12 @@ export function DeskFinance({ role, userId }: { role: string; userId: string }) 
                       <span className="text-[#e4e4e8]">
                         Dibayar <b className="tabular-nums text-white">{rp(s.paidAmount)}</b> dari <b className="tabular-nums text-white">{rp(s.liabilityTotal)}</b>
                       </span>
-                      <span className={`font-semibold tabular-nums ${s.liabilityTotal - s.paidAmount > 0 ? "text-[#ffd08a]" : "text-[#86efac]"}`}>
+                      <span className={`font-semibold tabular-nums ${s.liabilityTotal - s.paidAmount > 0 ? "text-[#ffd08a]" : "text-[var(--gos-status-success)]"}`}>
                         {s.liabilityTotal - s.paidAmount > 0 ? `Sisa ${rp(s.liabilityTotal - s.paidAmount)}` : "Lunas"}
                       </span>
                     </div>
                     <div className="mt-1 h-2 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-label={`Pembayaran ${s.settlementNo}`} aria-valuemin={0} aria-valuemax={s.liabilityTotal} aria-valuenow={Math.min(s.paidAmount, s.liabilityTotal)}>
-                      <div className="h-full rounded-full bg-[#22c55e]" style={{ width: `${Math.min(100, Math.round((s.paidAmount / s.liabilityTotal) * 100))}%` }} />
+                      <div className="h-full rounded-full bg-[var(--garage-success)]" style={{ width: `${Math.min(100, Math.round((s.paidAmount / s.liabilityTotal) * 100))}%` }} />
                     </div>
                   </div>
                 ) : null}
@@ -775,22 +775,22 @@ function SettlementActions({
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <a href={`/api/finance/partner-settlements/${s.id}/pdf?inline=1`} target="_blank" rel="noopener" className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#3a3a42] px-3 text-sm font-semibold text-[#e4e4e8] hover:bg-white/10">
+        <a href={`/api/finance/partner-settlements/${s.id}/pdf?inline=1`} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#3a3a42] px-3 text-sm font-semibold text-[#e4e4e8] hover:bg-white/10">
           <Eye className="size-4" /> Preview PDF {approved ? "(FINAL)" : "(DRAFT)"}
         </a>
-        <a href={`/api/finance/partner-settlements/${s.id}/pdf`} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#3a3a42] px-3 text-sm font-semibold text-[#e4e4e8] hover:bg-white/10">
+        <a href={`/api/finance/partner-settlements/${s.id}/pdf`} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#3a3a42] px-3 text-sm font-semibold text-[#e4e4e8] hover:bg-white/10">
           <FileDown className="size-4" /> Unduh PDF mitra
         </a>
-        <button type="button" onClick={() => void sendWhatsapp()} disabled={busy !== null} data-testid="settlement-send-wa" className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#22c55e]/60 bg-[#14532d]/40 px-3 text-sm font-semibold text-[#bbf7d0] hover:bg-[#14532d] disabled:opacity-60">
+        <button type="button" onClick={() => void sendWhatsapp()} disabled={busy !== null} data-testid="settlement-send-wa" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[var(--garage-success)]/60 bg-[#17345a]/40 px-3 text-sm font-semibold text-[var(--gos-status-success)] hover:bg-[#17345a] disabled:opacity-60">
           <MessageCircle className="size-4" /> {busy === `${s.id}-wa` ? "Menyiapkan PDF…" : "Kirim PDF via WA"}
         </button>
         {preparedPdf ? (
-          <button type="button" onClick={() => void shareNow()} disabled={busy !== null} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#16a34a] px-3 text-sm font-bold text-white hover:bg-[#15803d] disabled:opacity-60">
+          <button type="button" onClick={() => void shareNow()} disabled={busy !== null} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#1d4ed8] px-3 text-sm font-bold text-white hover:bg-[#1e40af] disabled:opacity-60">
             <MessageCircle className="size-4" /> Bagikan sekarang
           </button>
         ) : null}
         {canPay ? (
-          <a href={`/api/finance/partner-settlements/${s.id}/pdf?audience=internal&inline=1`} target="_blank" rel="noopener" className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#3a3a42] px-3 text-sm font-semibold text-[#e4e4e8] hover:bg-white/10">
+          <a href={`/api/finance/partner-settlements/${s.id}/pdf?audience=internal&inline=1`} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#3a3a42] px-3 text-sm font-semibold text-[#e4e4e8] hover:bg-white/10">
             <FileDown className="size-4" /> PDF internal
           </a>
         ) : null}
@@ -838,12 +838,12 @@ function SettlementActions({
               <span className="flex items-center gap-2">
                 <Chip tone={p.status === "verified" ? "green" : p.status === "void" ? "red" : "amber"}>{p.status === "verified" ? "Terverifikasi" : p.status === "void" ? "Dibatalkan" : "Menunggu verifikasi"}</Chip>
                 {p.hasProof ? (
-                  <a href={`/api/finance/partner-payouts/${p.id}/proof`} target="_blank" rel="noopener" className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-[#3a3a42] px-3 text-sm font-semibold text-[#e4e4e8] hover:bg-white/10">
+                  <a href={`/api/finance/partner-payouts/${p.id}/proof`} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-[#3a3a42] px-3 text-sm font-semibold text-[#e4e4e8] hover:bg-white/10">
                     <Eye className="size-4" /> Bukti
                   </a>
                 ) : null}
                 {canPay && p.status !== "void" ? (
-                  <label className="inline-flex min-h-10 cursor-pointer items-center gap-1 rounded-lg border border-[#3a3a42] px-3 text-sm font-semibold text-[#e4e4e8] hover:bg-white/10">
+                  <label className="inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-lg border border-[#3a3a42] px-3 text-sm font-semibold text-[#e4e4e8] hover:bg-white/10">
                     {busy === `${p.id}-proof` ? "Mengunggah…" : p.hasProof ? "Ganti bukti" : "Unggah bukti"}
                     <input type="file" accept="image/*" className="sr-only" onChange={(event) => void uploadProof(p.id, event.target.files?.[0])} />
                   </label>

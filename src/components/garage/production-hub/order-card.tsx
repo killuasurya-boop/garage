@@ -57,10 +57,10 @@ export function tableText(table: string) {
 
 const ACTION_STYLE: Record<HubAction, string> = {
   start: "bg-[var(--phv4-red)] hover:bg-[var(--phv4-red-hover)] text-white",
-  finish: "bg-[#15803d] hover:bg-[var(--phv4-success)] text-white",
-  call: "bg-[#15803d] hover:bg-[var(--phv4-success)] text-white",
-  serve: "bg-[#15803d] hover:bg-[var(--phv4-success)] text-white",
-  deliver_done: "bg-[var(--phv4-elev)] hover:bg-[#343840] text-white border border-[#86efac]/50",
+  finish: "bg-[#1d4ed8] hover:bg-[#1e40af] text-white",
+  call: "bg-[#1d4ed8] hover:bg-[#1e40af] text-white",
+  serve: "bg-[#1d4ed8] hover:bg-[#1e40af] text-white",
+  deliver_done: "bg-[var(--phv4-elev)] hover:bg-[#343840] text-white border border-[var(--gos-status-success)]/50",
 };
 
 const ACTION_ICON: Record<HubAction, typeof Play> = {
@@ -388,7 +388,7 @@ export const OrderCard = memo(function OrderCard({
             onClick={press}
             disabled={busy || Boolean(lockText)}
             className={`pointer-events-auto flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[8px] px-2 text-[14px] font-bold uppercase tracking-wide transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-55 ${
-              confirming ? "bg-[var(--phv4-success)] text-[#052e16]" : ACTION_STYLE[primary.action]
+              confirming ? "bg-[var(--phv4-success)] text-[#081d38]" : ACTION_STYLE[primary.action]
             }`}
           >
             {busy ? <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden /> : <ActionIcon className="size-4 shrink-0" aria-hidden />}

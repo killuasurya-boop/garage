@@ -49,7 +49,7 @@ export function Topbar() {
         </button>
         <Link
           href="/os?module=dashboard"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[color-mix(in_srgb,var(--garage-red)_45%,transparent)] bg-[color-mix(in_srgb,var(--garage-red)_16%,transparent)] px-3 py-1.5 text-[11px] font-semibold uppercase text-[#ffc5c5] hover:bg-[color-mix(in_srgb,var(--garage-red)_25%,transparent)]"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[color-mix(in_srgb,var(--garage-red)_45%,transparent)] bg-[color-mix(in_srgb,var(--garage-red)_16%,transparent)] px-3 py-1.5 text-xs font-semibold uppercase text-[#ffc5c5] hover:bg-[color-mix(in_srgb,var(--garage-red)_25%,transparent)]"
         >
           <LayoutDashboard className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">OS Dashboard</span>
@@ -81,7 +81,7 @@ export function Topbar() {
 
         <Link
           href="/os?module=finance&tab=reports"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[color-mix(in_srgb,var(--garage-amber)_55%,transparent)] bg-[color-mix(in_srgb,var(--garage-amber)_18%,transparent)] px-3 py-1.5 text-[11px] font-semibold uppercase text-[#ffd8a8] hover:bg-[color-mix(in_srgb,var(--garage-amber)_28%,transparent)]"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[color-mix(in_srgb,var(--garage-amber)_55%,transparent)] bg-[color-mix(in_srgb,var(--garage-amber)_18%,transparent)] px-3 py-1.5 text-xs font-semibold uppercase text-[#ffd8a8] hover:bg-[color-mix(in_srgb,var(--garage-amber)_28%,transparent)]"
         >
           <Download className="h-3.5 w-3.5" /> Laporan
         </Link>
@@ -110,10 +110,10 @@ export function Topbar() {
         </button>
 
         <div className="hidden items-center gap-2 rounded-lg border border-white/10 bg-[var(--garage-bg-2)] px-2 py-1 lg:flex">
-          <div className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-[#d11a2a] to-[#8b0f1a] text-[10px] font-bold text-white">CE</div>
+          <div className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-[#d11a2a] to-[#8b0f1a] text-xs font-bold text-white">CE</div>
           <div className="leading-tight">
-            <p className="text-[11px] font-semibold text-zinc-100">CEO</p>
-            <p className="text-[9px] uppercase text-zinc-400">Owner</p>
+            <p className="text-xs font-semibold text-zinc-100">CEO</p>
+            <p className="text-xs text-zinc-300">Owner</p>
           </div>
         </div>
       </div>

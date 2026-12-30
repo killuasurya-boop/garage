@@ -179,7 +179,7 @@ export const qrOrderActionGuides = [
   },
   {
     label: "Terima Pembayaran",
-    tone: "border-[#22c55e]/45 bg-[#22c55e]/12 text-[#dcfce7]",
+    tone: "border-[var(--pos-success)]/45 bg-[var(--pos-success)]/12 text-[var(--pos-success)]",
     description: "Konfirmasi cash, QRIS, atau transfer. Sistem mencatat pembayaran, membuat struk, dan memproses poin member bila ada.",
   },
   {

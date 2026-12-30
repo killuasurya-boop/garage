@@ -500,7 +500,7 @@ export function SettingsView({ me }: { me: GarageMe }) {
 
       {canSeeGlobalScope ? (
         <div className="space-y-2">
-          <p className="text-[11px] font-medium uppercase tracking-wide text-[#8a8a93]">
+          <p className="text-xs font-medium uppercase tracking-wide text-[var(--gos-text-secondary)]">
             Cakupan pengaturan
           </p>
           <div className={`grid gap-1 rounded-lg border border-[#34343c] bg-white/[0.04] p-1 ${me.role === "Owner" ? "grid-cols-3" : "grid-cols-2"}`}>
@@ -548,7 +548,7 @@ export function SettingsView({ me }: { me: GarageMe }) {
           </div>
           {/* Penjelas cakupan — hilangkan kesan "pengaturan dobel": ini scope beda,
               bukan menu terpisah yang sama (NAV_ACTION_AUDIT §1.8). */}
-          <p className="text-[11px] leading-4 text-[#8a8a93]">
+          <p className="text-xs leading-4 text-[var(--gos-text-secondary)]">
             {settingsScope === "operational"
               ? `Pengaturan khusus outlet ${me.outlet.code} — menimpa (override) default global untuk outlet ini saja.`
               : settingsScope === "global"
@@ -572,7 +572,7 @@ export function SettingsView({ me }: { me: GarageMe }) {
         </Alert>
       ) : null}
       {notice ? (
-        <Alert className="border-[#22c55e]/45 bg-[#22c55e]/12 text-[#f4f4f5]">
+        <Alert className="border-[var(--garage-success)]/45 bg-[var(--garage-success)]/12 text-[#f4f4f5]">
           <Check className="size-4" />
           <AlertTitle>Tersimpan</AlertTitle>
           <AlertDescription>{notice}</AlertDescription>
@@ -591,7 +591,7 @@ export function SettingsView({ me }: { me: GarageMe }) {
 
       <div className="space-y-3">
         <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#8a8a93]" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--gos-text-secondary)]" />
           <Input aria-label="Cari pengaturan"
             value={settingsQuery}
             onChange={(e) => {
@@ -615,7 +615,7 @@ export function SettingsView({ me }: { me: GarageMe }) {
               type="button"
               onClick={() => setSettingsQuery("")}
               aria-label="Bersihkan pencarian"
-              className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-[#8a8a93] transition-colors hover:text-white"
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-[var(--gos-text-secondary)] transition-colors hover:text-white"
             >
               <X className="size-4" />
             </button>
@@ -661,7 +661,7 @@ export function SettingsView({ me }: { me: GarageMe }) {
               if (groupTabs.length === 0) return null;
               return (
                 <div key={group} className="space-y-1">
-                  <p className="px-2 text-[10px] font-semibold uppercase tracking-wider text-[#7c7c85]">
+                  <p className="px-2 text-xs font-semibold uppercase tracking-wider text-[#7c7c85]">
                     {group}
                   </p>
                   {groupTabs.map((tab) => {
@@ -682,7 +682,7 @@ export function SettingsView({ me }: { me: GarageMe }) {
                         <span className="truncate">{tab.label}</span>
                         {tabDirtyCount(tab.id) > 0 ? (
                           <span
-                            className={`ml-auto flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-bold ${
+                            className={`ml-auto flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1 text-xs font-bold ${
                               active ? "bg-white text-[#d11a2a]" : "bg-amber-500 text-[#1a1416]"
                             }`}
                           >
@@ -696,7 +696,7 @@ export function SettingsView({ me }: { me: GarageMe }) {
               );
             })}
             {visibleTabs.length === 0 ? (
-              <p className="px-2 text-xs text-[#8a8a93]">
+              <p className="px-2 text-xs text-[var(--gos-text-secondary)]">
                 Tidak ada pengaturan yang cocok.
               </p>
             ) : null}
@@ -710,10 +710,10 @@ export function SettingsView({ me }: { me: GarageMe }) {
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-sm font-black text-white">Tema Garage OS</p>
                   <Badge
-                    className={`garage-theme-status-badge px-2 text-[10px] ${
+                    className={`garage-theme-status-badge px-2 text-xs ${
                       themeDirty
                         ? "border-[#f5a742]/45 bg-[#f5a742]/14 text-[#ffd08a]"
-                        : "border-[#22c55e]/35 bg-[#22c55e]/12 text-[#dcfce7]"
+                        : "border-[var(--garage-success)]/35 bg-[var(--garage-success)]/12 text-[var(--gos-status-success)]"
                     }`}
                   >
                     {themeDirty ? "Preview — belum disimpan" : "Tersimpan"}
@@ -755,11 +755,11 @@ export function SettingsView({ me }: { me: GarageMe }) {
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <p className="text-sm font-black text-white">{preset.label}</p>
-                          <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#f5a742]">
+                          <p className="mt-0.5 text-xs font-semibold uppercase tracking-wide text-[#f5a742]">
                             {option.hint}
                           </p>
                         </div>
-                        {active ? <Check className="size-4 shrink-0 text-[#22c55e]" /> : null}
+                        {active ? <Check className="size-4 shrink-0 text-[var(--garage-success)]" /> : null}
                       </div>
                       <div className="mt-3 grid grid-cols-5 overflow-hidden rounded border border-black/20">
                         {[
@@ -795,7 +795,7 @@ export function SettingsView({ me }: { me: GarageMe }) {
                         >
                           Garage OS
                         </p>
-                        <p className="mt-1 truncate text-[10px]" style={{ color: preset.colors.dim }}>
+                        <p className="mt-1 truncate text-xs" style={{ color: preset.colors.dim }}>
                           {preset.description}
                         </p>
                       </div>
@@ -939,7 +939,7 @@ export function SettingsView({ me }: { me: GarageMe }) {
                 <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <p className="text-sm font-semibold text-white">Preview hitungan POS</p>
-                    <p className="mt-1 text-[11px] text-[#b8b8bf]">
+                    <p className="mt-1 text-xs text-[#b8b8bf]">
                       Simulasi subtotal Rp 100.000 dengan diskon contoh 10%.
                     </p>
                   </div>
@@ -1232,7 +1232,7 @@ export function SettingsView({ me }: { me: GarageMe }) {
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <p className="text-sm font-semibold text-white">Test sound QR order</p>
-                    <p className="mt-1 text-[11px] text-[#b8b8bf]">
+                    <p className="mt-1 text-xs text-[#b8b8bf]">
                       Pastikan volume perangkat kasir aktif sebelum pilot.
                     </p>
                   </div>
@@ -1574,10 +1574,10 @@ export function SettingsView({ me }: { me: GarageMe }) {
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <p className="text-sm font-semibold text-white">Status printer & test print</p>
-                    <p className="mt-1 text-[11px] leading-5 text-[#b8b8bf]">
+                    <p className="mt-1 text-xs leading-5 text-[#b8b8bf]">
                       Mengirim struk test lewat Printer Perangkat Ini (atau agen cetak bila mode Jaringan).
                     </p>
-                    <p className="garage-mono mt-1 text-[10px] text-[#ffd08a]">
+                    <p className="garage-mono mt-1 text-xs text-[#ffd08a]">
                       Target: {merged.defaultPrinterName || "auto-detect"}
                     </p>
                   </div>
@@ -1696,7 +1696,7 @@ export function SettingsView({ me }: { me: GarageMe }) {
               </SettingsField>
               <div className="rounded-md border border-[#34343c] bg-white/[0.04] p-4">
                 <p className="text-sm font-semibold text-white">Simulasi loyalty</p>
-                <p className="mt-1 text-[11px] text-[#b8b8bf]">
+                <p className="mt-1 text-xs text-[#b8b8bf]">
                   Menu Rp 50.000 menghasilkan {samplePoints} poin (Silver) — 1 poin = Rp {merged.memberPointValue.toLocaleString("id-ID")} saat dipakai bayar.
                 </p>
                 <div className="mt-3 grid gap-2 sm:grid-cols-3">
@@ -1706,7 +1706,7 @@ export function SettingsView({ me }: { me: GarageMe }) {
                     ["Platinum 1.6x", Math.floor(samplePoints * 1.6)],
                   ].map(([label, points]) => (
                     <div key={String(label)} className="rounded border border-[#34343c] bg-black/15 p-3">
-                      <p className="garage-mono text-[10px] text-[#8f8f99]">{label}</p>
+                      <p className="garage-mono text-xs text-[#8f8f99]">{label}</p>
                       <p className="mt-1 text-lg font-black text-white">{points} poin</p>
                     </div>
                   ))}
@@ -1928,7 +1928,7 @@ export function SettingsView({ me }: { me: GarageMe }) {
               </SettingsField>
               <div className="rounded-md border border-[#34343c] bg-white/[0.04] p-4">
                 <p className="text-sm font-semibold text-white">Preview marketing</p>
-                <p className="mt-1 text-[11px] text-[#b8b8bf]">
+                <p className="mt-1 text-xs text-[#b8b8bf]">
                   Link order campaign: <span className="garage-mono text-[#ffd08a]">{marketingOrderUrl(merged)}</span>
                 </p>
                 <div className="mt-3 rounded-md border border-[#34343c] bg-[#f4f4f5] p-3 text-sm text-[#111116]">
@@ -1947,7 +1947,7 @@ export function SettingsView({ me }: { me: GarageMe }) {
         </div>
       </div>
 
-      <p className="text-[11px] text-[#8f8f99]">
+      <p className="text-xs text-[#8f8f99]">
         Outlet aktif: <span className="garage-mono text-[#ffd08a]">{me.outlet.code}</span> ·{" "}
         {me.outlet.name}. Pengaturan disimpan per outlet — switch outlet untuk
         edit setting outlet lain.
@@ -2052,11 +2052,11 @@ function ThemeDebugCard({
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-sm font-black text-white">Theme Debug</p>
-          <p className="mt-1 text-[11px] leading-5 text-[#b8b8bf]">
+          <p className="mt-1 text-xs leading-5 text-[#b8b8bf]">
             Kartu ini memastikan theme provider, settings, dan CSS variable terbaca di browser.
           </p>
         </div>
-        <Badge className="garage-theme-status-badge w-fit px-2 text-[10px]">
+        <Badge className="garage-theme-status-badge w-fit px-2 text-xs">
           {dirty ? "Preview" : "Synced"}
         </Badge>
       </div>
@@ -2117,9 +2117,9 @@ function SettingsField({
             </Badge>
           ) : null}
         </div>
-        <p className="mt-1 text-[11px] leading-5 text-[#b8b8bf]">{description}</p>
+        <p className="mt-1 text-xs leading-5 text-[#b8b8bf]">{description}</p>
         {displayValue ? (
-          <p className="garage-mono mt-1 text-[10px] text-[#ffd08a]">
+          <p className="garage-mono mt-1 text-xs text-[#ffd08a]">
             = {displayValue}
           </p>
         ) : null}
@@ -2134,7 +2134,7 @@ function SettingsField({
             type="button"
             variant="outline"
             size="sm"
-            className="garage-press h-10 shrink-0 border-[#4a4a54] bg-white/[0.04] px-2 text-[11px] text-[#b8b8bf]"
+            className="garage-press h-10 shrink-0 border-[#4a4a54] bg-white/[0.04] px-2 text-xs text-[#b8b8bf]"
             onClick={onReset}
             title={`Reset ke default: ${defaultValue}`}
           >
@@ -2163,7 +2163,7 @@ function SettingsToggle({
     <div className="grid gap-2 border-b border-[#34343c] pb-4 last:border-0 last:pb-0 sm:grid-cols-[280px_1fr] sm:gap-4">
       <div>
         <p className="text-sm font-semibold text-white">{label}</p>
-        <p className="mt-1 text-[11px] leading-5 text-[#b8b8bf]">{description}</p>
+        <p className="mt-1 text-xs leading-5 text-[#b8b8bf]">{description}</p>
       </div>
       <div>
         <button aria-label={label}
@@ -2174,7 +2174,7 @@ function SettingsToggle({
           onClick={() => onChange(!checked)}
           className={`garage-press relative inline-flex h-7 w-12 items-center rounded-full border transition-colors ${
             checked
-              ? "border-[#22c55e]/55 bg-[#22c55e]/35"
+              ? "border-[var(--garage-success)]/55 bg-[var(--garage-success)]/35"
               : "border-[#34343c] bg-white/[0.06]"
           } ${disabled ? "cursor-not-allowed opacity-50" : ""}`}
         >

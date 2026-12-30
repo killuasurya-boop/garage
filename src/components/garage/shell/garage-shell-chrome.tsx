@@ -213,7 +213,7 @@ export function OutletSwitcher({
         aria-expanded={open}
       >
         <div className="min-w-0">
-          <p className="garage-mono text-[10px] uppercase tracking-wide text-[#b8b8bf]">
+          <p className="garage-mono text-xs uppercase tracking-wide text-[#b8b8bf]">
             Outlet aktif {canSwitch ? "· bisa switch" : ""}
           </p>
           <p className="truncate text-sm font-bold text-white">
@@ -229,7 +229,7 @@ export function OutletSwitcher({
       {open ? (
         <div className="mt-2 space-y-1 border-t border-[#34343c] pt-2">
           {switchError ? (
-            <p className="rounded-md border border-[#d11a2a]/45 bg-[#d11a2a]/12 px-2 py-1 text-[10px] text-[#ffc2c8]">
+            <p className="rounded-md border border-[#d11a2a]/45 bg-[#d11a2a]/12 px-2 py-1 text-xs text-[#ffc2c8]">
               {switchError}
             </p>
           ) : null}
@@ -253,7 +253,7 @@ export function OutletSwitcher({
                       onClick={() => void switchTo(o.id)}
                       className={`flex w-full items-center justify-between gap-2 rounded-md border px-2 py-1.5 text-left text-[11px] transition-colors ${
                         isActive
-                          ? "border-[#22c55e]/45 bg-[#22c55e]/12 text-[#dcfce7]"
+                          ? "border-[var(--garage-success)]/45 bg-[var(--garage-success)]/12 text-[var(--gos-status-success)]"
                           : !canSwitch
                             ? "cursor-not-allowed border-[#34343c] bg-white/[0.02] text-[#8f8f99] opacity-60"
                             : "border-[#34343c] bg-white/[0.04] text-[#d6d6dc] hover:border-[#f5a742]/45 hover:bg-[#f5a742]/8"
@@ -264,7 +264,7 @@ export function OutletSwitcher({
                         &middot; {o.name}
                       </span>
                       {isActive ? (
-                        <Check className="size-3 shrink-0 text-[#4ade80]" />
+                        <Check className="size-3 shrink-0 text-[var(--gos-status-success)]" />
                       ) : switching ? (
                         <RefreshCw className="size-3 shrink-0 animate-spin text-[#ffd08a]" />
                       ) : null}
@@ -493,7 +493,7 @@ export function ModuleNav({
                   : "grid grid-cols-[2rem_minmax(0,1fr)_auto] px-2.5 py-1.5"
             } ${
               isActive
-                ? "border-[#ff2638]/55 bg-[linear-gradient(90deg,rgba(255,38,56,0.28),rgba(225,37,43,0.08))] text-white shadow-[0_0_22px_rgba(255,38,56,0.22)]"
+                ? "border-[#ff2638]/55 bg-[linear-gradient(90deg,rgba(255,38,56,0.18),rgba(225,37,43,0.08))] text-white shadow-none"
                 : "border-transparent text-[#d4d4da] hover:border-white/12 hover:bg-white/[0.07] hover:text-white"
             }`}
           >
@@ -513,7 +513,7 @@ export function ModuleNav({
             </span>
             {showBadge ? (
               <span
-                className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full ${badgeColor} px-1.5 text-[10px] font-extrabold text-white ${compact ? "absolute -right-1 -top-1" : desktopRail ? "absolute -right-1 -top-1 xl:static" : ""}`}
+                className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full ${badgeColor} px-1.5 text-xs font-extrabold text-white ${compact ? "absolute -right-1 -top-1" : desktopRail ? "absolute -right-1 -top-1 xl:static" : ""}`}
                 aria-label={badgeLabel}
               >
                 {badgeCount > 99 ? "99+" : badgeCount}
@@ -572,7 +572,7 @@ export function ModuleNav({
             data-testid="module-nav-search"
             className="h-10 w-full rounded-xl border border-white/12 bg-white/[0.04] pl-9 pr-12 text-[13px] text-white placeholder:text-[#9a9aa4] focus:border-[#ff2638]/60 focus:outline-none"
           />
-          <kbd className="pointer-events-none absolute right-2.5 rounded-md border border-white/15 px-1.5 py-0.5 font-mono text-[10px] text-[#b8b8be]">Ctrl K</kbd>
+          <kbd className="pointer-events-none absolute right-2.5 rounded-md border border-white/15 px-1.5 py-0.5 font-mono text-xs text-[#b8b8be]">Ctrl K</kbd>
         </label>
       ) : null}
       {searchResults ? (
@@ -602,7 +602,7 @@ export function ModuleNav({
                 >
                   <span className="flex items-center gap-2">
                     <span className="size-1.5 rounded-full bg-[#ff2638] shadow-[0_0_8px_rgba(255,38,56,0.8)]" aria-hidden />
-                    <span className="garage-mono text-[10px] uppercase tracking-[0.18em] text-[#a1a1aa] group-hover/nav-head:text-white">{group.title}</span>
+                    <span className="garage-mono text-xs uppercase tracking-[0.18em] text-[#a1a1aa] group-hover/nav-head:text-white">{group.title}</span>
                   </span>
                   <ChevronDown className={`${hasActive ? "invisible" : ""} size-3.5 text-[#a1a1aa] transition-transform duration-200 motion-reduce:transition-none ${collapsed ? "-rotate-90" : ""}`} aria-hidden />
                 </button>

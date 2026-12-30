@@ -260,7 +260,7 @@ function statusBadge(status: string) {
   const s = status.toLowerCase();
   if (s === "open")
     return (
-      <Badge className="bg-emerald-600/20 text-emerald-300 border-emerald-600/40">
+      <Badge className="bg-blue-600/20 text-blue-300 border-blue-600/40">
         Sesi Aktif
       </Badge>
     );
@@ -277,7 +277,7 @@ function discrepancyBadge(status: string, value: number) {
   // Hanya Rp0 = Balance; selisih sekecil apa pun tetap tampil nominalnya.
   if (status === "ok" && value === 0)
     return (
-      <Badge className="bg-emerald-600/15 text-emerald-300 border-emerald-600/40">
+      <Badge className="bg-blue-600/15 text-blue-300 border-blue-600/40">
         Balance
       </Badge>
     );
@@ -590,7 +590,7 @@ function SessionCard({
             </span>
             {statusBadge(session.status)}
             {session.managerSignOffAt ? (
-              <Badge className="border-emerald-600/40 bg-emerald-600/15 text-emerald-300">
+              <Badge className="border-blue-600/40 bg-blue-600/15 text-blue-300">
                 Approved
               </Badge>
             ) : null}
@@ -736,7 +736,7 @@ function ShiftDetailView({
                 </CardTitle>
                 {statusBadge(summary.session.status)}
                 {summary.session.managerSignOffAt ? (
-                  <Badge className="border-emerald-600/40 bg-emerald-600/15 text-emerald-300">
+                  <Badge className="border-blue-600/40 bg-blue-600/15 text-blue-300">
                     Approved Owner
                   </Badge>
                 ) : null}
@@ -968,7 +968,7 @@ function ShiftDetailView({
                               variant="outline"
                               className={
                                 o.status === "paid"
-                                  ? "border-emerald-600/40 text-emerald-300"
+                                  ? "border-blue-600/40 text-blue-300"
                                   : "border-zinc-600 text-zinc-400"
                               }
                             >
@@ -1208,7 +1208,7 @@ function DailyShiftReportPanel({
                           </Badge>
                           {statusBadge(row.status)}
                           {row.managerSignOffAt ? (
-                            <Badge className="border-emerald-600/40 bg-emerald-600/15 text-emerald-300">
+                            <Badge className="border-blue-600/40 bg-blue-600/15 text-blue-300">
                               Approved
                             </Badge>
                           ) : null}
@@ -1361,7 +1361,7 @@ function Row({
 }) {
   const valueColor =
     tone === "ok"
-      ? "text-emerald-400"
+      ? "text-blue-400"
       : tone === "bad"
         ? "text-rose-400"
         : tone === "warn"

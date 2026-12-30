@@ -179,7 +179,7 @@ export async function generateShiftReportPdf(
               label === "Selisih" && session.actualCash != null && session.discrepancy !== 0
                 ? session.discrepancy < 0
                   ? "#d11a2a"
-                  : "#22c55e"
+                  : "#b45309"
                 : "#111",
             )
             .text(value, 280, rowY, { width: 250, align: "right" });
@@ -529,7 +529,7 @@ export async function generateShiftReportPdf(
       pairRow("Kas aktual (dihitung)", session.actualCash != null ? fmtRp(session.actualCash) : "Belum dihitung");
       if (session.actualCash != null) {
         pairRow("Selisih", `${session.discrepancy >= 0 ? "+" : ""}${fmtRp(session.discrepancy)}`, {
-          color: session.discrepancy === 0 ? "#111" : session.discrepancy < 0 ? "#d11a2a" : "#15803d",
+          color: session.discrepancy === 0 ? "#111" : session.discrepancy < 0 ? "#d11a2a" : "#b45309",
         });
       }
       // Ke mana uang hasil hitungan pergi (setelah kas seharusnya dibekukan) — bukan kas keluar shift.

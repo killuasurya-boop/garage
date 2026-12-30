@@ -164,13 +164,13 @@ const statusClass: Record<string, string> = {
   pending_cashier: "border-[#f5a742]/45 bg-[#f5a742]/14 text-[#ffd08a]",
   awaiting_payment: "border-[#f5a742]/45 bg-[#f5a742]/14 text-[#ffd08a]",
   accepted: "border-[#d4d4d8]/45 bg-[#d4d4d8]/12 text-[#ffffff]",
-  paid: "border-[#22c55e]/45 bg-[#22c55e]/14 text-[#dcfce7]",
-  sent: "border-[#22c55e]/45 bg-[#22c55e]/14 text-[#dcfce7]",
+  paid: "border-[var(--garage-success)]/45 bg-[var(--garage-success)]/14 text-[var(--gos-status-success)]",
+  sent: "border-[var(--garage-success)]/45 bg-[var(--garage-success)]/14 text-[var(--gos-status-success)]",
   not_sent: "border-[#9696a1]/45 bg-[#d4d4d8]/10 text-[#e8e8ec]",
   qr_table: "border-[#d11a2a]/50 bg-[#d11a2a]/16 text-[#ffb0b8]",
   qr_takeaway: "border-[#f5a742]/45 bg-[#f5a742]/14 text-[#ffd08a]",
   approved: "border-[#d4d4d8]/45 bg-[#d4d4d8]/12 text-[#ffffff]",
-  applied: "border-[#22c55e]/45 bg-[#22c55e]/14 text-[#dcfce7]",
+  applied: "border-[var(--garage-success)]/45 bg-[var(--garage-success)]/14 text-[var(--gos-status-success)]",
   rejected: "border-[#d11a2a]/50 bg-[#d11a2a]/16 text-[#ffb0b8]",
   completed: "border-[#d4d4d8]/45 bg-[#d4d4d8]/12 text-[#ffffff]",
   planned: "border-[#9696a1]/45 bg-[#d4d4d8]/10 text-[#e8e8ec]",
@@ -306,10 +306,10 @@ function providerIndicatorMeta(kind: ProviderIndicatorKind) {
   > = {
     ready: {
       label: "Aktif",
-      dot: "bg-emerald-300",
-      text: "text-emerald-200",
-      border: "border-emerald-400/25",
-      bg: "bg-emerald-400/8",
+      dot: "bg-blue-300",
+      text: "text-blue-200",
+      border: "border-blue-400/25",
+      bg: "bg-blue-400/8",
     },
     limit: {
       label: "Limit",
@@ -362,7 +362,7 @@ function ProviderConnectionBadge({
 
   return (
     <span
-      className={`garage-mono inline-flex w-fit items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${meta.border} ${meta.bg} ${meta.text}`}
+      className={`garage-mono inline-flex w-fit items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-semibold ${meta.border} ${meta.bg} ${meta.text}`}
     >
       <span className={`size-1.5 rounded-full ${meta.dot}`} />
       {label ?? meta.label}
@@ -372,8 +372,8 @@ function ProviderConnectionBadge({
 
 function ProviderActiveBadge() {
   return (
-    <span className="garage-mono inline-flex w-fit items-center gap-2 rounded-full border border-emerald-400/55 bg-emerald-400/16 px-2.5 py-1 text-[10px] font-semibold text-emerald-100">
-      <span className="size-2 rounded-full bg-emerald-300 shadow-[0_0_10px_rgba(110,231,183,0.75)]" />
+    <span className="garage-mono inline-flex w-fit items-center gap-2 rounded-full border border-blue-400/55 bg-blue-400/16 px-2.5 py-1 text-xs font-semibold text-blue-100">
+      <span className="size-2 rounded-full bg-blue-300 shadow-[0_0_10px_rgba(110,231,183,0.75)]" />
       AKTIF DIPAKAI
     </span>
   );
@@ -383,8 +383,8 @@ function healthColorMeta(color?: "green" | "yellow" | "red") {
   if (color === "green") {
     return {
       label: "Sehat",
-      dot: "bg-emerald-300",
-      className: "border-emerald-400/35 bg-emerald-400/12 text-emerald-100",
+      dot: "bg-blue-300",
+      className: "border-blue-400/35 bg-blue-400/12 text-blue-100",
     };
   }
 
@@ -520,21 +520,21 @@ function AgentStatusPopup({
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <Badge
-              className={`garage-mono text-[10px] ${
+              className={`garage-mono text-xs ${
                 agent.enabled ? statusClass.ready : statusClass.rejected
               }`}
             >
               {agent.enabled ? "aktif" : "nonaktif"}
             </Badge>
             <Badge
-              className={`garage-mono text-[10px] ${
+              className={`garage-mono text-xs ${
                 statusClass[agent.autonomyMode] ?? statusClass.untested
               }`}
             >
               {agent.autonomyMode}
             </Badge>
             <Badge
-              className={`garage-mono text-[10px] ${
+              className={`garage-mono text-xs ${
                 statusClass[agent.maxRiskLevel] ?? statusClass.untested
               }`}
             >
@@ -553,7 +553,7 @@ function AgentStatusPopup({
                 key={label}
                 className="rounded-md border border-[#3a3a42] bg-[#202027] p-3"
               >
-                <span className="garage-mono block text-[10px] text-[#8f8f99]">
+                <span className="garage-mono block text-xs text-[#8f8f99]">
                   {label}
                 </span>
                 <p className="mt-1 break-words text-sm font-semibold text-white">
@@ -571,7 +571,7 @@ function AgentStatusPopup({
               {agent.allowedIntents.map((intent) => (
                 <Badge
                   key={intent}
-                  className="garage-mono border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]"
+                  className="garage-mono border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]"
                 >
                   {formatAgentIntent(intent)}
                 </Badge>
@@ -3237,7 +3237,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                 </DialogHeader>
                 <div className="space-y-3">
                   <div className="rounded-md border border-[#34343c] bg-[#202027] p-3">
-                    <p className="garage-mono text-[10px] text-[#8f8f99]">
+                    <p className="garage-mono text-xs text-[#8f8f99]">
                       Role saat ini
                     </p>
                     <p className="mt-1 text-sm font-semibold text-white">
@@ -3302,7 +3302,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                     <div className="rounded-md border border-[#34343c] bg-[#15151b] p-3">
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <p className="garage-mono text-[10px] uppercase text-[#8f8f99]">
+                          <p className="garage-mono text-xs uppercase text-[#8f8f99]">
                             Provider aktif
                           </p>
                           <p className="mt-1 truncate text-sm font-semibold text-white">
@@ -3321,7 +3321,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                         {activeProvider ? (
                           <ProviderConnectionBadge provider={activeProvider} />
                         ) : (
-                          <span className="garage-mono rounded-full border border-[#4a4a54] bg-white/[0.04] px-2 py-0.5 text-[10px] text-[#c8c8cc]">
+                          <span className="garage-mono rounded-full border border-[#4a4a54] bg-white/[0.04] px-2 py-0.5 text-xs text-[#c8c8cc]">
                             No ready
                           </span>
                         )}
@@ -3344,7 +3344,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                           const meta = healthColorMeta(systemDoctor?.healthColor);
 
                           return (
-                            <Badge className={`garage-mono text-[10px] ${meta.className}`}>
+                            <Badge className={`garage-mono text-xs ${meta.className}`}>
                               <span className={`mr-1.5 inline-block size-1.5 rounded-full ${meta.dot}`} />
                               {systemDoctor ? meta.label : "Ringan"}
                             </Badge>
@@ -3392,7 +3392,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                                 </p>
                               </div>
                               <Badge
-                                className={`garage-mono shrink-0 text-[10px] ${
+                                className={`garage-mono shrink-0 text-xs ${
                                   item.status === "ready"
                                     ? healthColorMeta("green").className
                                     : item.status === "error"
@@ -3581,7 +3581,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                         </p>
                       </div>
                       <Badge
-                        className={`garage-mono text-[10px] ${
+                        className={`garage-mono text-xs ${
                           statusClass[garageAiHealth.status] ?? statusClass.untested
                         }`}
                       >
@@ -3611,7 +3611,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                           key={item.label}
                           className="rounded-md border border-[#3a3a42] bg-[#202027] p-3"
                         >
-                          <p className="garage-mono text-[10px] uppercase text-[#8f8f99]">
+                          <p className="garage-mono text-xs uppercase text-[#8f8f99]">
                             {item.label}
                           </p>
                           <p className="garage-mono mt-1 text-xl font-semibold text-white">
@@ -3638,7 +3638,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                             </p>
                           </div>
                           <Badge
-                            className={`garage-mono shrink-0 text-[10px] ${
+                            className={`garage-mono shrink-0 text-xs ${
                               item.status === "ready"
                                 ? statusClass.ready
                                 : item.status === "error"
@@ -3744,7 +3744,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                             key={String(label)}
                             className="rounded-md border border-[#3a3a42] bg-[#202027] p-2"
                           >
-                            <p className="garage-mono text-[10px] text-[#8f8f99]">
+                            <p className="garage-mono text-xs text-[#8f8f99]">
                               {label}
                             </p>
                             <p className="garage-mono mt-1 text-sm font-semibold text-white">
@@ -4052,11 +4052,11 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <Badge className="garage-mono border-[#f5a742]/40 bg-[#f5a742]/12 text-[10px] text-[#ffd08a]">
+                    <Badge className="garage-mono border-[#f5a742]/40 bg-[#f5a742]/12 text-xs text-[#ffd08a]">
                       Owner only
                     </Badge>
                     {result?.businessFreshness && (
-                      <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]">
+                      <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]">
                         Data update {formatFreshnessTime(result.businessFreshness.generatedAt)}
                       </Badge>
                     )}
@@ -4105,7 +4105,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                           Prompt singkat, berbasis data, dan siap dibawakan cepat.
                         </p>
                       </div>
-                      <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]">
+                      <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]">
                         Data + analisa + risiko + saran
                       </Badge>
                     </div>
@@ -4140,7 +4140,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                         </p>
                       </div>
                       <Badge
-                        className={`garage-mono shrink-0 text-[10px] ${
+                        className={`garage-mono shrink-0 text-xs ${
                           knowledgeBase?.status === "ready"
                             ? statusClass.ready
                             : knowledgeBase?.status === "error"
@@ -4193,14 +4193,14 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                               <p className="truncate text-[11px] font-semibold text-white">
                                 {file.fileName}
                               </p>
-                              <p className="garage-mono text-[10px] text-[#8f8f99]">
+                              <p className="garage-mono text-xs text-[#8f8f99]">
                                 {file.status}
                               </p>
                             </div>
                             <Button
                               type="button"
                               variant="outline"
-                              className="garage-press h-7 border-[#4a4a54] px-2 text-[10px]"
+                              className="garage-press h-7 border-[#4a4a54] px-2 text-xs"
                               disabled={deletingKnowledgeFile === file.vectorStoreFileId}
                               onClick={() => void deleteKnowledgeFile(file)}
                             >
@@ -4237,7 +4237,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                           >
                             <div className="mb-1.5 flex flex-wrap items-center gap-2">
                               <Badge
-                                className={`garage-mono text-[10px] ${
+                                className={`garage-mono text-xs ${
                                   message.role === "user"
                                     ? "border-[#d11a2a]/45 bg-[#d11a2a]/20 text-[#ffd2d6]"
                                     : statusClass[message.status ?? "ready"] ??
@@ -4250,11 +4250,11 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                                     ? "System"
                                     : "GARAGE AI"}
                               </Badge>
-                              <span className="garage-mono text-[10px] text-[#b8b8bf]">
+                              <span className="garage-mono text-xs text-[#b8b8bf]">
                                 {message.time}
                               </span>
                               {message.response?.businessFreshness && (
-                                <span className="garage-mono text-[10px] text-[#b8b8bf]">
+                                <span className="garage-mono text-xs text-[#b8b8bf]">
                                   data {formatFreshnessTime(message.response.businessFreshness.generatedAt)}
                                 </span>
                               )}
@@ -4276,7 +4276,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                           <div className="max-w-[84%] rounded-md border border-[#343640] bg-[#1b1d24] p-3 text-[#f4f4f5] sm:max-w-[78%]">
                             <div className="mb-2 flex items-center gap-2">
                               <RefreshCw className="size-4 animate-spin text-[#d4d4d8]" />
-                              <span className="garage-mono text-[10px] text-[#b8b8bf]">
+                              <span className="garage-mono text-xs text-[#b8b8bf]">
                                 GARAGE AI sedang menjawab
                               </span>
                             </div>
@@ -4395,7 +4395,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                         </DropdownMenuContent>
                       </DropdownMenu>
 
-                      <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]">
+                      <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]">
                         {ownerPlanMode ? "Plan ON" : selectedOwnerTool.label}
                       </Badge>
                     </div>
@@ -4557,16 +4557,16 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                                     onClick={() => openOwnerHistory(record)}
                                   >
                                     <div className="flex flex-wrap items-center gap-2">
-                                      <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]">
+                                      <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]">
                                         {formatFreshnessTime(record.createdAt)}
                                       </Badge>
                                       {record.provider && (
-                                        <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]">
+                                        <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]">
                                           {record.provider}
                                         </Badge>
                                       )}
                                       {record.tokenUsage?.totalTokens && (
-                                        <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]">
+                                        <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]">
                                           {record.tokenUsage.totalTokens} token
                                         </Badge>
                                       )}
@@ -4655,23 +4655,23 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                                 .map((item) => (
                                   <Badge
                                     key={item}
-                                    className="garage-mono border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]"
+                                    className="garage-mono border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]"
                                   >
                                     {item}
                                   </Badge>
                                 ))}
                               {typeof result.latencyMs === "number" && (
-                                <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]">
+                                <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]">
                                   {result.latencyMs} ms
                                 </Badge>
                               )}
                               {result.tokenUsage?.totalTokens && (
-                                <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]">
+                                <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]">
                                   {result.tokenUsage.totalTokens} token
                                 </Badge>
                               )}
                               {(result.requiresApproval || result.requiresHumanApproval) && (
-                                <Badge className="garage-mono border-[#f5a742]/45 bg-[#f5a742]/14 text-[10px] text-[#ffd08a]">
+                                <Badge className="garage-mono border-[#f5a742]/45 bg-[#f5a742]/14 text-xs text-[#ffd08a]">
                                   perlu approval
                                 </Badge>
                               )}
@@ -4691,11 +4691,11 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                         {result?.businessFreshness ? (
                           <div className="mt-2 space-y-2 text-sm leading-6 text-[#d6d6dc]">
                             <div className="flex flex-wrap gap-2">
-                              <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]">
+                              <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]">
                                 updated {formatFreshnessTime(result.businessFreshness.generatedAt)}
                               </Badge>
                               <Badge
-                                className={`garage-mono text-[10px] ${
+                                className={`garage-mono text-xs ${
                                   result.businessFreshness.knowledgeBaseConfigured
                                     ? statusClass.ready
                                     : statusClass.watch
@@ -4706,12 +4706,12 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                                   : "knowledge missing"}
                               </Badge>
                               {result.businessFreshness.lastAgentRunAt && (
-                                <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]">
+                                <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]">
                                   last AI {formatFreshnessTime(result.businessFreshness.lastAgentRunAt)}
                                 </Badge>
                               )}
                               {result.businessFreshness.lastReportGeneratedAt && (
-                                <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]">
+                                <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]">
                                   last report {result.businessFreshness.lastReportGeneratedAt}
                                 </Badge>
                               )}
@@ -4751,7 +4751,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                               >
                                 <div className="flex flex-wrap items-center gap-2">
                                   <Badge
-                                    className={`garage-mono text-[10px] ${
+                                    className={`garage-mono text-xs ${
                                       statusClass[aiDraftRisk(draft)] ??
                                       statusClass.untested
                                     }`}
@@ -4759,7 +4759,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                                     {aiDraftRisk(draft)}
                                   </Badge>
                                   {aiDraftNeedsApproval(draft) && (
-                                    <Badge className="garage-mono border-[#f5a742]/45 bg-[#f5a742]/14 text-[10px] text-[#ffd08a]">
+                                    <Badge className="garage-mono border-[#f5a742]/45 bg-[#f5a742]/14 text-xs text-[#ffd08a]">
                                       approval
                                     </Badge>
                                   )}
@@ -4789,7 +4789,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                             result.agentsUsed.map((agentId) => (
                               <Badge
                                 key={agentId}
-                                className="garage-mono border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]"
+                                className="garage-mono border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]"
                               >
                                 {agentId}
                               </Badge>
@@ -4818,7 +4818,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                         : "Context dikirim sesuai intent dan role aktif."}
                     </p>
                   </div>
-                  <Badge className="garage-mono w-fit border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]">
+                  <Badge className="garage-mono w-fit border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]">
                     step {activeStep + 1}/{progressSteps.length}
                   </Badge>
                 </div>
@@ -4859,17 +4859,17 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                       <Badge className={`${statusClass[result.urgency] ?? statusClass.watch}`}>
                         {result.urgency}
                       </Badge>
-                      <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]">
+                      <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]">
                         confidence {Math.round(result.confidence * 100)}%
                       </Badge>
                       {result.contextIntent && (
-                        <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]">
+                        <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]">
                           {result.contextIntent}
                         </Badge>
                       )}
                       {result.profile && (
                         <Badge
-                          className={`garage-mono text-[10px] ${
+                          className={`garage-mono text-xs ${
                             statusClass[result.profile] ?? statusClass.untested
                           }`}
                         >
@@ -4878,7 +4878,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                       )}
                       {result.mode && (
                         <Badge
-                          className={`garage-mono text-[10px] ${
+                          className={`garage-mono text-xs ${
                             statusClass[result.mode] ?? statusClass.untested
                           }`}
                         >
@@ -4889,7 +4889,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                       )}
                       {result.dataAccessLevel && (
                         <Badge
-                          className={`garage-mono text-[10px] ${
+                          className={`garage-mono text-xs ${
                             statusClass[result.dataAccessLevel] ?? statusClass.untested
                           }`}
                         >
@@ -4898,7 +4898,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                       )}
                       {result.riskLevel && (
                         <Badge
-                          className={`garage-mono text-[10px] ${
+                          className={`garage-mono text-xs ${
                             statusClass[result.riskLevel] ?? statusClass.untested
                           }`}
                         >
@@ -4907,7 +4907,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                       )}
                       {result.approvalStatus && (
                         <Badge
-                          className={`garage-mono text-[10px] ${
+                          className={`garage-mono text-xs ${
                             statusClass[result.approvalStatus] ?? statusClass.untested
                           }`}
                         >
@@ -4915,32 +4915,32 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                         </Badge>
                       )}
                       {result.providerUsed && (
-                        <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]">
+                        <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]">
                           {result.providerUsed}
                         </Badge>
                       )}
                       {result.runId && (
-                        <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]">
+                        <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]">
                           run {result.runId.slice(0, 8)}
                         </Badge>
                       )}
                       {typeof result.latencyMs === "number" && (
-                        <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]">
+                        <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]">
                           {result.latencyMs} ms
                         </Badge>
                       )}
                       {result.fallbackUsed && (
-                        <Badge className="garage-mono border-[#f5a742]/45 bg-[#f5a742]/14 text-[10px] text-[#ffd08a]">
+                        <Badge className="garage-mono border-[#f5a742]/45 bg-[#f5a742]/14 text-xs text-[#ffd08a]">
                           fallback
                         </Badge>
                       )}
                       {(result.requiresApproval || result.requiresHumanApproval) && (
-                        <Badge className="garage-mono border-[#f5a742]/45 bg-[#f5a742]/14 text-[10px] text-[#ffd08a]">
+                        <Badge className="garage-mono border-[#f5a742]/45 bg-[#f5a742]/14 text-xs text-[#ffd08a]">
                           approval required
                         </Badge>
                       )}
                       {result.tokenUsage?.totalTokens && (
-                        <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]">
+                        <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]">
                           {result.tokenUsage.totalTokens} token
                         </Badge>
                       )}
@@ -4996,7 +4996,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                           Supervisor memilih sub-agent dan approval gate untuk request ini.
                         </p>
                       </div>
-                      <Badge className="garage-mono border-[#f5a742]/45 bg-[#f5a742]/14 text-[10px] text-[#ffd08a]">
+                      <Badge className="garage-mono border-[#f5a742]/45 bg-[#f5a742]/14 text-xs text-[#ffd08a]">
                         controlled
                       </Badge>
                     </div>
@@ -5005,7 +5005,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                         {result.agentsUsed.map((agent) => (
                           <Badge
                             key={agent}
-                            className="garage-mono border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]"
+                            className="garage-mono border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]"
                           >
                             {agent}
                           </Badge>
@@ -5020,11 +5020,11 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                             className="rounded-md border border-[#3a3a42] bg-[#202027] p-3"
                           >
                             <div className="flex flex-wrap items-center gap-2">
-                              <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]">
+                              <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]">
                                 {step.agentId}
                               </Badge>
                               <Badge
-                                className={`garage-mono text-[10px] ${
+                                className={`garage-mono text-xs ${
                                   statusClass[step.status] ?? statusClass.untested
                                 }`}
                               >
@@ -5068,11 +5068,11 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                           className="rounded-md border border-[#3a3a42] bg-[#202027] p-3"
                         >
                           <div className="flex flex-wrap items-center gap-2">
-                            <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]">
+                            <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]">
                               {draft.actionType ?? draft.type}
                             </Badge>
                             <Badge
-                              className={`garage-mono text-[10px] ${
+                              className={`garage-mono text-xs ${
                                 statusClass[draft.riskLevel ?? draft.risk] ?? statusClass.watch
                               }`}
                             >
@@ -5080,7 +5080,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                             </Badge>
                             {draft.safetyLevel && (
                               <Badge
-                                className={`garage-mono text-[10px] ${
+                                className={`garage-mono text-xs ${
                                   statusClass[draft.safetyLevel] ?? statusClass.untested
                                 }`}
                               >
@@ -5089,7 +5089,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                             )}
                             {draft.approvalStatus && (
                               <Badge
-                                className={`garage-mono text-[10px] ${
+                                className={`garage-mono text-xs ${
                                   statusClass[draft.approvalStatus] ?? statusClass.untested
                                 }`}
                               >
@@ -5097,7 +5097,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                               </Badge>
                             )}
                             {draft.approvalRequired && (
-                              <Badge className="garage-mono border-[#f5a742]/45 bg-[#f5a742]/14 text-[10px] text-[#ffd08a]">
+                              <Badge className="garage-mono border-[#f5a742]/45 bg-[#f5a742]/14 text-xs text-[#ffd08a]">
                                 approval
                               </Badge>
                             )}
@@ -5365,7 +5365,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                             {item.label}
                           </p>
                           <Badge
-                            className={`garage-mono text-[10px] ${
+                            className={`garage-mono text-xs ${
                               item.ready ? statusClass.ready : statusClass.watch
                             }`}
                           >
@@ -5427,7 +5427,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                   <div className="rounded-md border border-[#34343c] bg-[#15151b] p-3">
                     <div className="mb-3 flex items-center justify-between gap-2">
                       <p className="text-sm font-semibold text-white">Daftar agent</p>
-                      <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]">
+                      <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]">
                         {activeAgentCount}/{agents.length} aktif
                       </Badge>
                     </div>
@@ -5450,27 +5450,27 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                                 </div>
                                 <span
                                   className={`mt-1 size-2.5 shrink-0 rounded-full ${
-                                    agent.enabled ? "bg-emerald-300" : "bg-[#ff4d5a]"
+                                    agent.enabled ? "bg-blue-300" : "bg-[#ff4d5a]"
                                   }`}
                                 />
                               </div>
                               <div className="mt-2 flex flex-wrap gap-2">
                                 <Badge
-                                  className={`garage-mono text-[10px] ${
+                                  className={`garage-mono text-xs ${
                                     agent.enabled ? statusClass.ready : statusClass.rejected
                                   }`}
                                 >
                                   {agent.enabled ? "aktif" : "nonaktif"}
                                 </Badge>
                                 <Badge
-                                  className={`garage-mono text-[10px] ${
+                                  className={`garage-mono text-xs ${
                                     statusClass[agent.autonomyMode] ?? statusClass.untested
                                   }`}
                                 >
                                   {agent.autonomyMode}
                                 </Badge>
                                 <Badge
-                                  className={`garage-mono text-[10px] ${
+                                  className={`garage-mono text-xs ${
                                     statusClass[agent.maxRiskLevel] ?? statusClass.untested
                                   }`}
                                 >
@@ -5635,13 +5635,13 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                     key={label}
                     className="rounded-md border border-[#34343c] bg-[#15151b] p-3"
                   >
-                    <p className="garage-mono text-[10px] uppercase text-[#8f8f99]">
+                    <p className="garage-mono text-xs uppercase text-[#8f8f99]">
                       {label}
                     </p>
                     <div className="mt-2 flex items-center justify-between gap-2">
                       <p className="text-2xl font-semibold text-white">{value}</p>
                       <Badge
-                        className={`garage-mono text-[10px] ${
+                        className={`garage-mono text-xs ${
                           statusClass[String(status)] ?? statusClass.untested
                         }`}
                       >
@@ -5664,7 +5664,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                         : staffMonitorGroupMeta[staffMonitorFilter].detail}
                     </p>
                   </div>
-                  <Badge className="garage-mono w-fit border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]">
+                  <Badge className="garage-mono w-fit border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]">
                     {filteredStaffMonitorItems.length} role
                   </Badge>
                 </div>
@@ -5679,20 +5679,20 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <Badge
-                              className={`garage-mono text-[10px] ${
+                              className={`garage-mono text-xs ${
                                 statusClass[item.status] ?? statusClass.untested
                               }`}
                             >
                               {item.status}
                             </Badge>
-                            <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]">
+                            <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]">
                               {staffMonitorGroupMeta[item.group].label}
                             </Badge>
                           </div>
                           <p className="mt-2 truncate text-sm font-semibold text-white">
                             {item.label}
                           </p>
-                          <p className="garage-mono mt-1 text-[10px] text-[#8f8f99]">
+                          <p className="garage-mono mt-1 text-xs text-[#8f8f99]">
                             {item.role}
                           </p>
                         </div>
@@ -5724,7 +5724,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                       </div>
 
                       <div className="mt-3 rounded-md border border-[#303038] bg-[#171820] p-2">
-                        <p className="garage-mono text-[10px] text-[#8f8f99]">
+                        <p className="garage-mono text-xs text-[#8f8f99]">
                           Last signal
                         </p>
                         <p className="mt-1 line-clamp-2 text-[11px] leading-5 text-[#d6d6dc]">
@@ -5782,7 +5782,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                                     key={label}
                                     className="rounded-md border border-[#34343c] bg-[#202027] p-3"
                                   >
-                                    <p className="garage-mono text-[10px] text-[#8f8f99]">
+                                    <p className="garage-mono text-xs text-[#8f8f99]">
                                       {label}
                                     </p>
                                     <p className="mt-1 text-sm font-semibold text-white">
@@ -5848,7 +5848,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                                       >
                                         <div className="flex flex-wrap gap-2">
                                           <Badge
-                                            className={`garage-mono text-[10px] ${
+                                            className={`garage-mono text-xs ${
                                               statusClass[draft.riskLevel] ??
                                               statusClass.untested
                                             }`}
@@ -5856,7 +5856,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                                             {draft.riskLevel}
                                           </Badge>
                                           <Badge
-                                            className={`garage-mono text-[10px] ${
+                                            className={`garage-mono text-xs ${
                                               statusClass[draft.safetyLevel] ??
                                               statusClass.untested
                                             }`}
@@ -5962,31 +5962,31 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                       <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                         <div className="min-w-0">
                           <div className="flex flex-wrap gap-2">
-                            <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]">
+                            <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]">
                               {action.actionType}
                             </Badge>
                             <Badge
-                              className={`garage-mono text-[10px] ${
+                              className={`garage-mono text-xs ${
                                 statusClass[action.safetyLevel] ?? statusClass.untested
                               }`}
                             >
                               {action.safetyLevel}
                             </Badge>
                             <Badge
-                              className={`garage-mono text-[10px] ${
+                              className={`garage-mono text-xs ${
                                 statusClass[action.riskLevel] ?? statusClass.untested
                               }`}
                             >
                               risk {action.riskLevel}
                             </Badge>
                             <Badge
-                              className={`garage-mono text-[10px] ${
+                              className={`garage-mono text-xs ${
                                 statusClass[action.approvalStatus] ?? statusClass.untested
                               }`}
                             >
                               {action.approvalStatus}
                             </Badge>
-                            <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]">
+                            <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]">
                               {action.agentId}
                             </Badge>
                           </div>
@@ -6112,7 +6112,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                             </p>
                           </div>
                           <Badge
-                            className={`garage-mono w-fit text-[10px] ${meta.className}`}
+                            className={`garage-mono w-fit text-xs ${meta.className}`}
                           >
                             <span className={`mr-1.5 inline-block size-1.5 rounded-full ${meta.dot}`} />
                             {meta.label}
@@ -6136,13 +6136,13 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                         key={label}
                         className="rounded-md border border-[#3a3a42] bg-[#202027] p-3"
                       >
-                        <p className="garage-mono text-[10px] uppercase text-[#8f8f99]">
+                        <p className="garage-mono text-xs uppercase text-[#8f8f99]">
                           {label}
                         </p>
                         <div className="mt-2 flex items-center justify-between gap-2">
                           <p className="text-lg font-semibold text-white">{value}</p>
                           <Badge
-                            className={`garage-mono text-[10px] ${
+                            className={`garage-mono text-xs ${
                               statusClass[String(status)] ?? statusClass.untested
                             }`}
                           >
@@ -6166,7 +6166,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                           </p>
                         </div>
                         <Badge
-                          className={`garage-mono text-[10px] ${
+                          className={`garage-mono text-xs ${
                             statusClass[systemDoctor.status] ?? statusClass.untested
                           }`}
                         >
@@ -6184,11 +6184,11 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                               <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                                 <div className="min-w-0">
                                   <div className="flex flex-wrap gap-2">
-                                    <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]">
+                                    <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]">
                                       {issue.area}
                                     </Badge>
                                     <Badge
-                                      className={`garage-mono text-[10px] ${
+                                      className={`garage-mono text-xs ${
                                         statusClass[issue.severity] ??
                                         statusClass.untested
                                       }`}
@@ -6197,7 +6197,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                                     </Badge>
                                     {issue.autoFixAvailable && (
                                       <Badge
-                                        className={`garage-mono text-[10px] ${
+                                        className={`garage-mono text-xs ${
                                           issue.autoFixed
                                             ? statusClass.completed
                                             : statusClass.planned
@@ -6242,7 +6242,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                               Doctor sedang bekerja
                             </p>
                           </div>
-                          <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]">
+                          <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]">
                             execution log
                           </Badge>
                         </div>
@@ -6251,7 +6251,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                             systemDoctor.executionLog.map((entry, index) => (
                               <div
                                 key={`${entry.step}-${entry.timestamp}-${index}`}
-                                className="garage-mono grid gap-1 rounded-sm border border-white/5 bg-white/[0.03] px-2 py-1.5 text-[10px]"
+                                className="garage-mono grid gap-1 rounded-sm border border-white/5 bg-white/[0.03] px-2 py-1.5 text-xs"
                               >
                                 <div className="flex items-center justify-between gap-2">
                                   <span className="truncate text-[#f4f4f5]">
@@ -6260,7 +6260,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                                   <span
                                     className={
                                       entry.status === "completed"
-                                        ? "text-emerald-200"
+                                        ? "text-blue-200"
                                         : entry.status === "failed"
                                           ? "text-[#ffb0b8]"
                                           : entry.status === "skipped"
@@ -6275,7 +6275,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                               </div>
                             ))
                           ) : (
-                            <p className="garage-mono text-[10px] leading-5 text-[#8f8f99]">
+                            <p className="garage-mono text-xs leading-5 text-[#8f8f99]">
                               Jalankan Scan atau Auto heal untuk melihat proses kerja.
                             </p>
                           )}
@@ -6298,11 +6298,11 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                                 className="rounded-md border border-[#3a3a42] bg-[#202027] p-3"
                               >
                                 <div className="flex flex-wrap gap-2">
-                                  <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]">
+                                  <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]">
                                     {item.area}
                                   </Badge>
                                   <Badge
-                                    className={`garage-mono text-[10px] ${
+                                    className={`garage-mono text-xs ${
                                       statusClass[item.severity] ??
                                       statusClass.untested
                                     }`}
@@ -6343,7 +6343,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                                     {fix.title}
                                   </p>
                                   <Badge
-                                    className={`garage-mono text-[10px] ${
+                                    className={`garage-mono text-xs ${
                                       statusClass[fix.status] ?? statusClass.untested
                                     }`}
                                   >
@@ -6451,10 +6451,10 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                   <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <Badge className="garage-mono border-[#d4d4d8]/35 bg-[#d4d4d8]/10 text-[10px] text-[#f4f4f5]">
+                        <Badge className="garage-mono border-[#d4d4d8]/35 bg-[#d4d4d8]/10 text-xs text-[#f4f4f5]">
                           MVP setup
                         </Badge>
-                        <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]">
+                        <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]">
                           key hidden
                         </Badge>
                       </div>
@@ -6561,11 +6561,11 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                         className="rounded-md border border-[#303038] bg-[#0f1015] p-3"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <p className="garage-mono text-[10px] text-[#8f8f99]">
+                          <p className="garage-mono text-xs text-[#8f8f99]">
                             Step {index + 1}
                           </p>
                           <Badge
-                            className={`garage-mono text-[10px] ${
+                            className={`garage-mono text-xs ${
                               statusClass[step.status] ?? statusClass.untested
                             }`}
                           >
@@ -6684,7 +6684,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                       return (
                         <span
                           key={label}
-                          className={`garage-mono inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[10px] font-semibold ${meta.border} ${meta.bg} ${meta.text}`}
+                          className={`garage-mono inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-xs font-semibold ${meta.border} ${meta.bg} ${meta.text}`}
                         >
                           <span className={`size-1.5 rounded-full ${meta.dot}`} />
                           {label}: {value}
@@ -6796,7 +6796,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                             </div>
                             <div className="flex shrink-0 flex-wrap gap-2">
                               <Badge
-                                className={`garage-mono text-[10px] ${
+                                className={`garage-mono text-xs ${
                                   selectedProviderConnectionTest.status === "ready"
                                     ? statusClass.ready
                                     : statusClass.error
@@ -6804,10 +6804,10 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                               >
                                 {selectedProviderConnectionTest.status}
                               </Badge>
-                              <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]">
+                              <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]">
                                 {selectedProviderConnectionTest.model}
                               </Badge>
-                              <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]">
+                              <Badge className="garage-mono border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]">
                                 {selectedProviderConnectionTest.latencyMs ?? "-"} ms
                               </Badge>
                             </div>
@@ -6906,11 +6906,11 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                                   className="rounded-md border border-[#34343c] bg-[#202027] p-3"
                                 >
                                   <div className="flex items-center justify-between gap-2">
-                                    <p className="garage-mono text-[10px] text-[#8f8f99]">
+                                    <p className="garage-mono text-xs text-[#8f8f99]">
                                       MVP {index + 1}
                                     </p>
                                     <Badge
-                                      className={`garage-mono text-[10px] ${
+                                      className={`garage-mono text-xs ${
                                         statusClass[step.status] ?? statusClass.untested
                                       }`}
                                     >
@@ -6944,25 +6944,25 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                               </div>
                               <div className="mt-3 grid gap-2 text-xs leading-5 text-[#d6d6dc] sm:grid-cols-4">
                                 <div className="rounded-md border border-[#3a3a42] bg-[#15151b] p-2">
-                                  <span className="garage-mono block text-[10px] text-[#8f8f99]">
+                                  <span className="garage-mono block text-xs text-[#8f8f99]">
                                     Key
                                   </span>
                                   {selectedProvider.maskedKey ?? selectedProvider.keyStatus}
                                 </div>
                                 <div className="rounded-md border border-[#3a3a42] bg-[#15151b] p-2">
-                                  <span className="garage-mono block text-[10px] text-[#8f8f99]">
+                                  <span className="garage-mono block text-xs text-[#8f8f99]">
                                     Status
                                   </span>
                                   {selectedProvider.lastStatus}
                                 </div>
                                 <div className="rounded-md border border-[#3a3a42] bg-[#15151b] p-2">
-                                  <span className="garage-mono block text-[10px] text-[#8f8f99]">
+                                  <span className="garage-mono block text-xs text-[#8f8f99]">
                                     Latency
                                   </span>
                                   {selectedProvider.lastLatencyMs ?? "-"} ms
                                 </div>
                                 <div className="rounded-md border border-[#3a3a42] bg-[#15151b] p-2">
-                                  <span className="garage-mono block text-[10px] text-[#8f8f99]">
+                                  <span className="garage-mono block text-xs text-[#8f8f99]">
                                     Priority
                                   </span>
                                   {selectedProvider.priority}
@@ -7277,7 +7277,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                               : ""}
                           </p>
                         </div>
-                        <Badge className="garage-mono w-fit border-[#4a4a54] bg-[#202027] text-[10px] text-[#d4d4d8]">
+                        <Badge className="garage-mono w-fit border-[#4a4a54] bg-[#202027] text-xs text-[#d4d4d8]">
                           Supabase-safe config
                         </Badge>
                       </div>
@@ -7303,7 +7303,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                               key={label}
                               className="rounded-md border border-[#3a3a42] bg-[#202027] p-2"
                             >
-                              <span className="garage-mono block text-[10px] text-[#8f8f99]">
+                              <span className="garage-mono block text-xs text-[#8f8f99]">
                                 {label}
                               </span>
                               {value}
@@ -7427,7 +7427,7 @@ export function AiPosAgentView({ me }: { me: GarageMe }) {
                         </div>
                         <div className="flex shrink-0 items-center gap-2">
                           <Badge
-                            className={`garage-mono text-[10px] ${
+                            className={`garage-mono text-xs ${
                               statusClass[log.status] ?? statusClass.recorded
                             }`}
                           >

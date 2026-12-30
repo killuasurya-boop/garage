@@ -255,7 +255,7 @@ export function SmartFloorCommand({ onNavigateModule }: SmartFloorCommandProps) 
   const commands = useMemo(() => buildCommandItems(tables, tickets), [tables, tickets]);
   const floorTone =
     stats.floorScore >= 85
-      ? "text-[#bbf7d0]"
+      ? "text-[var(--gos-status-success)]"
       : stats.floorScore >= 65
         ? "text-[#ffd08a]"
         : "text-[#ffc2c8]";
@@ -299,7 +299,7 @@ export function SmartFloorCommand({ onNavigateModule }: SmartFloorCommandProps) 
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-2">
           <FloorMetric label="Floor score" value={`${stats.floorScore}`} sub="health" accent={floorTone} />
           <FloorMetric label="Meja aktif" value={`${stats.activeTables}`} sub="sesi berjalan" />
-          <FloorMetric label="Siap antar" value={`${stats.readyTickets}`} sub="ticket ready" accent="text-[#bbf7d0]" />
+          <FloorMetric label="Siap antar" value={`${stats.readyTickets}`} sub="ticket ready" accent="text-[var(--gos-status-success)]" />
           <FloorMetric label="Tagihan" value={`${stats.awaitingBills}`} sub="handoff kasir" accent="text-[#ffd08a]" />
           <FloorMetric label="Perlu bersih" value={`${stats.cleanTables}`} sub="turnover meja" accent="text-[#ffc2c8]" />
           <FloorMetric label="Overdue" value={`${stats.lateTickets}`} sub="lewati target" accent="text-[#ffc2c8]" />
@@ -323,7 +323,7 @@ export function SmartFloorCommand({ onNavigateModule }: SmartFloorCommandProps) 
               Membaca floor...
             </div>
           ) : commands.length === 0 ? (
-            <div className="flex min-h-32 items-center justify-center rounded-lg border border-[#22c55e]/25 bg-[#22c55e]/8 px-4 text-center text-sm text-[#bbf7d0]">
+            <div className="flex min-h-32 items-center justify-center rounded-lg border border-[var(--garage-success)]/25 bg-[var(--garage-success)]/8 px-4 text-center text-sm text-[var(--gos-status-success)]">
               <CheckCircle2 className="mr-2 size-4" />
               Floor aman. Tidak ada prioritas mendesak.
             </div>

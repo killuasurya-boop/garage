@@ -638,7 +638,7 @@
     .gm5-toast[data-tone="success"] { display: none; }
   }
   .gm5-toast {
-    --gm5-toast-c: #86efac;
+    --gm5-toast-c: var(--gos-status-success);
     pointer-events: auto;
     display: flex;
     align-items: center;
@@ -669,8 +669,8 @@
   .gm5-toast-close:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
   .gm5-toast-close:focus-visible { outline: 2px solid var(--menu-red-bright); outline-offset: 1px; }
   .gm5-success-check { fill: none; stroke-linecap: round; stroke-linejoin: round; }
-  .gm5-success-ring { stroke: #86efac; stroke-width: 1.6; fill: color-mix(in srgb, #86efac 14%, transparent); }
-  .gm5-success-tick { stroke: #86efac; stroke-width: 2.4; stroke-dasharray: 16; stroke-dashoffset: 0; }
+  .gm5-success-ring { stroke: var(--gos-status-success); stroke-width: 1.6; fill: color-mix(in srgb, var(--gos-status-success) 14%, transparent); }
+  .gm5-success-tick { stroke: var(--gos-status-success); stroke-width: 2.4; stroke-dasharray: 16; stroke-dashoffset: 0; }
 
   @media (prefers-reduced-motion: no-preference) {
     .gm5-social { transition: transform 120ms ease-out, border-color 120ms ease-out; }

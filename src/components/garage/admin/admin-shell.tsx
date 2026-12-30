@@ -102,7 +102,7 @@ export function AdminShell({
   }, [setPreset]);
 
   return (
-    <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
+    <div className="gos-admin min-h-screen bg-[var(--background)] text-[var(--foreground)]">
       {/* Mobile top bar */}
       <div className="sticky top-0 z-30 flex items-center justify-between border-b border-[var(--border)] bg-[var(--card)]/95 px-4 py-3 backdrop-blur lg:hidden">
         <button

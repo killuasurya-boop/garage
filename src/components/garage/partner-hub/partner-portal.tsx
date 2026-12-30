@@ -51,7 +51,7 @@ type Overview = {
 };
 
 const OP_STYLE: Record<string, string> = {
-  buka: "border-[#22c55e] bg-[#15803d] text-white",
+  buka: "border-[var(--garage-success)] bg-[#15803d] text-white",
   jeda: "border-[#f59e0b] bg-[#b45309] text-white",
   tutup: "border-[#ff5a66] bg-[#b91c1c] text-white",
 };
@@ -190,7 +190,7 @@ export function PartnerPortal() {
   const op = p.operationalStatus;
 
   return (
-    <main className="min-h-dvh bg-[#0b0b0d] pb-10 text-[#f4f4f5]">
+    <main className="gos-partners min-h-dvh bg-[#0b0b0d] pb-10 text-[#f4f4f5]">
       <header className="border-b border-[#2a2a30] bg-[#111114]/95 px-4 py-3">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
           <div className="w-32 shrink-0">
@@ -246,7 +246,7 @@ export function PartnerPortal() {
 
       <div className="mx-auto grid max-w-3xl gap-4 px-4 pt-4">
         {message ? (
-          <p role={message.tone === "error" ? "alert" : "status"} className={`rounded-lg border px-3 py-2 text-sm ${message.tone === "error" ? "border-[#ff5a66]/50 bg-[#3a1015] text-[#ffd0d4]" : "border-[#22c55e]/40 bg-[#0f2a1a] text-[#bbf7d0]"}`}>
+          <p role={message.tone === "error" ? "alert" : "status"} className={`rounded-lg border px-3 py-2 text-sm ${message.tone === "error" ? "border-[#ff5a66]/50 bg-[#3a1015] text-[#ffd0d4]" : "border-[var(--garage-success)]/40 bg-[#10243d] text-[var(--gos-status-success)]"}`}>
             {message.text}
           </p>
         ) : null}
@@ -258,7 +258,7 @@ export function PartnerPortal() {
             <p className="flex items-center gap-2 text-sm font-semibold text-white">
               <Store className="size-4 text-[#ff5a66]" /> Status layanan
             </p>
-            <span className={`rounded-full px-3 py-1 text-xs font-bold ${op === "buka" ? "bg-[#14532d] text-[#bbf7d0]" : op === "jeda" ? "bg-[#78350f] text-[#fde68a]" : "bg-[#3f1d22] text-[#fecdd3]"}`}>
+            <span className={`rounded-full px-3 py-1 text-xs font-bold ${op === "buka" ? "bg-[#17345a] text-[var(--gos-status-success)]" : op === "jeda" ? "bg-[#78350f] text-[#fde68a]" : "bg-[#3f1d22] text-[#fecdd3]"}`}>
               {op === "buka" ? "BUKA" : op === "jeda" ? "JEDA" : "TUTUP"}
             </span>
           </div>
@@ -305,7 +305,7 @@ export function PartnerPortal() {
               type="button"
               aria-pressed={alerts.soundOn}
               onClick={alerts.toggleSound}
-              className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-2 text-sm font-semibold ${alerts.soundOn ? "border-[#22c55e]/60 bg-[#0f2a1a] text-[#bbf7d0]" : "border-[#ffd08a]/50 bg-[#2a1d0a] text-[#ffe2b0]"}`}
+              className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-2 text-sm font-semibold ${alerts.soundOn ? "border-[var(--garage-success)]/60 bg-[#10243d] text-[var(--gos-status-success)]" : "border-[#ffd08a]/50 bg-[#2a1d0a] text-[#ffe2b0]"}`}
             >
               {alerts.soundOn ? <Bell className="size-4" aria-hidden /> : <BellOff className="size-4" aria-hidden />}
               {alerts.soundOn ? "Bunyi pesanan: nyala" : alerts.soundPending ? "Ketuk untuk aktifkan bunyi" : "Nyalakan bunyi pesanan"}
@@ -315,7 +315,7 @@ export function PartnerPortal() {
                 type="button"
                 aria-pressed={alerts.awakeOn}
                 onClick={alerts.toggleAwake}
-                className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-2 text-sm font-semibold ${alerts.awakeOn ? "border-[#22c55e]/60 bg-[#0f2a1a] text-[#bbf7d0]" : "border-[#3a3a42] bg-white/[0.04] text-[#e4e4e8]"}`}
+                className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-2 text-sm font-semibold ${alerts.awakeOn ? "border-[var(--garage-success)]/60 bg-[#10243d] text-[var(--gos-status-success)]" : "border-[#3a3a42] bg-white/[0.04] text-[#e4e4e8]"}`}
               >
                 <Sun className="size-4" aria-hidden />
                 {alerts.awakeOn ? "Layar tetap nyala" : "Jaga layar menyala"}
@@ -324,7 +324,7 @@ export function PartnerPortal() {
               <p className="self-center text-xs text-[#b8b8bf]">Atur layar HP agar tidak cepat mati saat jualan.</p>
             )}
             {alerts.pushState === "on" ? (
-              <p className="col-span-2 inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[#22c55e]/60 bg-[#0f2a1a] px-2 text-sm font-semibold text-[#bbf7d0]">
+              <p className="col-span-2 inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[var(--garage-success)]/60 bg-[#10243d] px-2 text-sm font-semibold text-[var(--gos-status-success)]">
                 <BellRing className="size-4" aria-hidden /> Notifikasi HP aktif (juga saat layar terkunci)
               </p>
             ) : alerts.pushState === "off" ? (
@@ -444,7 +444,7 @@ export function PartnerPortal() {
                           <PackageCheck className="size-4" /> Siap Antar
                         </ActionButton>
                       ) : null}
-                      {ticket.status === "ready" ? <p className="text-sm text-[#bbf7d0]">Menunggu waiter mengambil.</p> : null}
+                      {ticket.status === "ready" ? <p className="text-sm text-[var(--gos-status-success)]">Menunggu waiter mengambil.</p> : null}
                     </div>
                     {rejecting === ticket.ticketNo && ticket.status === "queue" ? (
                       <RejectPanel
@@ -538,7 +538,7 @@ function PartnerFinance({ settlements, now }: { settlements: Overview["settlemen
                     const state = states.get(s.id);
                     if (!state || state.key === "cancelled") return null;
                     return (
-                      <p className={`mt-1 text-xs font-semibold ${state.key === "late" ? "text-[#ff8a94]" : state.key === "paid" ? "text-[#86efac]" : "text-[#ffd08a]"}`} data-testid="partner-settlement-status">
+                      <p className={`mt-1 text-xs font-semibold ${state.key === "late" ? "text-[#ff8a94]" : state.key === "paid" ? "text-[var(--gos-status-success)]" : "text-[#ffd08a]"}`} data-testid="partner-settlement-status">
                         {partnerFacingPayoutStatus(state)}
                       </p>
                     );

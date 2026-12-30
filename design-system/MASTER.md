@@ -1,4 +1,4 @@
-# Garage Coffee & Motor OS — Design System MASTER
+# Garage Coffee OS — Design System MASTER
 
 > Source of truth untuk visual & UX rules.
 > Generated 2026-06-03 dari skill `ui-ux-pro-max` (v2.5.0) + audit `src/app/globals.css` + `CLAUDE.md` policies.
@@ -8,12 +8,12 @@
 
 ## 1. Product Profile
 
-Garage Coffee & Motor OS adalah **internal operational app** (bukan landing/marketing) yang menggabungkan:
+Garage Coffee OS adalah **internal operational app** (bukan landing/marketing) yang menggabungkan:
 
 | Aspek | Match kategori `ui-ux-pro-max` | Implikasi |
 |---|---|---|
-| Sektor | **Automotive/Car Dealership** (row 54) | Dark Mode (OLED) + brand colors + metallic accents + action red |
-| Cabang lain | **Coffee Shop** (row 67) | Warm brown + cream + warm accents *(sudah → preset `warm-light`)* |
+| Sektor | **Operasional Garage Coffee** | Dark Mode (OLED) + brand colors + metallic accents + action red |
+| Identitas | **Coffee Shop** (row 67) | Warm brown + cream + warm accents *(sudah → preset `warm-light`)* |
 | Workflow POS | **Restaurant/Food Service** (row 36) | Vibrant block-based + warm + menu-led ordering |
 | Pattern utama | **Data-Dense Dashboard** + **Real-Time Monitoring** + **Drill-Down Analytics** | Tabel padat, kanban antrian, drilldown approval/audit |
 
@@ -27,7 +27,7 @@ Garage Coffee & Motor OS adalah **internal operational app** (bukan landing/mark
 > halaman `/control/design-system`). Nilai hex palet di bawah sebagian sudah lama — sumber kebenaran = `src/app/globals.css`.
 > Teks merah brand dan `text-zinc-500` TIDAK lolos kontras AA di latar gelap; lihat COMPONENTS.md.
 
-Sumber: [src/app/globals.css](src/app/globals.css). Token ini **sudah konsisten** dengan rekomendasi skill (Automotive + Coffee). Pertahankan, jangan tulis ulang.
+Sumber: [src/app/globals.css](src/app/globals.css). Token ini **sudah konsisten** dengan rekomendasi skill (Garage Coffee). Pertahankan, jangan tulis ulang.
 
 ### 2.1 Color — Garage Default (dark asphalt)
 
@@ -47,7 +47,7 @@ red            #c41a1a  → --garage-red       (primary CTA)
 red-bright     #e83030  → --garage-red-bright (danger / hover)
 red-deep       #7a0f0f  → --garage-red-deep
 amber          #e8883a  → --garage-amber     (focus ring / accent / warning)
-success        #22c55e
+success        #60a5fa
 ```
 
 ### 2.2 Color — POS Light Themes (sudah ada)
@@ -125,7 +125,7 @@ Easing standar: `cubic-bezier(0.2, 0.8, 0.2, 1)` (sudah dipakai di POS).
 - ❌ **Cursor default** di element clickable.
 - ❌ **Text < 14px** di body, `<16px` di mobile body.
 
-### 5.2 Domain-spesifik (Automotive + POS)
+### 5.2 Domain-spesifik (Operasional + POS)
 - ❌ **AI purple/pink gradient** (anti-pattern fintech/banking/automotive).
 - ❌ **Soft pastels** di operational screens (Kitchen/POS) — saturated/strong contrast.
 - ❌ **Generic SaaS green/blue** untuk primary (CLAUDE.md explicit).
@@ -137,7 +137,7 @@ Easing standar: `cubic-bezier(0.2, 0.8, 0.2, 1)` (sudah dipakai di POS).
 - ❌ **Pie chart > 5 slice** di Finance — pakai bar/stacked bar.
 - ❌ **Tabel tanpa sticky header** > 10 baris.
 - ❌ **Money/totals dengan font proporsional** — wajib `tabular-nums`.
-- ❌ **Color-only status** (e.g. cuma dot hijau/merah) — selalu pasangkan dengan label teks.
+- ❌ **Color-only status** (e.g. cuma dot biru/merah) — selalu pasangkan dengan label teks.
 
 ---
 
@@ -185,7 +185,7 @@ Wajib check sebelum merge. Adopsi dari skill SKILL.md Pre-Delivery Checklist + C
 - [ ] Icon-only button punya `aria-label`.
 - [ ] Form input punya `<Label>` ter-link.
 - [ ] Keyboard nav: tab order = visual order, semua action reachable.
-- [ ] Status bukan hanya warna (chip hijau + teks "Open", chip merah + teks "Low").
+- [ ] Status bukan hanya warna (chip biru + teks "Open", chip merah + teks "Low").
 
 ### Performance
 - [ ] Gambar pakai WebP / Next/Image dengan width-height eksplisit.
@@ -212,9 +212,9 @@ Audit terhadap state saat ini (commit `5258c7f`). **Untuk action items detail, l
 
 ### 7.2b Status meja (owner, Okt 2026)
 - Warna status meja mengikuti PDF owner dan **sama di semua layar** (menu digital, waiter, POS,
-  smart floor, landing): Kosong hijau `#22c55e`, Sedang dipilih kuning `#facc15`, Terisi merah
-  `#ef4444`, Reserved biru `#3b82f6`, Perlu dibersihkan abu-abu `#9ca3af`, Meja kamu = outline
-  putih tebal + centang. Ini pengecualian sengaja dari larangan hijau/biru — khusus indikator meja.
+  smart floor, landing): Kosong biru muda `#77bdff`, Sedang dipilih kuning `#facc15`, Terisi merah
+  `#ef4444`, Reserved ungu `#a78bfa`, Perlu dibersihkan abu-abu `#9ca3af`, Meja kamu = outline
+  putih tebal + centang. Selalu tampilkan label status di samping warna.
 - Warna selalu disertai label teks/ikon (buta warna, layar redup). Sumber: `src/lib/garage-table-status.ts`.
 
 ### 7.3 Kitchen
@@ -223,13 +223,13 @@ Audit terhadap state saat ini (commit `5258c7f`). **Untuk action items detail, l
 - ⚠️ Verify: real-time refresh tidak bikin layout shift.
 
 ### 7.4 Inventory
-- ⚠️ Verify: status `low | watch | safe` pakai chip (red/amber/green) + label teks.
+- ⚠️ Verify: status `low | watch | safe` pakai chip (red/amber/blue) + label teks.
 - ⚠️ Verify: search/filter sticky di desktop, tidak menutup row.
 - ⚠️ Verify: kolom angka (onHand, min) tabular-nums + right-align.
 
 ### 7.5 Finance
 - ⚠️ Verify: semua angka rupiah pakai tabular-nums + format `Rp 1.234.567`.
-- ⚠️ Verify: success/danger jelas (saldo positif #22c55e, negatif #e83030).
+- ⚠️ Verify: success/danger jelas (saldo positif #a9d5ff, negatif #e83030).
 - ⚠️ Verify: chart pakai bar/stacked bar, hindari pie >5 slice.
 
 ### 7.6 CRM

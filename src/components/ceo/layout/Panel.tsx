@@ -15,19 +15,19 @@ export function Panel({
 }) {
   return (
     <section
-      className={`rounded-lg border border-[color-mix(in_srgb,var(--garage-line)_78%,transparent)] bg-[var(--garage-bg-2)] p-5 shadow-[var(--garage-shadow-panel)] ${className}`}
+      className={`min-w-0 rounded-xl border border-[var(--garage-line)] bg-[var(--gos-bg-surface)] p-4 sm:p-5 ${className}`}
     >
       {(title || actions) && (
-        <header className="mb-3 flex items-center justify-between gap-3">
+        <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             {title ? (
-              <h3 className="font-[var(--garage-font-display)] text-sm font-black uppercase text-zinc-50">
+              <h3 className="text-balance text-base font-bold tracking-tight text-zinc-50 sm:text-lg">
                 {title}
               </h3>
             ) : null}
-            {subtitle ? <p className="mt-0.5 text-[11px] text-zinc-400">{subtitle}</p> : null}
+            {subtitle ? <p className="mt-1 max-w-[65ch] text-sm text-zinc-300">{subtitle}</p> : null}
           </div>
-          {actions ? <div className="flex items-center gap-2">{actions}</div> : null}
+          {actions ? <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div> : null}
         </header>
       )}
       {children}

@@ -85,12 +85,12 @@ type ApprovalStats = {
 const RISK_TONE: Record<string, string> = {
   high: "border-[#d11a2a]/55 bg-[#d11a2a]/14 text-[#ffc2c8]",
   medium: "border-[#f5a742]/55 bg-[#f5a742]/14 text-[#ffd79a]",
-  low: "border-[#22c55e]/45 bg-[#22c55e]/12 text-[#86efac]",
+  low: "border-[var(--garage-success)]/45 bg-[var(--garage-success)]/12 text-[var(--gos-status-success)]",
 };
 
 const STATUS_TONE: Record<string, string> = {
   pending: "border-[#f5a742]/45 bg-[#f5a742]/12 text-[#ffd79a]",
-  approved: "border-[#22c55e]/45 bg-[#22c55e]/12 text-[#86efac]",
+  approved: "border-[var(--garage-success)]/45 bg-[var(--garage-success)]/12 text-[var(--gos-status-success)]",
   rejected: "border-[#d11a2a]/45 bg-[#d11a2a]/12 text-[#ffc2c8]",
 };
 
@@ -466,7 +466,7 @@ export function ApprovalsBoard({
       <div className="rounded-lg border border-[#34343c] bg-[#111116] p-4">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="garage-mono text-[11px] uppercase tracking-[0.14em] text-[#f5a742]">
+            <p className="garage-mono text-xs uppercase tracking-[0.14em] text-[#f5a742]">
               Persetujuan
             </p>
             <h1 className="mt-1 text-xl font-black text-white sm:text-2xl">Gerbang Risiko</h1>
@@ -520,13 +520,13 @@ export function ApprovalsBoard({
 
         {stats && stats.pendingByType.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-2 border-t border-[#34343c] pt-3">
-            <p className="garage-mono text-[11px] uppercase tracking-wide text-[#b8b8bf]">
+            <p className="garage-mono text-xs uppercase tracking-wide text-[#b8b8bf]">
               Rincian menunggu:
             </p>
             {stats.pendingByType.map((p) => (
               <span
                 key={p.type}
-                className="rounded-md border border-[#34343c] bg-white/[0.04] px-2 py-0.5 text-[11px] text-[#d6d6dc]"
+                className="rounded-md border border-[#34343c] bg-white/[0.04] px-2 py-0.5 text-xs text-[#d6d6dc]"
               >
                 {p.type} <span className="font-mono text-[#ffd79a]">{p.count}</span>
               </span>
@@ -579,7 +579,7 @@ export function ApprovalsBoard({
             >
               {label}
               {tab === "pending" && count != null && count > 0 ? (
-                <span className="ml-1.5 font-mono text-[11px] opacity-80">({count})</span>
+                <span className="ml-1.5 font-mono text-xs opacity-80">({count})</span>
               ) : null}
             </button>
           );
@@ -589,7 +589,7 @@ export function ApprovalsBoard({
       {/* FILTER */}
       <div className="grid gap-2 rounded-lg border border-[#34343c] bg-[#111116] p-3 sm:grid-cols-[1fr_170px_180px_auto]">
         <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#8f8f99]" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--gos-text-muted)]" />
           <Input aria-label="Cari persetujuan"
             type="search"
             placeholder="Cari pengaju, jenis, no. order, ID, alasan..."
@@ -674,14 +674,14 @@ export function ApprovalsBoard({
       {visibleIds.length > 0 && tab === "pending" && (
         <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#f5a742]/55 bg-[#1a1a20] p-3 shadow-lg">
           <div className="flex min-w-0 flex-col gap-1">
-            <span className="garage-mono text-[11px] uppercase tracking-wide text-[#ffd79a]">
+            <span className="garage-mono text-xs uppercase tracking-wide text-[#ffd79a]">
               {visibleIds.length} dipilih
               {selectedHighRiskCount > 0
                 ? ` · ${selectedHighRiskCount} risiko tinggi dikecualikan`
                 : ""}
             </span>
             {selectedHighRiskCount > 0 ? (
-              <span className="text-[11px] text-[#ffc2c8]">
+              <span className="text-xs text-[#ffc2c8]">
                 Risiko tinggi wajib diputus satu per satu lewat detail.
               </span>
             ) : null}
@@ -733,7 +733,7 @@ export function ApprovalsBoard({
         <div className="space-y-3">
           {groupedRows.map(([type, list]) => (
             <div key={type} className="rounded-lg border border-[#34343c] bg-[#111116] p-3">
-              <p className="garage-mono mb-2 text-[11px] uppercase tracking-wide text-[#f5a742]">
+              <p className="garage-mono mb-2 text-xs uppercase tracking-wide text-[#f5a742]">
                 {type} ({list.length})
               </p>
               <div className="space-y-2">
@@ -771,7 +771,7 @@ export function ApprovalsBoard({
                   : ""}
                 )
               </label>
-              <span className="font-mono text-[11px] text-[#b8b8bf]">
+              <span className="font-mono text-xs text-[#b8b8bf]">
                 {visibleIds.length} / {filteredRows.length}
               </span>
             </div>
@@ -863,19 +863,19 @@ function ApprovalRowCard({
           {row.payload.orderNo ? (
             <span className="font-mono text-xs font-semibold text-[#d6d6dc]">{row.payload.orderNo}</span>
           ) : null}
-          <Badge className={`text-[11px] ${RISK_TONE[riskKey(row.risk)] ?? ""}`}>
+          <Badge className={`text-xs ${RISK_TONE[riskKey(row.risk)] ?? ""}`}>
             {approvalRiskLabel(row.risk)}
           </Badge>
-          <Badge className={`text-[11px] ${STATUS_TONE[row.status] ?? ""}`}>
+          <Badge className={`text-xs ${STATUS_TONE[row.status] ?? ""}`}>
             {approvalStatusLabel(row.status)}
           </Badge>
           {row.reviewState ? (
-            <Badge className="border-[#f5a742]/60 bg-[#f5a742]/12 text-[11px] text-[#ffd08a]" title={row.reviewNote ?? undefined}>
+            <Badge className="border-[#f5a742]/60 bg-[#f5a742]/12 text-xs text-[#ffd08a]" title={row.reviewNote ?? undefined}>
               {REVIEW_STATE_LABEL[row.reviewState]}
             </Badge>
           ) : null}
           {row.executionStatus === "failed" || row.executionStatus === "running" ? (
-            <Badge className="border-[#e5484d]/60 bg-[#e5484d]/12 text-[11px] text-[#ffb4bd]" title={row.executionError ?? undefined}>
+            <Badge className="border-[#e5484d]/60 bg-[#e5484d]/12 text-xs text-[#ffb4bd]" title={row.executionError ?? undefined}>
               {EXECUTION_STATUS_LABEL[row.executionStatus]}
             </Badge>
           ) : null}
@@ -887,13 +887,13 @@ function ApprovalRowCard({
         </p>
         <p className="mt-1 line-clamp-2 text-xs text-[#b8b8bf]">{row.reason}</p>
         {row.decidedByName && (
-          <p className="mt-1 font-mono text-[11px] text-[#b8b8bf]">
+          <p className="mt-1 font-mono text-xs text-[#b8b8bf]">
             Diputus {row.decidedByName}
             {row.decidedVia ? ` ${DECIDED_VIA_LABEL[row.decidedVia] ?? ""}` : ""}
             {row.decidedAt && ` · ${dateTime.format(new Date(row.decidedAt))}`}
           </p>
         )}
-        <p className="mt-0.5 break-all font-mono text-[10px] text-[#8f8f99]">{row.id}</p>
+        <p className="mt-0.5 break-all font-mono text-xs text-[var(--gos-text-muted)]">{row.id}</p>
       </div>
     </div>
   );
@@ -986,7 +986,7 @@ function ApprovalDetailModal({
           <DialogDescription className="text-xs">
             Diajukan {row.requester} ·{" "}
             <span className={ageSlaClass(row.age, row.createdAt)}>{formatAge(row.age)}</span>
-            <span className="block font-mono text-[11px]">{row.id}</span>
+            <span className="block font-mono text-xs">{row.id}</span>
           </DialogDescription>
         </DialogHeader>
 
@@ -999,7 +999,7 @@ function ApprovalDetailModal({
               value={approvalStatusLabel(row.status)}
               valueClass={
                 row.status === "approved"
-                  ? "text-[#86efac]"
+                  ? "text-[var(--gos-status-success)]"
                   : row.status === "rejected"
                     ? "text-[#ffc2c8]"
                     : "text-[#ffd79a]"
@@ -1008,7 +1008,7 @@ function ApprovalDetailModal({
           </div>
 
           <div className="rounded-md border border-[#34343c] bg-[#17171c] p-3">
-            <p className="garage-mono text-[11px] uppercase tracking-wide text-[#b8b8bf]">
+            <p className="garage-mono text-xs uppercase tracking-wide text-[#b8b8bf]">
               Alasan pengajuan
             </p>
             {row.payload.reasonCode ? (
@@ -1024,7 +1024,7 @@ function ApprovalDetailModal({
 
           {refundItems.length > 0 ? (
             <div className="rounded-md border border-[#34343c] bg-[#17171c] p-3">
-              <p className="garage-mono text-[11px] uppercase tracking-wide text-[#b8b8bf]">
+              <p className="garage-mono text-xs uppercase tracking-wide text-[#b8b8bf]">
                 Item yang direfund
               </p>
               <div className="mt-2 space-y-1">
@@ -1065,7 +1065,7 @@ function ApprovalDetailModal({
 
           {!isPending && (
             <div className="rounded-md border border-[#34343c] bg-[#17171c] p-3">
-              <p className="garage-mono text-[11px] uppercase tracking-wide text-[#b8b8bf]">
+              <p className="garage-mono text-xs uppercase tracking-wide text-[#b8b8bf]">
                 Catatan keputusan
               </p>
               <p className="mt-1 text-sm text-white">
@@ -1076,7 +1076,7 @@ function ApprovalDetailModal({
                 ) : null}
               </p>
               {row.decidedAt && (
-                <p className="font-mono text-[11px] text-[#b8b8bf]">
+                <p className="font-mono text-xs text-[#b8b8bf]">
                   {dateTime.format(new Date(row.decidedAt))}
                 </p>
               )}
@@ -1089,7 +1089,7 @@ function ApprovalDetailModal({
           )}
 
           <div className="rounded-md border border-[#34343c] bg-[#17171c] p-3">
-            <p className="garage-mono text-[11px] uppercase tracking-wide text-[#b8b8bf]">
+            <p className="garage-mono text-xs uppercase tracking-wide text-[#b8b8bf]">
               Pengaju
             </p>
             <p className="mt-1 text-sm font-semibold text-white">{row.requester}</p>
@@ -1100,7 +1100,7 @@ function ApprovalDetailModal({
                 Tanpa nomor HP (notifikasi WA tidak tersedia)
               </p>
             )}
-            <p className="mt-1 font-mono text-[11px] text-[#b8b8bf]">
+            <p className="mt-1 font-mono text-xs text-[#b8b8bf]">
               Dibuat {dateTime.format(new Date(row.createdAt))}
             </p>
           </div>
@@ -1124,13 +1124,13 @@ function ApprovalDetailModal({
             <div
               className={`rounded-md border p-3 ${
                 mode === "approve"
-                  ? "border-[#22c55e]/45 bg-[#22c55e]/8"
+                  ? "border-[var(--garage-success)]/45 bg-[var(--garage-success)]/8"
                   : "border-[#d11a2a]/45 bg-[#d11a2a]/8"
               }`}
             >
               <p
-                className={`garage-mono text-[11px] font-bold uppercase tracking-wide ${
-                  mode === "approve" ? "text-[#86efac]" : "text-[#ffc2c8]"
+                className={`garage-mono text-xs font-bold uppercase tracking-wide ${
+                  mode === "approve" ? "text-[var(--gos-status-success)]" : "text-[#ffc2c8]"
                 }`}
               >
                 {mode === "approve" ? "Setujui pengajuan" : "Tolak pengajuan"}
@@ -1147,7 +1147,7 @@ function ApprovalDetailModal({
                     key={tpl}
                     type="button"
                     onClick={() => setReasonInput(tpl)}
-                    className="rounded-md border border-[#34343c] bg-white/[0.04] px-2 py-1 text-[11px] text-[#d6d6dc] transition-colors hover:border-[#f5a742]/55 hover:text-[#ffd79a]"
+                    className="rounded-md border border-[#34343c] bg-white/[0.04] px-2 py-1 text-xs text-[#d6d6dc] transition-colors hover:border-[#f5a742]/55 hover:text-[#ffd79a]"
                   >
                     {tpl}
                   </button>
@@ -1162,7 +1162,7 @@ function ApprovalDetailModal({
                 placeholder={mode === "approve" ? "Catatan opsional..." : "Wajib: alasan menolak..."}
                 className="mt-2 w-full rounded-md border border-[#34343c] bg-white/[0.06] p-2 text-sm text-white"
               />
-              <p className="mt-1 text-[11px] text-[#b8b8bf]">{reasonInput.length}/500 karakter</p>
+              <p className="mt-1 text-xs text-[#b8b8bf]">{reasonInput.length}/500 karakter</p>
 
               {error && <p className="mt-2 text-xs font-semibold text-[#ffc2c8]">{error}</p>}
 
@@ -1257,7 +1257,7 @@ function ApprovalDetailModal({
             <Button
               type="button"
               variant="outline"
-              className="garage-press h-10 w-full gap-2 border-[#25d366]/55 bg-[#25d366]/8 text-[#86efac] hover:bg-[#25d366]/15"
+              className="garage-press h-10 w-full gap-2 border-[#25d366]/55 bg-[#25d366]/8 text-[var(--gos-status-success)] hover:bg-[#25d366]/15"
               onClick={() =>
                 openWaNotify(row, row.status as "approved" | "rejected", row.reasonDecided || undefined)
               }
@@ -1336,7 +1336,7 @@ function BulkDecideDialog({
                 key={tpl}
                 type="button"
                 onClick={() => setReasonInput(tpl)}
-                className="rounded-md border border-[#34343c] bg-white/[0.04] px-2 py-1 text-[11px] text-[#d6d6dc] hover:border-[#f5a742]/55 hover:text-[#ffd79a]"
+                className="rounded-md border border-[#34343c] bg-white/[0.04] px-2 py-1 text-xs text-[#d6d6dc] hover:border-[#f5a742]/55 hover:text-[#ffd79a]"
               >
                 {tpl}
               </button>
@@ -1418,10 +1418,10 @@ function StatCard({
     <div className={`rounded-md border p-3 ${toneCls}`}>
       <div className="flex items-center gap-1.5">
         {icon}
-        <p className="font-mono text-[11px] uppercase tracking-wide text-[#b8b8bf]">{label}</p>
+        <p className="font-mono text-xs uppercase tracking-wide text-[#b8b8bf]">{label}</p>
       </div>
       <p className={`mt-1 garage-display text-2xl font-bold ${valueCls}`}>{value}</p>
-      {sub && <p className="mt-0.5 text-[11px] text-[#b8b8bf]">{sub}</p>}
+      {sub && <p className="mt-0.5 text-xs text-[#b8b8bf]">{sub}</p>}
     </div>
   );
 }
@@ -1439,7 +1439,7 @@ function DetailBox({
 }) {
   return (
     <div className="rounded-md border border-[#34343c] bg-[#17171c] p-3">
-      <p className="font-mono text-[11px] uppercase tracking-wide text-[#b8b8bf]">{label}</p>
+      <p className="font-mono text-xs uppercase tracking-wide text-[#b8b8bf]">{label}</p>
       <p
         className={`mt-1 text-base font-bold ${valueClass ?? (tone === "amber" ? "text-[#ffd79a]" : "text-white")}`}
       >

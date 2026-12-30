@@ -1045,7 +1045,7 @@ function GarageWorkspace({
 
   return (
     <div
-      className={`garage-shell garage-os-shell dark h-screen overflow-hidden text-foreground ${
+      className={`garage-shell garage-os-shell dark h-dvh overflow-hidden text-foreground ${
         garageTheme === "bright" ? "garage-theme-bright" : ""
       }`}
       data-cashier-theme={isCashierPosMode ? cashierTheme : undefined}
@@ -1230,7 +1230,7 @@ function GarageWorkspace({
                     </p>
                   </div>
                   <h1
-                    className={`garage-display garage-chrome truncate ${
+                    className={`gos-module-title truncate ${
                       isKitchenMode ? "text-xl sm:text-2xl" : "text-2xl sm:text-3xl"
                     }`}
                   >
@@ -1424,7 +1424,7 @@ function GarageWorkspace({
                   <active.icon className="size-4 shrink-0 text-[var(--gos-status-danger)]" />
                   <p className="garage-mono truncate">{data.me.device}</p>
                 </div>
-                <h1 className="garage-display garage-chrome truncate text-2xl">
+                <h1 className="gos-module-title truncate text-2xl">
                   {active.label}
                 </h1>
               </div>

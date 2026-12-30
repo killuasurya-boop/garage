@@ -15,15 +15,15 @@ export async function api<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return <section className={`rounded-xl border border-[#34343c] bg-[#17171c] p-4 ${className}`}>{children}</section>;
+  return <section className={`min-w-0 rounded-xl border border-[#34343c] bg-[#17171c] p-4 ${className}`}>{children}</section>;
 }
 
 export function Kpi({ label, value, hint, tone = "default" }: { label: string; value: string; hint?: string; tone?: "default" | "red" | "amber" | "green" }) {
-  const color = tone === "red" ? "text-[#ff8a94]" : tone === "amber" ? "text-[#ffd08a]" : tone === "green" ? "text-[#86efac]" : "text-white";
+  const color = tone === "red" ? "text-[#ff8a94]" : tone === "amber" ? "text-[#ffd08a]" : tone === "green" ? "text-[var(--gos-status-success)]" : "text-white";
   return (
-    <div className="rounded-xl border border-[#34343c] bg-[#17171c] p-4">
+    <div className="gos-metric min-w-0 rounded-xl border border-[#34343c] bg-[#17171c] p-3 sm:p-4">
       <p className="text-xs font-semibold text-[#b8b8bf]">{label}</p>
-      <p className={`mt-1 text-xl font-black tabular-nums ${color}`}>{value}</p>
+      <p className={`mt-1 text-lg font-bold tabular-nums [overflow-wrap:anywhere] sm:text-xl ${color}`}>{value}</p>
       {hint ? <p className="mt-0.5 text-xs text-[#b8b8bf]">{hint}</p> : null}
     </div>
   );
@@ -48,12 +48,12 @@ export function Btn({
     tone === "primary"
       ? "bg-[#d11a2a] text-white hover:bg-[#e3263a]"
       : tone === "success"
-        ? "border border-[#22c55e]/60 bg-[#14532d] text-[#bbf7d0] hover:bg-[#166534]"
+        ? "border border-[var(--garage-success)]/60 bg-[#17345a] text-[var(--gos-status-success)] hover:bg-[#214877]"
         : tone === "danger"
           ? "border border-[#ff5a66]/50 text-[#ffd0d4] hover:bg-[#3a1015]"
           : "border border-[#3a3a42] text-[#e4e4e8] hover:bg-white/10";
   return (
-    <button type={type} onClick={onClick} disabled={busy || disabled} className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold transition-colors disabled:opacity-50 ${cls}`}>
+    <button type={type} onClick={onClick} disabled={busy || disabled} className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold transition-colors disabled:opacity-50 ${cls}`}>
       {busy ? <Loader2 className="size-4 animate-spin" /> : null}
       {children}
     </button>
@@ -63,13 +63,13 @@ export function Btn({
 export function Chip({ children, tone = "default" }: { children: React.ReactNode; tone?: "default" | "green" | "red" | "amber" | "blue" }) {
   const cls =
     tone === "green"
-      ? "border-[#22c55e]/50 bg-[#14532d]/60 text-[#bbf7d0]"
+      ? "border-[var(--garage-success)]/50 bg-[#17345a]/60 text-[var(--gos-status-success)]"
       : tone === "red"
         ? "border-[#ff5a66]/50 bg-[#3f1d22] text-[#fecdd3]"
         : tone === "amber"
           ? "border-[#f5a742]/50 bg-[#78350f]/50 text-[#fde68a]"
           : tone === "blue"
-            ? "border-[#60a5fa]/50 bg-[#1e3a5f] text-[#bfdbfe]"
+            ? "border-violet-400/50 bg-violet-950/60 text-violet-200"
             : "border-[#4a4a54] bg-white/[0.06] text-[#e4e4e8]";
   return <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${cls}`}>{children}</span>;
 }
@@ -88,7 +88,7 @@ export const inputCls = "h-11 w-full rounded-lg border border-[#3a3a42] bg-black
 export function Notice({ message }: { message: { tone: "error" | "ok"; text: string } | null }) {
   if (!message) return null;
   return (
-    <p role={message.tone === "error" ? "alert" : "status"} className={`rounded-lg border px-3 py-2 text-sm ${message.tone === "error" ? "border-[#ff5a66]/50 bg-[#3a1015] text-[#ffd0d4]" : "border-[#22c55e]/40 bg-[#0f2a1a] text-[#bbf7d0]"}`}>
+    <p role={message.tone === "error" ? "alert" : "status"} className={`rounded-lg border px-3 py-2 text-sm ${message.tone === "error" ? "border-[#ff5a66]/50 bg-[#3a1015] text-[#ffd0d4]" : "border-[var(--garage-success)]/40 bg-[#10243d] text-[var(--gos-status-success)]"}`}>
       {message.text}
     </p>
   );

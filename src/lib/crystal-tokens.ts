@@ -26,9 +26,9 @@ export const CRYSTAL_TOKENS = [
   { name: "accent.red", cssVar: "--gc-red", hex: "#e1252b", group: "accent", use: "Latar tombol utama (teks putih) — bukan teks kecil" },
   { name: "accent.laser", cssVar: "--gc-laser", hex: "#ff2638", group: "accent", use: "Garis laser, border aktif, glow" },
   { name: "accent.laser-bright", cssVar: "--gc-laser-bright", hex: "#ff5362", group: "accent", use: "Teks merah di latar gelap (lolos AA)" },
-  { name: "status.available", cssVar: "--gc-emerald", hex: "#23c96b", group: "status", use: "Tersedia / berhasil" },
-  { name: "status.reserved", cssVar: "--gc-blue", hex: "#3984ff", group: "status", use: "Reservasi (ikon/titik; teks pakai --gc-blue-text)" },
-  { name: "status.reserved-text", cssVar: "--gc-blue-text", hex: "#7fb0ff", group: "status", use: "Teks label reservasi" },
+  { name: "status.available", cssVar: "--gc-emerald", hex: "#77bdff", group: "status", use: "Tersedia / berhasil" },
+  { name: "status.reserved", cssVar: "--gc-blue", hex: "#a78bfa", group: "status", use: "Reservasi (ikon/titik; teks pakai --gc-blue-text)" },
+  { name: "status.reserved-text", cssVar: "--gc-blue-text", hex: "#d0baff", group: "status", use: "Teks label reservasi" },
   { name: "status.warning", cssVar: "--gc-amber", hex: "#ffbd42", group: "status", use: "Perhatian / sedang dipilih" },
 ] as const satisfies readonly CrystalToken[];
 

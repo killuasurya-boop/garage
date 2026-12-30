@@ -254,7 +254,7 @@ const CHANNELS: Array<{ value: MarketingChannel; label: string }> = [
 const CAMPAIGN_STATUSES: Array<{ value: CampaignStatus; label: string; tone: string }> = [
   { value: "draft", label: "Draft", tone: "border-[#4a4a54] bg-white/[0.05] text-[#d6d6dc]" },
   { value: "scheduled", label: "Scheduled", tone: "border-[#3b82f6]/45 bg-[#3b82f6]/15 text-[#bfdbfe]" },
-  { value: "active", label: "Active", tone: "border-[#22c55e]/45 bg-[#22c55e]/15 text-[#86efac]" },
+  { value: "active", label: "Active", tone: "border-[var(--garage-success)]/45 bg-[var(--garage-success)]/15 text-[var(--gos-status-success)]" },
   { value: "paused", label: "Paused", tone: "border-[#f5a742]/45 bg-[#f5a742]/15 text-[#ffd08a]" },
   { value: "completed", label: "Completed", tone: "border-[#a855f7]/45 bg-[#a855f7]/15 text-[#d8b4fe]" },
   { value: "archived", label: "Archived", tone: "border-[#52525b]/45 bg-[#52525b]/15 text-[#a1a1aa]" },
@@ -264,12 +264,12 @@ const BROADCAST_STATUSES: Array<{ value: BroadcastStatus; label: string; tone: s
   { value: "draft", label: "Draft", tone: "border-[#4a4a54] bg-white/[0.05] text-[#d6d6dc]" },
   { value: "scheduled", label: "Scheduled", tone: "border-[#3b82f6]/45 bg-[#3b82f6]/15 text-[#bfdbfe]" },
   { value: "sending", label: "Sending", tone: "border-[#f5a742]/45 bg-[#f5a742]/15 text-[#ffd08a]" },
-  { value: "sent", label: "Sent", tone: "border-[#22c55e]/45 bg-[#22c55e]/15 text-[#86efac]" },
+  { value: "sent", label: "Sent", tone: "border-[var(--garage-success)]/45 bg-[var(--garage-success)]/15 text-[var(--gos-status-success)]" },
   { value: "cancelled", label: "Cancelled", tone: "border-[#d11a2a]/45 bg-[#d11a2a]/15 text-[#ffc2c8]" },
 ];
 
 const PROMO_STATUSES: Array<{ value: PromoDto["status"]; label: string; tone: string }> = [
-  { value: "active", label: "Active", tone: "border-[#22c55e]/45 bg-[#22c55e]/15 text-[#86efac]" },
+  { value: "active", label: "Active", tone: "border-[var(--garage-success)]/45 bg-[var(--garage-success)]/15 text-[var(--gos-status-success)]" },
   { value: "paused", label: "Paused", tone: "border-[#f5a742]/45 bg-[#f5a742]/15 text-[#ffd08a]" },
   { value: "draft", label: "Draft", tone: "border-[#4a4a54] bg-white/[0.05] text-[#d6d6dc]" },
   { value: "expired", label: "Expired", tone: "border-[#52525b]/45 bg-[#52525b]/15 text-[#a1a1aa]" },
@@ -411,7 +411,7 @@ function MarketingHeader({
     <div className="rounded-lg border border-[#34343c] bg-[#111116] p-4">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
         <div>
-          <p className="garage-mono text-[11px] uppercase tracking-[0.14em] text-[#f5a742]">
+          <p className="garage-mono text-xs uppercase tracking-[0.14em] text-[#f5a742]">
             Marketing Master
           </p>
           <h1 className="mt-1 text-2xl font-black text-white">Garage Marketing OS</h1>
@@ -434,7 +434,7 @@ function MarketingHeader({
 function HeaderKpi({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
     <div className="rounded-md border border-[#34343c] bg-white/[0.04] p-2">
-      <p className="garage-mono text-[10px] uppercase tracking-[0.14em] text-[#8f8f99]">
+      <p className="garage-mono text-xs uppercase tracking-[0.14em] text-[#8f8f99]">
         {label}
       </p>
       <p
@@ -509,7 +509,7 @@ function CampaignOrdersCard() {
         <div className="overflow-x-auto">
           <table className="w-full min-w-[420px] text-sm">
             <thead>
-              <tr className="text-left text-[11px] uppercase tracking-[0.12em] text-[#b8b8bf]">
+              <tr className="text-left text-xs uppercase tracking-[0.12em] text-[#b8b8bf]">
                 <th className="py-2 pr-3 font-semibold">Sumber</th>
                 <th className="py-2 pr-3 text-right font-semibold">Order</th>
                 <th className="py-2 pr-3 text-right font-semibold">Lunas</th>
@@ -522,7 +522,7 @@ function CampaignOrdersCard() {
                   <td className="py-2 pr-3">
                     <span className="font-semibold">{CAMPAIGN_LABELS[row.campaign] ?? row.campaign}</span>
                     {CAMPAIGN_LABELS[row.campaign] ? (
-                      <span className="ml-2 font-mono text-[11px] text-[#8f8f99]">{row.campaign}</span>
+                      <span className="ml-2 font-mono text-xs text-[#8f8f99]">{row.campaign}</span>
                     ) : null}
                   </td>
                   <td className="py-2 pr-3 text-right tabular-nums">{row.orders}</td>
@@ -680,7 +680,7 @@ function MarketingOverview({ settings }: { settings: AppSettings }) {
             })}
           </div>
           <div className="mt-4 rounded-md border border-[#34343c] bg-white/[0.04] p-3">
-            <p className="garage-mono text-[10px] uppercase tracking-[0.14em] text-[#8f8f99]">
+            <p className="garage-mono text-xs uppercase tracking-[0.14em] text-[#8f8f99]">
               Engagement 30d
             </p>
             <p className="mt-1 text-2xl font-black text-white">
@@ -697,7 +697,7 @@ function MarketingOverview({ settings }: { settings: AppSettings }) {
         <div className="rounded-lg border border-[#34343c] bg-[#111116] p-4">
           <div className="flex items-center justify-between">
             <h3 className="text-lg font-black text-white">Active campaigns</h3>
-            <Badge className="border-[#22c55e]/35 bg-[#22c55e]/12 text-[#86efac]">
+            <Badge className="border-[var(--garage-success)]/35 bg-[var(--garage-success)]/12 text-[var(--gos-status-success)]">
               {data?.activeCampaigns.length ?? 0}
             </Badge>
           </div>
@@ -710,7 +710,7 @@ function MarketingOverview({ settings }: { settings: AppSettings }) {
                 >
                   <div className="min-w-0">
                     <p className="truncate font-semibold text-white">{c.name}</p>
-                    <p className="garage-mono mt-0.5 text-[10px] text-[#8f8f99]">
+                    <p className="garage-mono mt-0.5 text-xs text-[#8f8f99]">
                       {c.code} · {channelLabel(c.channel)} · {segmentLabel(c.segmentKey)}
                     </p>
                     <p className="mt-1 text-xs text-[#ffd08a]">
@@ -746,7 +746,7 @@ function MarketingOverview({ settings }: { settings: AppSettings }) {
                 >
                   <div className="min-w-0">
                     <p className="truncate font-semibold text-white">{b.name}</p>
-                    <p className="garage-mono mt-0.5 text-[10px] text-[#8f8f99]">
+                    <p className="garage-mono mt-0.5 text-xs text-[#8f8f99]">
                       {channelLabel(b.channel)} · {segmentLabel(b.segmentKey)}
                     </p>
                     <p className="mt-1 text-xs text-[#bfdbfe]">
@@ -832,13 +832,13 @@ function KpiCard({
     tone === "warn"
       ? "text-[#ffc2c8]"
       : tone === "good"
-        ? "text-[#86efac]"
+        ? "text-[var(--gos-status-success)]"
         : "text-white";
   return (
     <div className="rounded-lg border border-[#34343c] bg-[#111116] p-4">
       <div className="flex items-center gap-2">
         <Icon className="size-4 text-[#f5a742]" />
-        <p className="garage-mono text-[10px] uppercase tracking-[0.14em] text-[#8f8f99]">
+        <p className="garage-mono text-xs uppercase tracking-[0.14em] text-[#8f8f99]">
           {label}
         </p>
       </div>
@@ -1027,7 +1027,7 @@ function MarketingCampaigns({
         </Alert>
       ) : null}
       {notice ? (
-        <Alert className="border-[#22c55e]/45 bg-[#22c55e]/12 text-[#f4f4f5]">
+        <Alert className="border-[var(--garage-success)]/45 bg-[var(--garage-success)]/12 text-[#f4f4f5]">
           <Check className="size-4" />
           <AlertDescription>{notice}</AlertDescription>
         </Alert>
@@ -1057,7 +1057,7 @@ function MarketingCampaigns({
       <div className="rounded-lg border border-[#34343c] bg-[#111116]">
         <div className="garage-scroll overflow-x-auto">
           <table className="w-full min-w-[960px] text-sm">
-            <thead className="garage-mono text-[10px] uppercase tracking-[0.14em] text-[#8f8f99]">
+            <thead className="garage-mono text-xs uppercase tracking-[0.14em] text-[#8f8f99]">
               <tr className="border-b border-[#34343c]">
                 <th className="px-3 py-2 text-center font-normal w-9">
                   <input
@@ -1106,7 +1106,7 @@ function MarketingCampaigns({
                     </td>
                     <td className="px-3 py-2">
                       <p className="font-semibold text-white">{row.name}</p>
-                      <p className="garage-mono mt-0.5 text-[10px] text-[#8f8f99]">
+                      <p className="garage-mono mt-0.5 text-xs text-[#8f8f99]">
                         {row.code} · {objectiveLabel(row.objective)}
                         {row.voucherCode ? ` · ${row.voucherCode}` : ""}
                       </p>
@@ -1124,18 +1124,18 @@ function MarketingCampaigns({
                     <td className="px-3 py-2 text-right">
                       <span className="text-white">{currency.format(row.spend)}</span>
                       {row.budget > 0 && (
-                        <span className="ml-1 text-[10px] text-[#8f8f99]">
+                        <span className="ml-1 text-xs text-[#8f8f99]">
                           {Math.round((row.spend / row.budget) * 100)}%
                         </span>
                       )}
                     </td>
                     <td className="px-3 py-2 text-right">
                       <p className="text-white">{currency.format(row.actualRevenue)}</p>
-                      <p className="text-[10px] text-[#8f8f99]">{row.actualOrders} order</p>
+                      <p className="text-xs text-[#8f8f99]">{row.actualOrders} order</p>
                     </td>
                     <td className="px-3 py-2">
                       <p className="text-white">{formatDateShort(row.startsAt)}</p>
-                      <p className="text-[10px] text-[#8f8f99]">
+                      <p className="text-xs text-[#8f8f99]">
                         s/d {formatDateShort(row.endsAt)}
                       </p>
                     </td>
@@ -1392,7 +1392,7 @@ function CampaignFormDialog({
                 onChange={(e) => handleStartsAtChange(e.target.value)}
                 className="mt-1 h-10 w-full rounded-md border border-[#34343c] bg-white/[0.05] px-3 text-sm text-white"
               />
-              <p className="mt-1 text-[10px] text-[#8f8f99]">
+              <p className="mt-1 text-xs text-[#8f8f99]">
                 Pilih tanggal mulai → tanggal selesai auto +
                 {settings.marketingDefaultDurationDays} hari (atur di Pengaturan).
               </p>
@@ -1565,7 +1565,7 @@ function NumberField({
         onChange={(e) => onChange(e.target.value.replace(/[^0-9]/g, ""))}
         className="mt-1 border-[#34343c] bg-white/[0.05]"
       />
-      {hint ? <p className="mt-1 text-[10px] text-[#8f8f99]">{hint}</p> : null}
+      {hint ? <p className="mt-1 text-xs text-[#8f8f99]">{hint}</p> : null}
     </div>
   );
 }
@@ -1721,7 +1721,7 @@ function MarketingBroadcasts({
         </Alert>
       ) : null}
       {notice ? (
-        <Alert className="border-[#22c55e]/45 bg-[#22c55e]/12 text-[#f4f4f5]">
+        <Alert className="border-[var(--garage-success)]/45 bg-[var(--garage-success)]/12 text-[#f4f4f5]">
           <Check className="size-4" />
           <AlertDescription>{notice}</AlertDescription>
         </Alert>
@@ -1784,7 +1784,7 @@ function BroadcastCard({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="truncate text-base font-bold text-white">{row.name}</p>
-          <p className="garage-mono mt-0.5 text-[10px] text-[#8f8f99]">
+          <p className="garage-mono mt-0.5 text-xs text-[#8f8f99]">
             {channelLabel(row.channel)} · {segmentLabel(row.segmentKey)}
             {row.campaignCode ? ` · ${row.campaignCode}` : ""}
           </p>
@@ -1796,21 +1796,21 @@ function BroadcastCard({
 
       <div className="mt-3 grid grid-cols-3 gap-2 text-center">
         <div className="rounded-md border border-[#34343c] bg-white/[0.04] p-2">
-          <p className="garage-mono text-[10px] text-[#8f8f99]">Target</p>
+          <p className="garage-mono text-xs text-[#8f8f99]">Target</p>
           <p className="text-lg font-bold text-white">{row.totalRecipients}</p>
         </div>
         <div className="rounded-md border border-[#34343c] bg-white/[0.04] p-2">
-          <p className="garage-mono text-[10px] text-[#8f8f99]">Sent</p>
+          <p className="garage-mono text-xs text-[#8f8f99]">Sent</p>
           <p className="text-lg font-bold text-white">{row.sentCount}</p>
         </div>
         <div className="rounded-md border border-[#34343c] bg-white/[0.04] p-2">
-          <p className="garage-mono text-[10px] text-[#8f8f99]">Opened</p>
+          <p className="garage-mono text-xs text-[#8f8f99]">Opened</p>
           <p className="text-lg font-bold text-white">{row.openedCount}</p>
         </div>
       </div>
 
       <div className="mt-3 rounded-md border border-[#34343c] bg-white/[0.04] p-3">
-        <p className="garage-mono text-[10px] uppercase tracking-[0.14em] text-[#8f8f99]">
+        <p className="garage-mono text-xs uppercase tracking-[0.14em] text-[#8f8f99]">
           Template preview
         </p>
         <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-sm text-[#d6d6dc]">
@@ -2045,12 +2045,12 @@ function BroadcastFormDialog({
               className="mt-1 h-10 w-full rounded-md border border-[#34343c] bg-white/[0.05] px-3 text-sm text-white"
             />
             {quietHoursWarning ? (
-              <p className="mt-1 flex items-start gap-1 text-[10px] text-[#ffd08a]">
+              <p className="mt-1 flex items-start gap-1 text-xs text-[#ffd08a]">
                 <AlertTriangle className="mt-0.5 size-3 shrink-0" />
                 {quietHoursWarning}
               </p>
             ) : (
-              <p className="mt-1 text-[10px] text-[#8f8f99]">
+              <p className="mt-1 text-xs text-[#8f8f99]">
                 Quiet hours: {String(settings.marketingQuietHoursStart).padStart(2, "0")}-
                 {String(settings.marketingQuietHoursEnd).padStart(2, "0")} (atur di Pengaturan).
               </p>
@@ -2065,7 +2065,7 @@ function BroadcastFormDialog({
               maxLength={2000}
               placeholder="Hi {name}, kami punya promo spesial..."
             />
-            <p className="mt-1 text-[10px] text-[#8f8f99]">
+            <p className="mt-1 text-xs text-[#8f8f99]">
               Token: {"{name}"}, {"{brand}"}, {"{campaign}"}, {"{orderUrl}"} di-render saat
               eksekusi. {"{orderUrl}"} →{" "}
               <span className="garage-mono text-[#ffd08a]">{utmOrderUrl}</span>
@@ -2244,7 +2244,7 @@ function MarketingPromos({
         </Alert>
       ) : null}
       {notice ? (
-        <Alert className="border-[#22c55e]/45 bg-[#22c55e]/12 text-[#f4f4f5]">
+        <Alert className="border-[var(--garage-success)]/45 bg-[var(--garage-success)]/12 text-[#f4f4f5]">
           <Check className="size-4" />
           <AlertDescription>{notice}</AlertDescription>
         </Alert>
@@ -2253,7 +2253,7 @@ function MarketingPromos({
       <div className="rounded-lg border border-[#34343c] bg-[#111116]">
         <div className="garage-scroll overflow-x-auto">
           <table className="w-full min-w-[820px] text-sm">
-            <thead className="garage-mono text-[10px] uppercase tracking-[0.14em] text-[#8f8f99]">
+            <thead className="garage-mono text-xs uppercase tracking-[0.14em] text-[#8f8f99]">
               <tr className="border-b border-[#34343c]">
                 <th className="px-3 py-2 text-left font-normal">Promo</th>
                 <th className="px-3 py-2 text-left font-normal">Status</th>
@@ -2283,14 +2283,14 @@ function MarketingPromos({
                   <tr key={row.id} className="border-t border-[#34343c] text-[#d6d6dc]">
                     <td className="px-3 py-2">
                       <p className="font-semibold text-white">{row.title}</p>
-                      <p className="garage-mono mt-0.5 text-[10px] text-[#ffd08a]">{row.code}</p>
+                      <p className="garage-mono mt-0.5 text-xs text-[#ffd08a]">{row.code}</p>
                     </td>
                     <td className="px-3 py-2">
                       <Badge className={statusBadgeTone(PROMO_STATUSES, row.status)}>
                         {statusLabel(PROMO_STATUSES, row.status)}
                       </Badge>
                       {row.status === "active" && row.effectiveStatus && row.effectiveStatus !== "active" ? (
-                        <p className="mt-1 text-[11px] font-semibold text-[#ffc2c8]">
+                        <p className="mt-1 text-xs font-semibold text-[#ffc2c8]">
                           {VOUCHER_EFFECTIVE_LABEL[row.effectiveStatus]} — tidak bisa dipakai
                         </p>
                       ) : null}
@@ -2306,7 +2306,7 @@ function MarketingPromos({
                     <td className="px-3 py-2 text-right">
                       <p className="text-white">{row.redemptionCount}</p>
                       {row.usageLimit ? (
-                        <p className="text-[10px] text-[#8f8f99]">
+                        <p className="text-xs text-[#8f8f99]">
                           / {row.usageLimit}
                         </p>
                       ) : null}
@@ -2316,7 +2316,7 @@ function MarketingPromos({
                     </td>
                     <td className="px-3 py-2">
                       <p className="text-white">{formatDateShort(row.startsAt)}</p>
-                      <p className="text-[10px] text-[#8f8f99]">
+                      <p className="text-xs text-[#8f8f99]">
                         s/d {formatDateShort(row.endsAt)}
                       </p>
                     </td>
@@ -2661,7 +2661,7 @@ function MarketingCalendar() {
       <div className="rounded-lg border border-[#34343c] bg-[#111116] p-4">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <p className="garage-mono text-[11px] uppercase tracking-[0.14em] text-[#f5a742]">
+            <p className="garage-mono text-xs uppercase tracking-[0.14em] text-[#f5a742]">
               Marketing Calendar
             </p>
             <h2 className="mt-1 text-xl font-black text-white">Agenda Bulanan</h2>
@@ -2746,7 +2746,7 @@ function CalendarEntryRow({ entry }: { entry: CalendarEntry }) {
         </div>
         <div className="min-w-0">
           <p className="truncate font-semibold text-white">{entry.title}</p>
-          <p className="garage-mono mt-0.5 text-[10px] text-[#8f8f99]">
+          <p className="garage-mono mt-0.5 text-xs text-[#8f8f99]">
             {meta.label}
             {entry.code ? ` · ${entry.code}` : ""}
             {entry.segmentKey ? ` · ${segmentLabel(entry.segmentKey)}` : ""}
@@ -2757,7 +2757,7 @@ function CalendarEntryRow({ entry }: { entry: CalendarEntry }) {
       <div className="text-right text-xs">
         <p className="text-white">{formatDate(entry.date)}</p>
         {entry.endsAt ? (
-          <p className="text-[10px] text-[#8f8f99]">s/d {formatDateShort(entry.endsAt)}</p>
+          <p className="text-xs text-[#8f8f99]">s/d {formatDateShort(entry.endsAt)}</p>
         ) : null}
         <Badge
           className={`mt-1 ${

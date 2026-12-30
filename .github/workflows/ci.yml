@@ -52,6 +52,42 @@ jobs:
         include:
           - spec: garage-layout
             project: desktop-1366
+          - spec: critical-flows
+            project: desktop-1366
+          - spec: critical-flows
+            project: mobile-390
+          - spec: staff-navigation
+            project: desktop-1366
+          - spec: module-activity
+            project: desktop-1366
+          - spec: pos-nav
+            project: desktop-1366
+          - spec: pos-offline
+            project: desktop-1366
+          - spec: partner-hub-uat
+            project: desktop-1366
+          - spec: partner-cashier
+            project: desktop-1366
+          - spec: digital-menu-tablet
+            project: desktop-1366
+          - spec: sidebar-crystal
+            project: desktop-1366
+          - spec: table-selector
+            project: mobile-390
+          - spec: order-landing
+            project: mobile-390
+          - spec: pos-v6-theme
+            project: desktop-1366
+          - spec: pos-topbar-busy
+            project: desktop-1366
+          - spec: pos-topbar-busy
+            project: mobile-390
+          - spec: pos-keyboard
+            project: desktop-1366
+          - spec: member-v6
+            project: desktop-1366
+          - spec: decision-center
+            project: desktop-1366
     steps:
       - uses: actions/checkout@v7
         with:

@@ -17,6 +17,13 @@ teks/status ≥ 4.5:1 dan batas kontrol ≥ 3:1 di **semua** latar, nilai CSS = 
 | Kontrol | `control.border` (≥3:1) · `control.focus` (amber) | Tepi input yang harus terlihat |
 | Brand | `brand.primary` + `brand.on-primary` | Merah brand = **latar tombol**, bukan warna teks |
 
+## Keterbacaan layar operasional
+
+- `PageHeader` dan `Panel` membungkus judul dan tombol pada layar sempit. Pertahankan judul dalam bentuk teks dan tempatkan tindakan utama berdekatan.
+- Angka pada `KPICard`, `Kpi` dan tabel memakai angka tabular. Nilai uang harus terlihat seluruhnya, termasuk pada lebar 360 px. Tabel lebar boleh digulir di dalam panel yang dapat difokuskan.
+- Gunakan merah Garage untuk tindakan utama, biru muda untuk berhasil, amber untuk menunggu, merah terang untuk kesalahan, dan ungu untuk reservasi. Tampilkan keterangan tertulis. Nama variabel Crystal lama dipertahankan untuk kompatibilitas.
+- Uji `e2e/garage-layout.spec.ts` dengan data sintetis untuk judul, ekspor dan nominal panjang. Uji navigasi dan keranjang di `staff-navigation.spec.ts` serta `pos-offline.spec.ts` sebelum merilis perubahan antarmuka.
+
 ## Komponen dasar (`src/components/ds/`)
 
 | Komponen | Kegunaan | Keadaan / aturan |

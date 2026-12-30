@@ -5166,7 +5166,7 @@ export function PosView({
                 </Alert>
               )}
               {selectedMember ? (
-                <div className="rounded-md border border-[#22c55e]/45 bg-[#22c55e]/10 p-3">
+                <div className="rounded-md border border-[var(--pos-success)]/45 bg-[var(--pos-success)]/10 p-3">
                   <p className="text-sm font-semibold text-white">{selectedMember.member.name}</p>
                   <p className="mt-1 font-mono text-xs text-[#b8b8bf]">
                     {selectedMember.member.phone} - {selectedMember.member.tier} -{" "}
@@ -5282,7 +5282,7 @@ export function PosView({
                   ],
                 ].map(([label, value]) => (
                   <div key={label} className="rounded-md border border-[#34343c] bg-white/[0.04] p-3">
-                    <p className="garage-mono text-[10px] uppercase tracking-wide text-[#8f8f99]">
+                    <p className="garage-mono text-xs uppercase tracking-wide text-[#8f8f99]">
                       {label}
                     </p>
                     <p className="mt-1 text-base font-bold text-white">{value}</p>
@@ -5292,7 +5292,7 @@ export function PosView({
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="rounded-md border border-[#34343c] bg-white/[0.04] p-3">
-                  <p className="garage-mono text-[10px] uppercase tracking-wide text-[#8f8f99]">
+                  <p className="garage-mono text-xs uppercase tracking-wide text-[#8f8f99]">
                     Order shift
                   </p>
                   <div className="mt-2 grid grid-cols-3 gap-2 text-center">
@@ -5300,24 +5300,24 @@ export function PosView({
                       <p className="text-lg font-black text-white">
                         {shiftReportSummary?.counts.total ?? 0}
                       </p>
-                      <p className="text-[10px] text-[#b8b8bf]">Total</p>
+                      <p className="text-xs text-[#b8b8bf]">Total</p>
                     </div>
-                    <div className="rounded border border-[#22c55e]/35 bg-[#22c55e]/10 p-2">
-                      <p className="text-lg font-black text-[#dcfce7]">
+                    <div className="rounded border border-[var(--pos-success)]/35 bg-[var(--pos-success)]/10 p-2">
+                      <p className="text-lg font-black text-[var(--pos-success)]">
                         {shiftReportSummary?.counts.paid ?? 0}
                       </p>
-                      <p className="text-[10px] text-[#b8b8bf]">Lunas</p>
+                      <p className="text-xs text-[#b8b8bf]">Lunas</p>
                     </div>
                     <div className="rounded border border-[#f5a742]/35 bg-[#f5a742]/10 p-2">
                       <p className="text-lg font-black text-[#ffd08a]">
                         {waitingCustomerOrderCount}
                       </p>
-                      <p className="text-[10px] text-[#b8b8bf]">QR pending</p>
+                      <p className="text-xs text-[#b8b8bf]">QR pending</p>
                     </div>
                   </div>
                 </div>
                 <div className="rounded-md border border-[#34343c] bg-white/[0.04] p-3">
-                  <p className="garage-mono text-[10px] uppercase tracking-wide text-[#8f8f99]">
+                  <p className="garage-mono text-xs uppercase tracking-wide text-[#8f8f99]">
                     Payment breakdown
                   </p>
                   <div className="mt-2 space-y-2">
@@ -5344,10 +5344,10 @@ export function PosView({
 
               <div className="rounded-md border border-[#34343c] bg-white/[0.04] p-3">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="garage-mono text-[10px] uppercase tracking-wide text-[#8f8f99]">
+                  <p className="garage-mono text-xs uppercase tracking-wide text-[#8f8f99]">
                     Riwayat shift saya
                   </p>
-                  <Badge className="border-[#4a4a54] bg-white/[0.08] px-2 text-[10px]">
+                  <Badge className="border-[#4a4a54] bg-white/[0.08] px-2 text-xs">
                     {shiftReportHistory?.total ?? 0}
                   </Badge>
                 </div>
@@ -5372,9 +5372,9 @@ export function PosView({
                       </div>
                       <div className="text-right">
                         <Badge
-                          className={`px-2 text-[10px] ${
+                          className={`px-2 text-xs ${
                             session.status === "open"
-                              ? "border-[#22c55e]/35 bg-[#22c55e]/12 text-[#dcfce7]"
+                              ? "border-[var(--pos-success)]/35 bg-[var(--pos-success)]/12 text-[var(--pos-success)]"
                               : "border-[#4a4a54] bg-white/[0.08] text-[#d6d6dc]"
                           }`}
                         >
@@ -5481,7 +5481,7 @@ export function PosView({
                     >
                       <Ban className="mr-2 size-4" />
                       Atur Stok Habis
-                      <Badge className="ml-auto border-[#d11a2a]/55 bg-[#d11a2a]/14 px-2 text-[10px] text-[#ffc2c8]">
+                      <Badge className="ml-auto border-[#d11a2a]/55 bg-[#d11a2a]/14 px-2 text-xs text-[#ffc2c8]">
                         {soldOutIds.size}
                       </Badge>
                     </Button>
@@ -5505,7 +5505,7 @@ export function PosView({
                     >
                       <Bell className="mr-2 size-4" />
                       Kontrol QR Order
-                      <Badge className={`${waitingCustomerOrderCount ? statusClass.pending_cashier : statusClass.info} ml-auto px-2 text-[10px]`}>
+                      <Badge className={`${waitingCustomerOrderCount ? statusClass.pending_cashier : statusClass.info} ml-auto px-2 text-xs`}>
                         {waitingCustomerOrderCount}
                       </Badge>
                     </Button>
@@ -5972,7 +5972,7 @@ export function PosView({
             variant="outline"
             className={`garage-press h-11 px-3 text-xs min-[1200px]:h-9 ${
               shiftOpen
-                ? "garage-shift-open border-[#22c55e]/55 bg-[#22c55e]/16 text-[#dcfce7] hover:bg-[#22c55e]/22"
+                ? "garage-shift-open border-[var(--pos-success)]/55 bg-[var(--pos-success)]/16 text-[var(--pos-success)] hover:bg-[var(--pos-success)]/22"
                 : "garage-shift-closed border-[#d11a2a]/70 bg-[#d11a2a]/20 text-[#ffe1e5] hover:bg-[#d11a2a]/28"
             }`}
             onClick={prepareShiftDialog}
@@ -6019,7 +6019,7 @@ export function PosView({
             <Bell className="size-3.5" />
             <span className="hidden sm:inline">QR / Operasional</span>
             <span className="sm:hidden">QR</span>
-            <Badge className={`${waitingCustomerOrderCount ? statusClass.pending_cashier : statusClass.info} px-1.5 text-[10px]`}>
+            <Badge className={`${waitingCustomerOrderCount ? statusClass.pending_cashier : statusClass.info} px-1.5 text-xs`}>
               {waitingCustomerOrderCount}
             </Badge>
           </Button>
@@ -6029,7 +6029,7 @@ export function PosView({
             aria-label="Buka pesanan Bar &amp; Dapur"
             className={`garage-press h-11 gap-2 px-3 text-xs min-[1200px]:h-9 ${
               kitchenTickets.length
-                ? "border-[#22c55e]/55 bg-[#22c55e]/14 text-[#bbf7d0] hover:bg-[#22c55e]/20"
+                ? "border-[var(--pos-success)]/55 bg-[var(--pos-success)]/14 text-[var(--pos-success)] hover:bg-[var(--pos-success)]/20"
                 : "border-[#4a4a54] bg-white/[0.055] text-[#d4d4d8] hover:bg-white/[0.09]"
             }`}
             onClick={() => {
@@ -6040,7 +6040,7 @@ export function PosView({
             <UtensilsCrossed className="size-3.5" />
             <span className="hidden sm:inline">Bar &amp; Dapur</span>
             <span className="sm:hidden">Siap</span>
-            <Badge className="border-[#4a4a54] bg-black/30 px-1.5 text-[10px]">
+            <Badge className="border-[#4a4a54] bg-black/30 px-1.5 text-xs">
               {kitchenTickets.length}
             </Badge>
           </Button>
@@ -6055,7 +6055,7 @@ export function PosView({
           </Button>
           {posNotice ? (
             <Badge
-              className="hidden h-9 max-w-[260px] rounded-md border border-[#f5a742]/35 bg-[#f5a742]/12 px-2 text-[10px] text-[#ffe0ad] min-[1200px]:inline-flex"
+              className="hidden h-9 max-w-[260px] rounded-md border border-[#f5a742]/35 bg-[#f5a742]/12 px-2 text-xs text-[#ffe0ad] min-[1200px]:inline-flex"
               title={posNotice}
             >
               <Info className="mr-1.5 size-3" />
@@ -6084,7 +6084,7 @@ export function PosView({
             >
               <ReceiptText className="mr-2 size-3.5" />
               Keranjang
-              <span className="garage-mono ml-2 rounded-full border border-[#f5a742]/35 bg-black/25 px-1.5 text-[10px]">
+              <span className="garage-mono ml-2 rounded-full border border-[#f5a742]/35 bg-black/25 px-1.5 text-xs">
                 {cartItemCount}
               </span>
             </Button>
@@ -6411,7 +6411,7 @@ export function PosView({
           >
             <span className="relative grid size-10 shrink-0 place-items-center rounded-lg bg-[#f5a742]/15 text-[#ffd08a] ring-1 ring-[#f5a742]/35">
               <ShoppingCart className="size-5" />
-              <span className="garage-mono absolute -right-1.5 -top-1.5 min-w-[18px] rounded-full border border-[#15151b] bg-[#d11a2a] px-1 text-center text-[10px] font-bold leading-4 text-white">
+              <span className="garage-mono absolute -right-1.5 -top-1.5 min-w-[18px] rounded-full border border-[#15151b] bg-[#d11a2a] px-1 text-center text-xs font-bold leading-4 text-white">
                 {cartItemCount}
               </span>
             </span>
@@ -6447,7 +6447,7 @@ export function PosView({
               <div className="flex flex-wrap items-center gap-2">
                 <Bell className="size-3.5 text-[#f5a742]" />
                 <p className="garage-mono text-[11px] text-[#b8b8bf]">Antrean QR kasir</p>
-                <Badge className={`${waitingCustomerOrderCount ? statusClass.pending_cashier : statusClass.info} px-2 text-[10px]`}>
+                <Badge className={`${waitingCustomerOrderCount ? statusClass.pending_cashier : statusClass.info} px-2 text-xs`}>
                   {waitingCustomerOrderCount ? `${waitingCustomerOrderCount} baru` : "Kosong"}
                 </Badge>
                 <span className="hidden text-xs text-[#d6d6dc] md:inline">
@@ -6491,7 +6491,7 @@ export function PosView({
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="text-sm font-bold text-white">Cetak semua QR meja</p>
-                        <Badge className="border-[#22c55e]/45 bg-[#22c55e]/12 px-2 text-[10px] text-[#dcfce7]">
+                        <Badge className="border-[var(--pos-success)]/45 bg-[var(--pos-success)]/12 px-2 text-xs text-[var(--pos-success)]">
                           QR Tetap
                         </Badge>
                       </div>
@@ -6508,7 +6508,7 @@ export function PosView({
                       <Button
                         type="button"
                         variant="outline"
-                        className="garage-press h-10 border-[#22c55e]/45 bg-[#22c55e]/10 text-[#dcfce7]"
+                        className="garage-press h-10 border-[var(--pos-success)]/45 bg-[var(--pos-success)]/10 text-[var(--pos-success)]"
                         asChild
                       >
                         <Link href={pilotQrPrintPath} target="_blank">
@@ -6569,7 +6569,7 @@ export function PosView({
                         </div>
                         <div className="mx-3 grid grid-cols-[minmax(0,1fr)_auto] items-end bg-[#111116] px-3 py-2 text-left text-white">
                           <div>
-                            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-[#b8b8bf]">Meja</p>
+                            <p className="text-xs font-black uppercase tracking-[0.2em] text-[#b8b8bf]">Meja</p>
                             <p className="mt-1 text-xs font-semibold uppercase tracking-[0.12em] text-[#f5a742]">
                               Scan untuk order
                             </p>
@@ -6598,7 +6598,7 @@ export function PosView({
                           </div>
                         )}
                         </div>
-                        <p className="mx-3 mt-3 break-all text-center text-[10px] font-bold leading-4 text-[#5f554b]">
+                        <p className="mx-3 mt-3 break-all text-center text-xs font-bold leading-4 text-[#5f554b]">
                           {selectedQrOrderDisplayUrl}
                         </p>
                         <div className="mx-3 mt-3 flex items-center justify-between border-t border-[#d8d0c4] py-3">
@@ -6680,7 +6680,7 @@ export function PosView({
               <div className="grid gap-2 2xl:grid-cols-[auto_minmax(360px,1fr)_minmax(320px,0.9fr)] 2xl:items-center">
                 <div className="flex min-w-0 items-center gap-2">
                   <div className="min-w-0">
-                    <p className="garage-mono text-[10px] uppercase tracking-[0.14em] text-[#b8b8bf]">
+                    <p className="garage-mono text-xs uppercase tracking-[0.14em] text-[#b8b8bf]">
                       QR control hari ini
                     </p>
                     <h3 className="truncate text-sm font-black text-white">
@@ -6798,7 +6798,7 @@ export function PosView({
               <summary className="cursor-pointer list-none">
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="garage-mono text-[10px] uppercase tracking-[0.14em] text-[#b8b8bf]">
+                    <p className="garage-mono text-xs uppercase tracking-[0.14em] text-[#b8b8bf]">
                       Laporan shift
                     </p>
                     <p className="truncate text-xs font-semibold text-white">
@@ -6806,7 +6806,7 @@ export function PosView({
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2 text-[#f5a742]">
-                    <span className="text-[10px] font-semibold text-[#ffd08a]">Detail</span>
+                    <span className="text-xs font-semibold text-[#ffd08a]">Detail</span>
                     <FileText className="size-4" />
                   </div>
                 </div>
@@ -6888,34 +6888,34 @@ export function PosView({
                           <h3 className="truncate text-base font-black text-white">
                             {order.tableLabel}
                           </h3>
-                          <Badge className={`${statusClass[order.orderSource] ?? statusClass.info} shrink-0 px-2 text-[10px]`}>
+                          <Badge className={`${statusClass[order.orderSource] ?? statusClass.info} shrink-0 px-2 text-xs`}>
                             {order.customerMode}
                           </Badge>
                         </div>
-                        <p className="garage-mono mt-0.5 truncate text-[10px] text-[#8f8f98]">
+                        <p className="garage-mono mt-0.5 truncate text-xs text-[#8f8f98]">
                           {order.orderNo}
                         </p>
                         <p className="mt-0.5 truncate text-xs text-[#d0d0d6]">
                           {order.customerName ?? "Pelanggan"} - {order.customerPhone ?? "Tanpa WA"}
                         </p>
                         <div className="mt-1 flex flex-wrap gap-1.5">
-                          <Badge className={`${statusClass[order.status] ?? statusClass.warning} px-2 text-[10px]`}>
+                          <Badge className={`${statusClass[order.status] ?? statusClass.warning} px-2 text-xs`}>
                             {customerOrderPaymentStatusLabel(order)}
                           </Badge>
-                          <Badge className="border-[#f5a742]/40 bg-[#f5a742]/12 px-2 text-[10px] text-[#ffd08a]">
+                          <Badge className="border-[#f5a742]/40 bg-[#f5a742]/12 px-2 text-xs text-[#ffd08a]">
                             {customerOrderPaymentLabel(order)}
                           </Badge>
                           {order.paymentProvider ? (
-                            <Badge className="garage-mono border-[#4a4a54] bg-[#202027] px-2 text-[10px] text-[#d6d6dc]">
+                            <Badge className="garage-mono border-[#4a4a54] bg-[#202027] px-2 text-xs text-[#d6d6dc]">
                               {order.paymentProvider}
                             </Badge>
                           ) : null}
                           {order.paymentReference ? (
-                            <Badge className="garage-mono border-[#4a4a54] bg-[#202027] px-2 text-[10px] text-[#d6d6dc]">
+                            <Badge className="garage-mono border-[#4a4a54] bg-[#202027] px-2 text-xs text-[#d6d6dc]">
                               Ref {order.paymentReference}
                             </Badge>
                           ) : null}
-                          <Badge className="garage-mono border-[#22c55e]/35 bg-[#22c55e]/10 px-2 text-[10px] text-[#dcfce7]">
+                          <Badge className="garage-mono border-[var(--pos-success)]/35 bg-[var(--pos-success)]/10 px-2 text-xs text-[var(--pos-success)]">
                             {customerOrderInvoiceNo(order)}
                           </Badge>
                         </div>
@@ -6959,7 +6959,7 @@ export function PosView({
                         target="_blank"
                         rel="noopener noreferrer"
                         data-testid="pos-payment-proof"
-                        className="mt-2 inline-flex items-center gap-1.5 rounded-md border border-[#22c55e]/45 bg-[#22c55e]/10 px-2.5 py-1 text-xs font-bold text-[#bbf7d0] hover:bg-[#22c55e]/18"
+                        className="mt-2 inline-flex items-center gap-1.5 rounded-md border border-[var(--pos-success)]/45 bg-[var(--pos-success)]/10 px-2.5 py-1 text-xs font-bold text-[var(--pos-success)] hover:bg-[var(--pos-success)]/18"
                       >
                         Bukti transfer ✓ · Lihat
                       </a>
@@ -7014,7 +7014,7 @@ export function PosView({
                         type="button"
                         size="sm"
                         variant="outline"
-                        className="garage-press mt-2 h-8 w-full border-[#22c55e]/40 bg-[#22c55e]/12 px-2 text-[11px] text-[#dcfce7]"
+                        className="garage-press mt-2 h-8 w-full border-[var(--pos-success)]/40 bg-[var(--pos-success)]/12 px-2 text-[11px] text-[var(--pos-success)]"
                         asChild
                       >
                         <a href={order.whatsappInvoiceUrl} target="_blank" rel="noreferrer">
@@ -7112,10 +7112,10 @@ export function PosView({
                             <h3 className="truncate text-sm font-black text-white">
                               {order.orderNo} - {order.tableLabel}
                             </h3>
-                            <Badge className={`${statusClass[order.status] ?? statusClass.info} px-2 text-[10px]`}>
+                            <Badge className={`${statusClass[order.status] ?? statusClass.info} px-2 text-xs`}>
                               {order.status}
                             </Badge>
-                            <Badge className="border-[#f5a742]/40 bg-[#f5a742]/12 px-2 text-[10px] text-[#ffd08a]">
+                            <Badge className="border-[#f5a742]/40 bg-[#f5a742]/12 px-2 text-xs text-[#ffd08a]">
                               {customerOrderPaymentLabel(order)}
                             </Badge>
                           </div>
@@ -7128,7 +7128,7 @@ export function PosView({
                         </div>
                         <div className="text-left sm:text-right">
                           <p className="text-base font-black text-white">{currency.format(order.total)}</p>
-                          <p className="garage-mono mt-1 text-[10px] text-[#8f8f98]">
+                          <p className="garage-mono mt-1 text-xs text-[#8f8f98]">
                             {customerOrderInvoiceNo(order)}
                           </p>
                         </div>
@@ -7227,8 +7227,8 @@ export function PosView({
                   {settings.tableAccessRequired ? (
                     <PosV6TableAccessButton rows={tableMapRows} onChanged={() => void loadTableLiveData({ silent: true })} />
                   ) : null}
-                  <span className="inline-flex items-center gap-1.5 rounded-md border border-[#22c55e]/45 bg-[#22c55e]/12 px-2 py-1 text-[11px] font-semibold text-[#dcfce7]">
-                    <span className="size-2 rounded-full bg-[#22c55e]" />
+                  <span className="inline-flex items-center gap-1.5 rounded-md border border-[var(--pos-success)]/45 bg-[var(--pos-success)]/12 px-2 py-1 text-[11px] font-semibold text-[var(--pos-success)]">
+                    <span className="size-2 rounded-full bg-[var(--pos-success)]" />
                     {tableMapCounts.empty} kosong
                   </span>
                   <span className="inline-flex items-center gap-1.5 rounded-md border border-[#d11a2a]/45 bg-[#d11a2a]/12 px-2 py-1 text-[11px] font-semibold text-[#ffc2c8]">
@@ -7318,18 +7318,18 @@ export function PosView({
                       : openBill && table.timerMinutes >= 30
                         ? "watch"
                         : "ok";
-                  // Warna PDF owner (sama dengan menu digital & waiter).
+                  // Warna Garage (sama dengan menu digital & waiter).
                   const toneClass =
                     availability === "cleaning"
                       ? "border-[#9ca3af]/65 bg-[#9ca3af]/12"
                       : availability === "held"
                         ? "border-[#facc15]/70 bg-[#facc15]/10"
                         : availability === "reserved"
-                          ? "border-[#3b82f6]/70 bg-[#3b82f6]/12"
+                          ? "border-[var(--gc-blue)]/70 bg-[var(--gc-blue)]/12"
                           : availability === "paid" || openBill
                             ? "border-[#ef4444]/65 bg-[#ef4444]/10"
                             : isEmpty
-                              ? "border-[#22c55e]/50 bg-[#22c55e]/[0.07]"
+                              ? "border-[var(--pos-success)]/50 bg-[var(--pos-success)]/[0.07]"
                               : "border-[#4a4a54] bg-white/[0.035]";
                   const statusText = table.staleFromPreviousDay
                     ? "Cek kasir · bill kemarin"
@@ -7340,11 +7340,11 @@ export function PosView({
                       : availability === "held"
                         ? "bg-[#facc15]"
                         : availability === "reserved"
-                          ? "bg-[#3b82f6]"
+                          ? "bg-[var(--gc-blue)]"
                           : availability === "paid" || openBill
                             ? "bg-[#ef4444]"
                             : isEmpty
-                              ? "bg-[#22c55e]"
+                              ? "bg-[var(--pos-success)]"
                               : "bg-[#4a4a54]";
                   return (
                     <button
@@ -7374,7 +7374,7 @@ export function PosView({
                                   : openBill || availability === "paid"
                                     ? "text-[#fecaca]"
                                     : isEmpty
-                                      ? "text-[#bbf7d0]"
+                                      ? "text-[var(--pos-success)]"
                                       : "text-[#e4e4e7]"
                         }`}
                       >
@@ -7386,7 +7386,7 @@ export function PosView({
                         </p>
                       ) : null}
                       {table.idleWarning && !table.staleFromPreviousDay ? (
-                        <span className="mt-1 inline-block rounded-sm bg-[#facc15] px-1 py-0.5 text-[10px] font-bold leading-none text-[#1a1400]">
+                        <span className="mt-1 inline-block rounded-sm bg-[#facc15] px-1 py-0.5 text-xs font-bold leading-none text-[#1a1400]">
                           Cek meja · {formatTableDuration(table.idleMinutes ?? 0)} diam
                         </span>
                       ) : null}
@@ -7418,7 +7418,7 @@ export function PosView({
                   </span>
                 ))}
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="garage-mono rounded-sm bg-[#d11a2a] px-1 text-[10px] font-bold text-white">1j</span>
+                  <span className="garage-mono rounded-sm bg-[#d11a2a] px-1 text-xs font-bold text-white">1j</span>
                   Belum bayar &gt; 60 menit
                 </span>
                 <span className="ml-auto hidden sm:inline">Tap meja untuk detail &amp; aksi</span>
@@ -7498,7 +7498,7 @@ export function PosView({
                       Order customer dari scan meja/menu digital. Proses cepat tanpa memenuhi layar POS.
                     </DialogDescription>
                   </div>
-                  <Badge className={`${waitingCustomerOrderCount ? statusClass.pending_cashier : statusClass.info} shrink-0 px-2 text-[10px]`}>
+                  <Badge className={`${waitingCustomerOrderCount ? statusClass.pending_cashier : statusClass.info} shrink-0 px-2 text-xs`}>
                     {waitingCustomerOrderCount ? `${waitingCustomerOrderCount} menunggu` : "Kosong"}
                   </Badge>
                 </div>
@@ -7622,7 +7622,7 @@ export function PosView({
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 data-testid="pos-payment-proof"
-                                className="mt-2 inline-flex items-center gap-1.5 rounded-md border border-[#22c55e]/45 bg-[#22c55e]/10 px-2.5 py-1 text-xs font-bold text-[#bbf7d0] hover:bg-[#22c55e]/18"
+                                className="mt-2 inline-flex items-center gap-1.5 rounded-md border border-[var(--pos-success)]/45 bg-[var(--pos-success)]/10 px-2.5 py-1 text-xs font-bold text-[var(--pos-success)] hover:bg-[var(--pos-success)]/18"
                               >
                                 Bukti transfer ✓ · Lihat
                               </a>
@@ -7687,7 +7687,7 @@ export function PosView({
                                   {order.deliveryStatus === "on_the_way" ? "Selesai antar" : "Mulai antar"}
                                 </Button>
                               ) : (
-                                <span className="inline-flex h-9 items-center justify-center rounded-md border border-[#34343c] px-1 text-center text-[10px] font-bold leading-tight text-[#b8b8c2]">
+                                <span className="inline-flex h-9 items-center justify-center rounded-md border border-[#34343c] px-1 text-center text-xs font-bold leading-tight text-[#b8b8c2]">
                                   Bayar dulu
                                 </span>
                               )}
@@ -7705,7 +7705,7 @@ export function PosView({
                                   Terima Bayar
                                 </Button>
                               ) : (
-                                <span className="inline-flex h-9 items-center justify-center rounded-md border border-[#34343c] px-1 text-[10px] font-bold text-[#d4d4d8]">
+                                <span className="inline-flex h-9 items-center justify-center rounded-md border border-[#34343c] px-1 text-xs font-bold text-[#d4d4d8]">
                                   Lunas
                                 </span>
                               )}
@@ -7714,7 +7714,7 @@ export function PosView({
                                   href={order.whatsappInvoiceUrl}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="garage-press inline-flex h-9 items-center justify-center rounded-md border border-[#22c55e]/40 bg-[#22c55e]/12 px-2 text-[#dcfce7]"
+                                  className="garage-press inline-flex h-9 items-center justify-center rounded-md border border-[var(--pos-success)]/40 bg-[var(--pos-success)]/12 px-2 text-[var(--pos-success)]"
                                   aria-label={`Kirim link invoice WA ${order.orderNo}`}
                                   onClick={(event) => event.stopPropagation()}
                                 >
@@ -7905,7 +7905,7 @@ export function PosView({
 
               <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_180px]">
                 <div className="rounded-md border border-[#34343c] bg-[#1a1a21]/86 p-3">
-                  <p className="garage-mono text-[10px] uppercase tracking-[0.18em] text-[#b8b8bf]">
+                  <p className="garage-mono text-xs uppercase tracking-[0.18em] text-[#b8b8bf]">
                     Meja / channel
                   </p>
                   <div className="mt-2 flex items-center gap-3">
@@ -7923,7 +7923,7 @@ export function PosView({
                   </div>
                 </div>
                 <div className="rounded-md border border-[#f5a742]/35 bg-[#f5a742]/10 p-3">
-                  <p className="garage-mono text-[10px] uppercase tracking-[0.18em] text-[#ffd08a]">
+                  <p className="garage-mono text-xs uppercase tracking-[0.18em] text-[#ffd08a]">
                     Total tagihan
                   </p>
                   <p className="mt-2 text-2xl font-black text-white">
@@ -7969,7 +7969,7 @@ export function PosView({
                     key={label}
                     className="rounded-md border border-[#34343c] bg-white/[0.04] px-3 py-2"
                   >
-                    <p className="garage-mono text-[10px] uppercase tracking-[0.14em] text-[#8f8f98]">
+                    <p className="garage-mono text-xs uppercase tracking-[0.14em] text-[#8f8f98]">
                       {label}
                     </p>
                     <p className="mt-1 truncate text-sm font-semibold text-white">{value}</p>
@@ -7980,7 +7980,7 @@ export function PosView({
               <div className="rounded-md border border-[#34343c] bg-[#15151b]/84 p-3">
                 <div className="flex items-center justify-between gap-3">
                   <p className="text-sm font-semibold text-white">Item order</p>
-                  <Badge className="garage-mono border-[#4a4a54] bg-white/[0.06] px-2 text-[10px] text-[#d4d4d8]">
+                  <Badge className="garage-mono border-[#4a4a54] bg-white/[0.06] px-2 text-xs text-[#d4d4d8]">
                     {selectedCustomerOrder.items.length} item
                   </Badge>
                 </div>
@@ -8035,7 +8035,7 @@ export function PosView({
                         key={guide.label}
                         className="rounded-md border border-[#34343c] bg-black/12 p-2"
                       >
-                        <Badge className={`${guide.tone} px-2 text-[10px]`}>
+                        <Badge className={`${guide.tone} px-2 text-xs`}>
                           {guide.label}
                         </Badge>
                         <p className="mt-2 text-xs leading-5 text-[#d6d6dc]">
@@ -8070,7 +8070,7 @@ export function PosView({
                         Invoice final hanya terbit setelah kasir konfirmasi setoran.
                       </p>
                     </div>
-                    <Badge className={`${statusClass[selectedCustomerOrder.cashFlowStatus ?? "warning"] ?? statusClass.warning} px-2 text-[10px]`}>
+                    <Badge className={`${statusClass[selectedCustomerOrder.cashFlowStatus ?? "warning"] ?? statusClass.warning} px-2 text-xs`}>
                       {customerOrderPaymentStatusLabel(selectedCustomerOrder)}
                     </Badge>
                   </div>
@@ -8205,7 +8205,7 @@ export function PosView({
                 <Button
                   type="button"
                   variant="outline"
-                  className="garage-press h-10 border-[#22c55e]/45 bg-[#22c55e]/10 text-[#dcfce7]"
+                  className="garage-press h-10 border-[var(--pos-success)]/45 bg-[var(--pos-success)]/10 text-[var(--pos-success)]"
                   asChild
                 >
                   <a
@@ -8425,7 +8425,7 @@ export function PosView({
                 </div>
                 {favoriteItems.length && !normalizedMenuQuery && menuCategory === "All" && !bestsellerOnly ? (
                   <div className="garage-scroll-x flex gap-1.5 pb-0.5" data-testid="pos-favorites">
-                    <span className="flex shrink-0 items-center gap-1 self-center font-mono text-[10px] font-bold uppercase tracking-wider text-[#ffd08a]">
+                    <span className="flex shrink-0 items-center gap-1 self-center font-mono text-xs font-bold uppercase tracking-wider text-[#ffd08a]">
                       <Star aria-hidden className="size-3.5 fill-[#f5a742] text-[#f5a742]" />
                       Favorit
                     </span>
@@ -8575,14 +8575,14 @@ export function PosView({
                 {/* ADD-ON indicator — selalu visible saat kasir lagi
                     tambah order ke meja yang sudah aktif. */}
                 {orderType === "dine-in" && selectedTableLiveRow?.currentOrderId ? (
-                  <span className="garage-mono mt-1 inline-flex items-center gap-1 rounded-md border border-[#f5a742]/55 bg-[#f5a742]/14 px-2 py-0.5 text-[10px] font-bold uppercase text-[#ffd79a]">
+                  <span className="garage-mono mt-1 inline-flex items-center gap-1 rounded-md border border-[#f5a742]/55 bg-[#f5a742]/14 px-2 py-0.5 text-xs font-bold uppercase text-[#ffd79a]">
                     <Plus className="size-3" />
                     Sesi Tambah Order
                   </span>
                 ) : null}
               </div>
               <div className="flex shrink-0 items-center justify-between gap-2">
-                <Badge className="garage-mono h-6 border-[#d11a2a]/45 bg-[#d11a2a]/14 px-2 text-[10px] text-white">
+                <Badge className="garage-mono h-6 border-[#d11a2a]/45 bg-[#d11a2a]/14 px-2 text-xs text-white">
                   {orderType}
                 </Badge>
                 <div className="pos-v6-bill-tools flex items-center gap-1 rounded-lg p-1">
@@ -8591,18 +8591,18 @@ export function PosView({
                     type="button"
                     size="icon"
                     variant="ghost"
-                    className={`garage-press relative size-7 ${
+                    className={`garage-press relative size-9 pointer-coarse:size-11 ${
                       parkedOrders.length > 0
                         ? "text-[#ffd79a]"
                         : "text-[#9aa0a6] hover:text-white"
                     }`}
                     onClick={() => setParkedListOpen(true)}
-                    aria-label="Lihat parked orders"
-                    title={`${parkedOrders.length} parked bill`}
+                    aria-label={`Pesanan diparkir (${parkedOrders.length})`}
+                    title={`${parkedOrders.length} pesanan diparkir`}
                   >
-                    <Archive className="size-3.5" />
+                    <Archive className="size-4" />
                     {parkedOrders.length > 0 && (
-                      <span className="absolute -right-0.5 -top-0.5 flex min-w-3.5 items-center justify-center rounded-full bg-[#f5a742] px-1 text-[8px] font-bold text-black">
+                      <span className="absolute -right-0.5 -top-0.5 flex min-h-5 min-w-5 items-center justify-center rounded-full bg-[#f5a742] px-1 text-xs tabular-nums font-bold text-black">
                         {parkedOrders.length}
                       </span>
                     )}
@@ -8612,7 +8612,7 @@ export function PosView({
                     type="button"
                     size="icon"
                     variant="ghost"
-                    className="garage-press size-7 text-[#9aa0a6] hover:text-white disabled:opacity-40"
+                    className="garage-press size-9 pointer-coarse:size-11 text-[#9aa0a6] hover:text-white disabled:opacity-40"
                     disabled={!cartLines.length}
                     onClick={() => {
                       setParkLabel("");
@@ -8621,27 +8621,27 @@ export function PosView({
                     aria-label="Parkir bill saat ini"
                     title="Parkir bill (simpan sementara)"
                   >
-                    <PauseCircle className="size-3.5" />
+                    <PauseCircle className="size-4" />
                   </Button>
                   {/* Clear cart (destruktif - merah) */}
                   <Button
                     type="button"
                     size="icon"
                     variant="ghost"
-                    className="garage-press size-7 text-[#ff8a92] hover:bg-[#d11a2a]/15 hover:text-[#ffc2c8] disabled:opacity-40"
+                    className="garage-press size-9 pointer-coarse:size-11 text-[#ff8a92] hover:bg-[#d11a2a]/15 hover:text-[#ffc2c8] disabled:opacity-40"
                     disabled={!cartLines.length}
                     onClick={() => setClearCartOpen(true)}
                     aria-label="Hapus keranjang"
                     title="Hapus semua isi keranjang"
                   >
-                    <Trash2 className="size-3.5" />
+                    <Trash2 className="size-4" />
                   </Button>
                   {/* Tutup (mobile only) */}
                   <Button
                     type="button"
                     size="icon"
                     variant="ghost"
-                    className="garage-press size-7 text-[#9aa0a6] hover:text-white md:hidden"
+                    className="garage-press size-9 pointer-coarse:size-11 text-[#9aa0a6] hover:text-white md:hidden"
                     onClick={() => setBillOpen(false)}
                     aria-label="Tutup bill"
                   >
@@ -8968,7 +8968,7 @@ export function PosView({
                               }`}
                             >
                               <div className="min-w-0 flex-1">
-                                <p className="garage-mono text-[10px] uppercase tracking-wide text-[#b8b8bf]">
+                                <p className="garage-mono text-xs uppercase tracking-wide text-[#b8b8bf]">
                                   Diskon Kasir
                                 </p>
                                 {manualDiscount ? (
@@ -8977,7 +8977,7 @@ export function PosView({
                                       ? `-${manualDiscount.rawValue}%`
                                       : `-${currency.format(manualDiscount.amount)}`}
                                     {manualDiscountAwaitingApproval ? (
-                                      <span className="ml-1 text-[10px] font-normal text-[#ffd79a]">
+                                      <span className="ml-1 text-xs font-normal text-[#ffd79a]">
                                         (menunggu approval)
                                       </span>
                                     ) : null}

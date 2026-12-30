@@ -98,14 +98,14 @@ export function Sidebar() {
               aria-current={active ? "page" : undefined}
               onClick={() => setMobileNavOpen(false)}
               title={compact ? item.label : undefined}
-              className={`group relative flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-xs font-semibold uppercase transition ${
+              className={`group relative flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                 active
                   ? "bg-[color-mix(in_srgb,var(--garage-red)_18%,transparent)] text-zinc-50"
                   : "text-zinc-400 hover:bg-white/5 hover:text-zinc-100"
               } ${compact ? "justify-center" : ""}`}
             >
               {active ? (
-                <span className="absolute left-0 top-1/2 h-6 w-[3px] -translate-y-1/2 rounded-r-full bg-[var(--garage-red-bright)] shadow-[0_0_12px_color-mix(in_srgb,var(--garage-red-bright)_70%,transparent)]" />
+                <span className="absolute left-0 top-1/2 h-6 w-[3px] -translate-y-1/2 rounded-r-full bg-[var(--garage-red-bright)]" />
               ) : null}
               <Icon className={`h-4 w-4 shrink-0 ${active ? "text-[#ffb1b1]" : ""}`} />
               {!compact && <span className="truncate">{item.label}</span>}
@@ -151,7 +151,7 @@ export function Sidebar() {
             <p className="font-[var(--garage-font-display)] text-sm font-black uppercase text-zinc-50">
               GARAGE Control
             </p>
-            <p className="flex items-center gap-1.5 text-[10px] uppercase text-zinc-400">
+            <p className="flex items-center gap-1.5 text-xs uppercase text-zinc-400">
               <GlowDot tone="success" /> Live
             </p>
           </div>

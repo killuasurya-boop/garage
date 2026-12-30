@@ -32,7 +32,7 @@ export function menuSearchIndex(items: MenuItem[]) {
 const exactWords = new Set(["hot", "cold", "coffee", "noncoffee"]);
 
 export function availableFirst(a: MenuItem, b: MenuItem) {
-  return Number(a.stock === "sold_out") - Number(b.stock === "sold_out");
+  return Number(Boolean(a.partner)) - Number(Boolean(b.partner)) || Number(a.stock === "sold_out") - Number(b.stock === "sold_out");
 }
 
 export function searchMenu(index: ReturnType<typeof menuSearchIndex>, query: string) {

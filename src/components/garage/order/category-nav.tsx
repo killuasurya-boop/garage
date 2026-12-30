@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, LayoutGrid, Search, X } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
@@ -23,8 +23,10 @@ export function CategoryNav({
   resultCount,
   showCurrentCategory = true,
   onTabSelect,
+  filters,
 }: {
   /** Ambil alih klik tab (true = sudah ditangani), mis. Menu V5 saat filter chip aktif & seksi kategori tersembunyi. */
+  filters?: ReactNode;
   onTabSelect?: (id: string) => boolean;
   query: string;
   onQueryChange: (value: string) => void;
@@ -114,7 +116,7 @@ export function CategoryNav({
       <div className="flex gap-2">
         <div className="relative min-w-0 flex-1">
           <Search
-            className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-[var(--gm5-mute)]"
+            className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-zinc-600"
             aria-hidden
           />
           <input
@@ -124,15 +126,14 @@ export function CategoryNav({
             onChange={(event) => onQueryChange(event.target.value)}
             maxLength={80}
             enterKeyHint="search"
-            className="h-11 w-full rounded-xl border border-[var(--gm5-line)] bg-[var(--gm5-surface-flat)] pl-10 pr-11 text-base text-white outline-none transition-colors placeholder:text-[var(--gm5-mute)] focus:border-[var(--menu-red-bright)] [&::-webkit-search-cancel-button]:hidden"
-            placeholder="Cari menu…"
+            className="h-11 w-full rounded-xl border border-transparent bg-zinc-100 pl-10 pr-3 text-base text-zinc-950 outline-none transition-colors placeholder:text-zinc-600 [&:not(:placeholder-shown)]:pr-11 focus:border-[var(--menu-red-bright)] [&::-webkit-search-cancel-button]:hidden"
+            placeholder="Cari menu"
             aria-label="Cari menu"
-            data-aya-anchor="search"
           />
           {query ? (
             <button
               type="button"
-              className="absolute right-0 top-1/2 flex size-11 -translate-y-1/2 cursor-pointer items-center justify-center text-garage-dim hover:text-white"
+              className="absolute right-0 top-1/2 flex size-11 -translate-y-1/2 cursor-pointer items-center justify-center text-zinc-600 hover:text-zinc-950"
               aria-label="Hapus pencarian"
               onClick={() => {
                 onQueryChange("");
@@ -143,6 +144,7 @@ export function CategoryNav({
             </button>
           ) : null}
         </div>
+        {!searching && filters}
         {!searching && tabs.length > 1 && (
           <DropdownMenu>
             <DropdownMenuTrigger className="gm5-icon-btn shrink-0 border border-[var(--gm5-line)] bg-[var(--gm5-surface-flat)]" aria-label="Semua kategori">

@@ -17,11 +17,14 @@ export type MenuGroup = {
 // Kategori → sub-seksi (field `section`), urutan mengikuti data menu dari server.
 export function buildMenuGroups(items: MenuItem[]): MenuGroup[] {
   const groups = new Map<string, Map<string, MenuItem[]>>();
-  for (const item of items) {
-    const sections = groups.get(item.category) ?? new Map<string, MenuItem[]>();
+  // Kelompok terpisah agar produk mitra di kategori campuran tetap berada di bawah.
+  const ordered = [...items.filter((item) => !item.partner), ...items.filter((item) => item.partner)];
+  for (const item of ordered) {
+    const category = item.partner ? `Mitra · ${item.category}` : item.category;
+    const sections = groups.get(category) ?? new Map<string, MenuItem[]>();
     const sectionName = item.section?.trim() || item.category;
     sections.set(sectionName, [...(sections.get(sectionName) ?? []), item]);
-    groups.set(item.category, sections);
+    groups.set(category, sections);
   }
   return Array.from(groups, ([category, sections]) => {
     const list = Array.from(sections, ([name, sectionItems]) => ({ name, items: sectionItems.sort(availableFirst) }));

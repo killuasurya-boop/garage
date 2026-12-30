@@ -1,12 +1,12 @@
 "use client";
 
 // Potongan layout Menu V5 (layout referensi HP/tablet/desktop + papan 00/05): ubin kategori, chip filter + toggle
-// grid/list, sidebar (desktop & laci HP), navigasi bawah HP, kartu AYA, kartu lokasi & media sosial.
+// grid/list, sidebar (desktop & laci HP), navigasi bawah HP, kartu lokasi & media sosial.
 // Tidak ada fitur palsu: chip hanya muncul bila datanya ada; lonceng/scan/mic baru muncul di fase berikutnya.
 import { useEffect, useState } from "react";
-import { ArrowUpRight, BadgeCheck, ChevronDown, ChevronRight, Crown, Gift, Flame, Grid2x2, Heart, Home, Info, LayoutGrid, List, MapPin, ClipboardList, Sparkles, Star, TicketPercent, UtensilsCrossed } from "lucide-react";
+import { ArrowUpRight, BadgeCheck, ChevronDown, ChevronRight, Crown, Gift, Flame, Grid2x2, Heart, Home, MessageCircle, LayoutGrid, List, MapPin, ClipboardList, SlidersHorizontal, Check, Star, TicketPercent, UtensilsCrossed } from "lucide-react";
 
-import { AyaMascot } from "@/components/garage/aya/aya-mascot";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { MenuItem } from "@/lib/garage-api-types";
 import { GARAGE_LOCATION } from "@/lib/garage-location";
 import { GARAGE_SOCIALS, type GarageSocialId } from "@/lib/garage-socials";
@@ -53,6 +53,34 @@ export function CategoryTilesV5({ categories, onJump }: { categories: CategoryLi
   );
 }
 
+export function MenuFilters({ chips, active, onChange }: {
+  chips: MenuChip[];
+  active: MenuChip;
+  onChange: (chip: MenuChip) => void;
+}) {
+  if (chips.length < 2) return null;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label="Filter menu"
+        className={`gm5-icon-btn shrink-0 border md:hidden ${active === "all" ? "border-[var(--gm5-line)] bg-[var(--gm5-surface-flat)]" : "border-garage-red bg-garage-red"}`}
+      >
+        <SlidersHorizontal className="size-5" aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" collisionPadding={12} className="gm5 z-[85] w-60 rounded-2xl border border-white/15 bg-[var(--menu-charcoal)] p-2 text-white">
+        <p className="px-3 py-2 text-sm font-bold">Filter menu</p>
+        {chips.map((chip) => (
+          <DropdownMenuItem key={chip} onSelect={() => onChange(chip)} className="min-h-11 gap-3 rounded-xl px-3 focus:bg-white/10 focus:text-white">
+            <ChipIcon chip={chip} />
+            {CHIP_LABEL[chip]}
+            {chip === active && <Check className="ml-auto size-4" aria-label="Aktif" />}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 export function FilterChipsV5({
   chips,
   active,
@@ -67,7 +95,7 @@ export function FilterChipsV5({
   onLayout: (layout: "grid" | "list") => void;
 }) {
   return (
-    <div className={`mt-3 items-center justify-end gap-2 ${chips.length ? "flex" : "hidden md:flex"}`}>
+    <div className="mt-3 hidden items-center justify-end gap-2 md:flex">
       {chips.length > 0 && <div className="garage-scroll-x -mx-4 flex min-w-0 flex-1 gap-2 px-4 pb-1 sm:mx-0 sm:px-0" role="group" aria-label="Filter menu">
         {chips.map((chip) => (
           <button key={chip} type="button" className="gm5-chip" aria-pressed={chip === active} onClick={() => onChange(chip)}>
@@ -171,36 +199,6 @@ function SocialGlyph({ id }: { id: GarageSocialId }) {
   );
 }
 
-/** Kartu AYA (panel desktop & sisipan HP): membuka panel chat AYA Assistant. */
-export function AyaCardV5({ onAsk, compact = false }: { onAsk: () => void; compact?: boolean }) {
-  return (
-    <section className={`gm5-panel gm5-panel-red relative overflow-hidden ${compact ? "p-3" : "p-4"}`} aria-label="AYA, asisten menu Garage Coffee">
-      <div className="flex items-center gap-3">
-        <span className={`relative shrink-0 ${compact ? "size-[76px]" : "size-[88px]"}`}>
-          <AyaMascot state="idle" motion="wave" role="customer" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="gm5-display block text-xl text-white">AYA</span>
-          <span className="block text-sm font-semibold text-[#f3e8da]">Asisten Menu Garage Coffee</span>
-          <span className="mt-1 block text-sm leading-5 text-[#d4d4da]">Cari menu, rekomendasi, atau cara pemesanan? Tanya AYA yuk!</span>
-        </span>
-        {compact ? (
-          <button type="button" onClick={onAsk} className="gm5-btn-red min-h-11 shrink-0 px-4 text-sm">
-            <Sparkles className="size-4" aria-hidden />
-            Tanya
-          </button>
-        ) : null}
-      </div>
-      {compact ? null : (
-        <button type="button" onClick={onAsk} className="gm5-btn-red mt-3 min-h-11 w-full text-sm">
-          <Sparkles className="size-4" aria-hidden />
-          Tanya AYA
-        </button>
-      )}
-    </section>
-  );
-}
-
 /** Bagian kategori yang sedang terlihat (scrollspy) untuk menyalakan item sidebar/navbar. */
 export function useActiveSection(ids: readonly string[]) {
   const [active, setActive] = useState<string | null>(null);
@@ -241,7 +239,6 @@ export function SidebarV5({
   onJump,
   onChip,
   onOpenList,
-  onRecommend,
   member,
   memberHref,
   registerHref,
@@ -260,8 +257,6 @@ export function SidebarV5({
   onJump: (id: string) => void;
   onChip: (chip: MenuChip) => void;
   onOpenList: () => void;
-  /** Buka AYA Assistant untuk rekomendasi. */
-  onRecommend?: () => void;
   member?: SidebarMember;
   memberHref: string;
   registerHref: string;
@@ -299,17 +294,12 @@ export function SidebarV5({
             ))}
           </div>
         ) : null}
-        {shortcuts.length || onRecommend ? <span className="my-1.5 h-px bg-white/10" aria-hidden /> : null}
+        {shortcuts.length ? <span className="my-1.5 h-px bg-white/10" aria-hidden /> : null}
         {shortcuts.map((chip) => (
           <button key={chip} type="button" className="gm5-side-item" aria-current={activeChip === chip ? "true" : undefined} onClick={() => onChip(chip)}>
             <ChipIcon chip={chip} /> {CHIP_LABEL[chip]}
           </button>
         ))}
-        {onRecommend ? (
-          <button type="button" className="gm5-side-item" onClick={onRecommend}>
-            <Sparkles className="size-4 text-[#f5c451]" aria-hidden /> <span className="flex-1">Rekomendasi AYA</span>
-          </button>
-        ) : null}
         <span className="my-1.5 h-px bg-white/10" aria-hidden />
         <button type="button" className="gm5-side-item" aria-current={activeChip === "favorite" ? "true" : undefined} onClick={() => onChip("favorite")}>
           <Heart className="size-5" aria-hidden /> <span className="flex-1">Favorit Saya</span>
@@ -385,7 +375,7 @@ export function BottomNavV5({
   onSelect,
   staff = false,
 }: {
-  /** Mode waiter (Pesankan): hanya Beranda, Menu, Daftar Pilihan (Favorit/Info tidak relevan). */
+  /** Mode waiter (Pesankan): hanya Beranda, Menu, Daftar Pilihan (Favorit/Bantuan tidak relevan). */
   staff?: boolean;
   active: BottomNavTab;
   listCount: number;
@@ -396,7 +386,7 @@ export function BottomNavV5({
     { tab: "menu", label: "Menu", icon: UtensilsCrossed },
     { tab: "favorite", label: "Favorit", icon: Heart },
     { tab: "list", label: "Daftar Pilihan", icon: ClipboardList },
-    { tab: "info", label: "Info", icon: Info },
+    { tab: "info", label: "Bantuan", icon: MessageCircle },
   ];
   const items = staff ? all.filter((entry) => entry.tab !== "favorite" && entry.tab !== "info") : all;
   return (
@@ -409,7 +399,6 @@ export function BottomNavV5({
             className="gm5-nav-item"
             aria-current={active === tab ? "true" : undefined}
             onClick={() => onSelect(tab)}
-            data-aya-anchor={tab === "list" ? "checkout" : undefined}
           >
             <span className="relative" data-gm5-list-target={tab === "list" ? "" : undefined}>
               <Icon className="size-[22px]" aria-hidden />

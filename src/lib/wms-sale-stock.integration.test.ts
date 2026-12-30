@@ -197,4 +197,40 @@ describe("Stok WMS sebagai catatan tunggal", () => {
     }
     expect(await wmsTotal("T-MILK")).toBeCloseTo(before - 360, 4);
   }, 60_000);
+
+  it("empat gelombang transaksi paralel dengan satu kiriman ulang per gelombang", async () => {
+    const { eq, inArray } = await import("drizzle-orm");
+    const db = t.getDb();
+    const { cashSessions, payments, orders } = t.schema;
+    const drawer = async () => (await db.select().from(cashSessions).where(eq(cashSessions.openedBy, KASIR)))[0];
+    const initial = await drawer();
+    await receive(2000);
+    const before = await wmsTotal("T-MILK");
+    const keys = Array.from({ length: 12 }, (_, i) => KASIR + ":burst-" + i);
+    const send = (key: string) => svc.createOrder({
+      orderType: "takeaway", paymentMethod: "Cash", cashReceived: 20000,
+      items: [{ itemId: "itm-coffee", variantId: "reg", qty: 1 }],
+    }, session(), { expectedShift: initial.id, requestKey: key });
+
+    const elapsed: number[] = [];
+    for (let i = 0; i < keys.length; i += 3) {
+      const start = Date.now();
+      const [a, b, c, retry] = await Promise.all([
+        send(keys[i]), send(keys[i + 1]), send(keys[i + 2]), send(keys[i]),
+      ]);
+      elapsed.push(Date.now() - start);
+      expect(retry.orderId).toBe(a.orderId);
+      expect(new Set([a.orderId, b.orderId, c.orderId]).size).toBe(3);
+    }
+    console.log("GARAGE_SAMPLE burst_ms", elapsed.join(","));
+    const sales = await db.select({ id: orders.id }).from(orders).where(inArray(orders.clientRequestKey, keys));
+    expect(sales).toHaveLength(12);
+    const ids = sales.map((row: { id: string }) => row.id);
+    const rows = await db.select().from(payments).where(inArray(payments.orderId, ids));
+    expect(rows).toHaveLength(12);
+    expect(new Set(rows.map((row: { orderId: string }) => row.orderId)).size).toBe(12);
+    for (const row of rows) expect(row).toMatchObject({ status: "captured", amount: 20000, cashSessionId: initial.id });
+    expect((await drawer()).expectedCash).toBe(initial.expectedCash + 240000);
+    expect(await wmsTotal("T-MILK")).toBeCloseTo(before - 1440, 4);
+  }, 60_000);
 });

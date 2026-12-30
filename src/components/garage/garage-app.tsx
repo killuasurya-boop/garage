@@ -1,6 +1,8 @@
 "use client";
 
+import { startBadgePolling } from "@/lib/badge-polling";
 import { createLatestRead } from "@/lib/latest-read";
+import { keepIfEqual } from "@/lib/stable-state";
 
 import "@/components/crystal/crystal.css";
 import {
@@ -415,6 +417,8 @@ function GarageWorkspace({
   const [data, setData] = useState<GarageBootstrapData | null>(null);
   const { issue, block, verify } = useStaffContextGuard(data?.me);
   const [bootstrapRead] = useState(createLatestRead);
+  const [inventoryRead] = useState(createLatestRead);
+  const [performanceRead] = useState(createLatestRead);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloading, setReloading] = useState(false);
   // Voice low-stock tracking — announce hanya saat SKU baru transition jadi "low",
@@ -540,14 +544,11 @@ function GarageWorkspace({
   useEffect(() => {
     if (!data?.me) return;
     if (!canAccessModuleAs(data.me, "approvals")) return;
-    let cancelled = false;
-    const load = async () => {
-      try {
-        const stats = await garageApi.get<{ pending: number }>(
-          "/api/approvals/stats",
-          { cache: "no-store" },
-        );
-        if (cancelled) return;
+    const intervalSec = Math.max(15, Number(data.settings?.approvalPollIntervalSec) || 60);
+    return startBadgePolling(
+      intervalSec * 1000,
+      signal => garageApi.get<{ pending: number }>("/api/approvals/stats", { cache: "no-store", signal }),
+      stats => {
         const nextCount = stats.pending ?? 0;
         const prev = lastPendingApprovalRef.current;
         setPendingApprovalCount(nextCount);
@@ -561,20 +562,8 @@ function GarageWorkspace({
           });
         }
         lastPendingApprovalRef.current = nextCount;
-      } catch {
-        /* silent fail, badge tetap stale */
-      }
-    };
-    void load();
-    // Interval dari Pengaturan → Notifikasi (default 60 dtk, min 15 dtk).
-    const intervalSec = Math.max(15, Number(data.settings?.approvalPollIntervalSec) || 60);
-    const id = window.setInterval(() => {
-      if (document.visibilityState !== "hidden") void load();
-    }, intervalSec * 1000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(id);
-    };
+      },
+    );
   }, [data?.me, data?.settings?.approvalPollIntervalSec]);
 
   // Badge counter kandidat "Baru" di menu Recruitment — polling 90s.
@@ -582,27 +571,17 @@ function GarageWorkspace({
   useEffect(() => {
     if (!data?.me) return;
     if (!canAccessModuleAs(data.me, "recruitment")) return;
-    let cancelled = false;
-    const loadRec = async () => {
-      try {
-        const res = await garageApi.get<{ stats: { byStatus: Record<string, number> } }>(
-          "/api/recruitment/candidates?status=Baru&pageSize=1",
-          { cache: "no-store" },
-        );
-        if (cancelled) return;
-        setNewRecruitmentCount(res.stats?.byStatus?.["Baru"] ?? 0);
-      } catch {
-        /* silent fail */
-      }
-    };
-    void loadRec();
-    const id = window.setInterval(loadRec, 90_000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(id);
-    };
+    return startBadgePolling(
+      90_000,
+      signal => garageApi.get<{ stats: { byStatus: Record<string, number> } }>(
+        "/api/recruitment/candidates?status=Baru&pageSize=1",
+        { cache: "no-store", signal },
+      ),
+      res => setNewRecruitmentCount(res.stats?.byStatus?.["Baru"] ?? 0),
+    );
   }, [data?.me]);
 
+  const currentProfile = data?.me;
   const loadBootstrap = useCallback(async () => {
     const request = bootstrapRead.start();
     setReloading(true);
@@ -614,7 +593,7 @@ function GarageWorkspace({
       });
       if (!request.current()) return;
       if (nextData?.me?.user?.id !== userId || !nextData.me.outlet?.id ||
-          (data?.me && !matchesContext(nextData.me, data.me))) {
+          (currentProfile && !matchesContext(nextData.me, currentProfile))) {
         block({ message: "Konteks staf berubah. Muat ulang untuk melanjutkan.", target: location.pathname === "/pos" ? "/pos" : "/os" });
         return;
       }
@@ -633,7 +612,7 @@ function GarageWorkspace({
       if (request.current()) setReloading(false);
       request.finish();
     }
-  }, [block, bootstrapRead, data?.me, userId]);
+  }, [block, bootstrapRead, currentProfile, userId]);
 
   // Snapshot tiket untuk modul lain (dashboard, notifikasi). Production Hub
   // mem-poll papannya sendiri via /api/production.
@@ -703,40 +682,49 @@ function GarageWorkspace({
       return;
     }
 
+    // Perubahan stok eksplisit boleh mengganti pembacaan sebelum transaksi.
+    const request = inventoryRead.start(30_000);
     try {
       const inventoryItems = await garageApi.get<InventoryItem[]>("/api/inventory", {
-        cache: "no-store",
+        cache: "no-store", signal: request.signal,
       });
-      setData((current) => (current ? { ...current, inventoryItems } : current));
+      if (!request.current()) return;
+      setData(current => {
+        if (!current || keepIfEqual(current.inventoryItems, inventoryItems) === current.inventoryItems) return current;
+        return { ...current, inventoryItems };
+      });
     } catch {
       // Inventory polling is best-effort; existing dashboard data stays usable.
+    } finally {
+      request.finish();
     }
-  }, [currentRole]);
+  }, [currentRole, inventoryRead]);
 
   const loadKitchenPerformance = useCallback(
     async (options: { silent?: boolean } = {}) => {
-      if (!options.silent) {
-        setKitchenPerformanceLoading(true);
-      }
+      if (options.silent && performanceRead.pending()) return;
+      const request = performanceRead.start(30_000);
+      setKitchenPerformanceLoading(!options.silent);
       setKitchenPerformanceError(null);
 
       try {
         const performance = await garageApi.get<KitchenPerformanceData>(
           "/api/kitchen/performance?range=month",
-          { cache: "no-store" },
+          { cache: "no-store", signal: request.signal },
         );
-        setKitchenPerformance(performance);
+        if (!request.current()) return;
+        setKitchenPerformance(previous => keepIfEqual(previous, performance));
       } catch (error) {
+        if (!request.current()) return;
         setKitchenPerformanceError(
           error instanceof Error ? error.message : "Analisa karyawan gagal dimuat.",
         );
       } finally {
-        if (!options.silent) {
-          setKitchenPerformanceLoading(false);
-        }
+        if (request.current()) setKitchenPerformanceLoading(false);
+        request.finish();
       }
     },
-    [],
+    [performanceRead],
   );
 
   const canSeeKitchenPerformance = data
@@ -817,7 +805,7 @@ function GarageWorkspace({
 
     const tick = () => {
       if (typeof document !== "undefined" && document.hidden) return;
-      void loadInventoryForNotifications();
+      if (!inventoryRead.pending()) void loadInventoryForNotifications();
     };
 
     const timeoutId = window.setTimeout(tick, 0);
@@ -833,8 +821,9 @@ function GarageWorkspace({
       window.clearTimeout(timeoutId);
       window.clearInterval(intervalId);
       document.removeEventListener("visibilitychange", onVisible);
+      inventoryRead.cancel();
     };
-  }, [currentRole, loadInventoryForNotifications]);
+  }, [currentRole, loadInventoryForNotifications, inventoryRead, data?.me.user.id, data?.me.outlet.id]);
 
   const osThemeVars = useMemo(
     () =>
@@ -867,8 +856,9 @@ function GarageWorkspace({
       window.clearTimeout(timeoutId);
       window.clearInterval(intervalId);
       document.removeEventListener("visibilitychange", onVisible);
+      performanceRead.cancel();
     };
-  }, [activeModule, canSeeKitchenPerformance, loadKitchenPerformance]);
+  }, [activeModule, canSeeKitchenPerformance, loadKitchenPerformance, performanceRead, data?.me.user.id, data?.me.outlet.id]);
 
   async function handleSignOut() {
     if (signOutInFlight.current) {
@@ -929,6 +919,31 @@ function GarageWorkspace({
     }
   }
 
+  function handleModuleChange(module: ModuleId) {
+    if (!data?.me || !canAccessModuleAs(data.me, module)) {
+      return;
+    }
+
+    if (module !== activeModule) {
+      if (posGuard.current?.() === false) return;
+      if (module === "inventory" || module === "partners") {
+        window.location.assign(module === "inventory" ? "/warehouse" : "/partners?tab=manage");
+        return;
+      }
+      if (data?.me.role !== "Kasir") {
+        navigation.push(module, mainRef.current?.scrollTop ?? 0);
+        restoreTop.current = 0;
+      }
+      setActiveModule(module);
+    }
+    setMobileOpen(false);
+  }
+
+  const handleModuleChangeRef = useRef(handleModuleChange);
+  useEffect(() => {
+    handleModuleChangeRef.current = handleModuleChange;
+  });
+
   // Klik notifikasi (pusat notifikasi / web push) → buka modul tujuan; tanda
   // tambahan (qr=1 / chat=1) diteruskan ke POS lewat event window.
   useEffect(() => {
@@ -968,31 +983,7 @@ function GarageWorkspace({
     return () => window.removeEventListener("garage:navigate", onNavigate);
   }, [data?.me]);
 
-  function handleModuleChange(module: ModuleId) {
-    if (!data?.me || !canAccessModuleAs(data.me, module)) {
-      return;
-    }
-
-    if (module !== activeModule) {
-      if (posGuard.current?.() === false) return;
-      if (module === "inventory" || module === "partners") {
-        window.location.assign(module === "inventory" ? "/warehouse" : "/partners?tab=manage");
-        return;
-      }
-      if (data?.me.role !== "Kasir") {
-        navigation.push(module, mainRef.current?.scrollTop ?? 0);
-        restoreTop.current = 0;
-      }
-      setActiveModule(module);
-    }
-    setMobileOpen(false);
-  }
-
   // Aya (pet pengingat) meminta pindah modul tanpa muat ulang halaman.
-  const handleModuleChangeRef = useRef(handleModuleChange);
-  useEffect(() => {
-    handleModuleChangeRef.current = handleModuleChange;
-  });
   useEffect(() => {
     const onNavigate = (event: Event) => {
       const target = (event as CustomEvent<{ module?: ModuleId }>).detail?.module;

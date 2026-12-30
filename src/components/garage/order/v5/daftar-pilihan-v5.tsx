@@ -12,15 +12,16 @@ import QRCode from "qrcode";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { MenuItem } from "@/lib/garage-api-types";
 
-import { MenuPhoto } from "../menu-card";
+import { VariantPhoto } from "../menu-card";
 import { rupiah, variantPrice } from "../order-ui";
+import { displayVariantLabel } from "./menu-v5-model";
 
 export type DaftarLine = { key: string; item: MenuItem; variant: MenuItem["variants"][number]; qty: number; note: string };
 
 const PLAIN_VARIANT = /^(regular|reguler|biasa|default|all)$/i;
 
 function variantText(line: DaftarLine) {
-  return line.item.variants.length > 1 || !PLAIN_VARIANT.test(line.variant.label) ? line.variant.label : "";
+  return line.item.variants.length > 1 || !PLAIN_VARIANT.test(line.variant.label) ? displayVariantLabel(line.variant.label) : "";
 }
 
 export function DaftarListV5({
@@ -50,7 +51,7 @@ export function DaftarListV5({
         return (
           <li key={line.key} className="flex items-center gap-3 py-3">
             <button type="button" onClick={() => onEdit(line)} className={`gm5-card-photo relative shrink-0 cursor-pointer overflow-hidden rounded-xl ${compact ? "size-12" : "size-14"}`} aria-label={`Ubah ${line.item.name}`}>
-              <MenuPhoto item={line.item} hideLabel iconClassName="size-6" />
+              <VariantPhoto item={line.item} variantId={line.variant.id} hideLabel iconClassName="size-6" />
             </button>
             <div className="min-w-0 flex-1">
               <button type="button" onClick={() => onEdit(line)} className="block w-full cursor-pointer text-left">

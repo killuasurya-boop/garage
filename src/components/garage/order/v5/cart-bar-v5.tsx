@@ -6,12 +6,14 @@
 const rupiah = new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 });
 
 export function CartBarV5({
+  confirmation,
   count,
   total,
   label,
   bottom,
   onOpen,
 }: {
+  confirmation?: string;
   count: number;
   total: number;
   label: string;
@@ -22,16 +24,20 @@ export function CartBarV5({
   if (count <= 0) return null;
   return (
     <div className="fixed inset-x-0 z-40 px-3 lg:hidden" style={{ bottom }} data-testid="cart-bar">
-      <button type="button" className="gm5-cart-bar" data-aya-anchor="checkout" onClick={onOpen} aria-label={`${label}, ${count} item, ${rupiah.format(total)}`}>
+      <button type="button" className="gm5-cart-bar" onClick={onOpen} aria-label={`${label}, ${count} item, ${rupiah.format(total)}`}>
         <span className="gm5-cart-bar-count" aria-hidden>
-          {count}
+          {count} item
         </span>
-        <span className="flex-1 text-left text-base font-bold">{label}</span>
-        <span className="font-mono text-[17px] font-extrabold tabular-nums">{rupiah.format(total)}</span>
+        <span className="min-w-0 flex-1 text-left text-sm font-bold leading-tight min-[380px]:text-base">
+          {label}
+          {confirmation && <span className="block truncate text-xs font-medium">✓ {confirmation}</span>}
+        </span>
+        <span className="shrink-0 font-mono text-sm font-extrabold tabular-nums min-[380px]:text-[17px]">{rupiah.format(total)}</span>
       </button>
+      <span className="sr-only" role="status">{confirmation && `${confirmation} ditambahkan. ${count} item, ${rupiah.format(total)}`}</span>
     </div>
   );
 }
 
-/** Tinggi bilah + celah (px) — dipakai jalur AYA & ruang bawah halaman. */
+/** Tinggi bilah + celah (px) — untuk ruang bawah halaman. */
 export const CART_BAR_SPACE = 68;

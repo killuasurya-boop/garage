@@ -55,10 +55,10 @@ test("Tanpa kode meja: menu → checkout (nama, meja, catatan, DANA) → WhatsAp
     expect(visibleRows).toBeGreaterThanOrEqual(3);
   }
   await add.click();
-  // HP: bilah "Lihat pesanan" langsung ke checkout. Desktop: tombol Checkout di panel Daftar Pilihan.
+  // HP: bilah "Checkout" langsung ke checkout. Desktop: tombol Checkout di panel Daftar Pilihan.
   const cartBar = page.getByTestId("cart-bar");
   if (await cartBar.isVisible().catch(() => false)) {
-    await expect(cartBar).toContainText("Lihat pesanan");
+    await expect(cartBar).toContainText("Checkout");
     await cartBar.getByRole("button").click();
   } else {
     await page.getByRole("button", { name: /Checkout/ }).filter({ visible: true }).last().click();
@@ -86,10 +86,10 @@ test("Tanpa kode meja: menu → checkout (nama, meja, catatan, DANA) → WhatsAp
   await expect(methods.getByRole("radio", { name: /QRIS/ })).toBeVisible();
   await expect(methods.getByRole("radio", { name: /Transfer bank/ })).toBeVisible();
   await expect(methods.getByRole("radio", { name: /Tunai/ })).toHaveCount(0);
-  // Pembayaran wajib dipilih tamu sendiri: belum ada yang terpilih → tombol kirim nonaktif dengan alasan jelas.
+  // Pembayaran wajib dipilih tamu sendiri: belum ada yang terpilih → tombol kirim belum tampil dengan alasan jelas.
   await expect(methods.getByRole("radio", { checked: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Kirim pesanan" })).toBeDisabled();
-  await expect(page.getByText("Pilih cara bayar dulu (QRIS, Transfer bank, atau DANA).")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Kirim pesanan" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Pilih cara bayar", exact: true })).toBeVisible();
   await methods.getByRole("radio", { name: /DANA/ }).click();
   await expect(page.getByTestId("ewallet-account-card")).toContainText("DANA");
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
@@ -98,6 +98,12 @@ test("Tanpa kode meja: menu → checkout (nama, meja, catatan, DANA) → WhatsAp
   await page.getByRole("button", { name: "Kirim pesanan" }).click();
   // Layar hasil: tujuan bayar DANA + tombol WhatsApp dengan pesan berisi nama, meja, item, catatan, total.
   await expect(page.getByTestId("pay-to-card")).toContainText("DANA", { timeout: 60_000 });
+  // Hanya kunci produk + varian dan jumlah. Riwayat tidak muncul saat pesanan masih aktif.
+  const repeatKey = "garage:reorder:v1:main:guest";
+  const saved = await page.evaluate((key) => localStorage.getItem(key), repeatKey);
+  expect(saved).toBeTruthy();
+  expect(Object.values(JSON.parse(saved!))).toEqual([1]);
+  await expect(page.getByTestId("reorder")).toHaveCount(0);
   const wa = page.getByTestId("garage-wa-notice");
   await expect(wa).toContainText("Kirim bukti ke WhatsApp");
   const text = decodeURIComponent(((await wa.getAttribute("href")) ?? "").split("text=")[1] ?? "");
@@ -118,5 +124,14 @@ test("Tanpa kode meja: menu → checkout (nama, meja, catatan, DANA) → WhatsAp
   if (process.env.V3_SHOTS) {
     await page.getByTestId("pay-to-card").locator("xpath=ancestor::section[1]").screenshot({ path: `${process.env.V3_SHOTS}/result-dana.png` });
   }
+  // Simulasi kunjungan baru setelah pelacakan selesai di perangkat uji.
+  await page.evaluate(() => localStorage.removeItem("garage:trackedOrder"));
+  await page.goto("/order");
+  await page.getByTestId("order-type-takeaway").click();
+  const repeat = page.getByTestId("reorder");
+  await repeat.locator("summary").click();
+  await repeat.getByRole("button", { name: "Hapus riwayat" }).click();
+  await expect(repeat).toHaveCount(0);
+  expect(await page.evaluate((key) => localStorage.getItem(key), repeatKey)).toBeNull();
   assertNoErrors();
 });

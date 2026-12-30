@@ -41,7 +41,7 @@ export function AyaGreeting({
   /** Buka panel chat AYA Assistant. */
   onChat?: () => void;
   onClose: () => void;
-  onHide: () => void;
+  onHide?: () => void;
 }) {
   const [salam, setSalam] = useState("Halo");
   useEffect(() => {
@@ -66,7 +66,7 @@ export function AyaGreeting({
         <button
           type="button"
           onClick={onClose}
-          className="-mr-1 -mt-1 flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md text-garage-dim transition-colors hover:bg-garage-bg-3 hover:text-white"
+          className="-mr-1 -mt-1 flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-garage-dim transition-colors hover:bg-garage-bg-3 hover:text-white"
           aria-label={`Tutup sapaan ${AYA_NAME}`}
         >
           <X className="size-4" aria-hidden />
@@ -80,7 +80,7 @@ export function AyaGreeting({
           <button
             type="button"
             onClick={act(onChat)}
-            className="garage-press flex h-10 cursor-pointer items-center gap-1.5 rounded-md bg-garage-red px-3 text-sm font-bold text-white transition-colors hover:bg-garage-red-bright"
+            className="garage-press flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md bg-garage-red px-3 text-sm font-bold text-white transition-colors hover:bg-garage-red-bright"
           >
             <MessageCircle className="size-4" aria-hidden />
             Tanya {AYA_NAME}
@@ -90,7 +90,7 @@ export function AyaGreeting({
           <button
             type="button"
             onClick={onStartGuide}
-            className="garage-press flex h-10 cursor-pointer items-center gap-1.5 rounded-md border border-garage-amber/60 px-3 text-sm font-bold text-white transition-colors hover:bg-garage-bg-3"
+            className="garage-press flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border border-garage-amber/60 px-3 text-sm font-bold text-white transition-colors hover:bg-garage-bg-3"
           >
             <Hand className="size-4" aria-hidden />
             Cara pesan
@@ -100,7 +100,7 @@ export function AyaGreeting({
           <button
             type="button"
             onClick={act(onShowHero)}
-            className="garage-press flex h-10 cursor-pointer items-center gap-1.5 rounded-md bg-garage-red px-3 text-sm font-bold text-white transition-colors hover:bg-garage-red-bright"
+            className="garage-press flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md bg-garage-red px-3 text-sm font-bold text-white transition-colors hover:bg-garage-red-bright"
           >
             <Sparkles className="size-4" aria-hidden />
             Lihat {heroLabel}
@@ -109,7 +109,7 @@ export function AyaGreeting({
         <button
           type="button"
           onClick={act(onFocusSearch)}
-          className="garage-press flex h-10 cursor-pointer items-center gap-1.5 rounded-md border border-garage-line-2 px-3 text-sm font-bold text-white transition-colors hover:bg-garage-bg-3"
+          className="garage-press flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border border-garage-line-2 px-3 text-sm font-bold text-white transition-colors hover:bg-garage-bg-3"
         >
           <Search className="size-4" aria-hidden />
           Cari menu
@@ -118,20 +118,22 @@ export function AyaGreeting({
           <button
             type="button"
             onClick={act(onHelp)}
-            className="garage-press flex h-10 cursor-pointer items-center gap-1.5 rounded-md border border-garage-line-2 px-3 text-sm font-bold text-white transition-colors hover:bg-garage-bg-3"
+            className="garage-press flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border border-garage-line-2 px-3 text-sm font-bold text-white transition-colors hover:bg-garage-bg-3"
           >
             <HandHelping className="size-4" aria-hidden />
             Panggil staf
           </button>
         ) : null}
       </div>
-      <button
-        type="button"
-        onClick={onHide}
-        className="mt-2 cursor-pointer text-xs font-semibold text-garage-mute underline-offset-2 hover:text-white hover:underline"
-      >
-        Sembunyikan {AYA_NAME} untuk sesi ini
-      </button>
+      {onHide ? (
+        <button
+          type="button"
+          onClick={onHide}
+          className="mt-2 cursor-pointer text-xs font-semibold text-garage-mute underline-offset-2 hover:text-white hover:underline"
+        >
+          Sembunyikan {AYA_NAME} untuk sesi ini
+        </button>
+      ) : null}
     </div>
   );
 }

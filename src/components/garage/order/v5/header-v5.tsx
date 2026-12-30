@@ -1,17 +1,16 @@
 "use client";
 
 // Header Menu V5 (layout referensi): HP = menu (laci) · logo tengah · cari · login (meja tampil di kartu tipe pesanan);
-// desktop = logo · "Digital Menu" · navigasi Beranda/Menu/Pilihan/Promo/Tentang · tombol cari · suara AYA · meja · login.
+// desktop = logo · "Digital Menu" · navigasi Beranda/Menu/Pilihan/Promo/Tentang · tombol cari · meja · login.
 // Navbar lengkap (papan desktop): Menu ▾ berisi kategori, Rekomendasi, Promo (hanya bila ada), pintasan cari "/" atau
-// Ctrl/⌘K, tombol AYA (buka asisten), lonceng = status pesanan & chat kasir (hanya bila ada pesanan/chat).
+// Ctrl/⌘K, lonceng = status pesanan & chat kasir (hanya bila ada pesanan/chat).
 // Scan QR tidak dipasang: pelanggan memindai QR meja dengan kamera HP, tidak ada fungsi scan di dalam menu.
 import { useEffect, type ReactNode } from "react";
 import Image from "next/image";
 import { GARAGE_BRAND_ASSETS } from "@/lib/garage-brand-assets";
 import Link from "next/link";
-import { ArrowLeft, AudioLines, Bell, ChevronDown, Clock, LogIn, Menu as MenuIcon, Search, UserRound } from "lucide-react";
+import { ArrowLeft, Bell, ChevronDown, Clock, LogIn, Menu as MenuIcon, Search, UserRound } from "lucide-react";
 
-import { AyaSoundToggle } from "@/components/garage/aya/aya-sound-toggle";
 import { WifiJoinButton } from "@/components/garage/wifi/wifi-join-button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
@@ -40,7 +39,6 @@ export function HeaderV5({
   nav,
   onOpenDrawer,
   onSearch,
-  onAya,
   notice,
   info,
   onTable,
@@ -50,8 +48,6 @@ export function HeaderV5({
   titleLevel?: 1 | 2;
   /** Mode Daftar Pilihan: ketuk chip meja = buka pemilih meja (info saja). */
   onTable?: () => void;
-  /** Buka AYA Assistant. */
-  onAya?: () => void;
   /** Lonceng: status pesanan / chat kasir; kosong = lonceng tidak tampil. */
   notice?: HeaderNotice | null;
   /** Info singkat (mis. perkiraan waktu siap) di bawah header. */
@@ -187,13 +183,7 @@ export function HeaderV5({
               {notice.count ? <span className="gm5-count gm5-pulse absolute -right-1 -top-1" key={notice.count}>{notice.count > 9 ? "9+" : notice.count}</span> : null}
             </button>
           ) : null}
-          {onAya ? (
-            <button type="button" className="gm5-icon-btn hidden text-[var(--menu-red-bright)] lg:inline-flex" aria-label="Tanya AYA" onClick={onAya}>
-              <AudioLines className="size-[22px]" aria-hidden />
-            </button>
-          ) : null}
           {staff ? null : <WifiJoinButton />}
-          {staff ? null : <span className="hidden 2xl:inline-flex"><AyaSoundToggle audience="customer" /></span>}
           <span className="hidden sm:inline-flex">{tableChip}</span>
           {account}
         </div>

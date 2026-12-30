@@ -6,6 +6,7 @@ import type { MenuItem } from "@/lib/garage-api-types";
 
 import { MENU_GRID_CLASS, MenuCard } from "./menu-card";
 import { categoryIcon, itemCartQty } from "./order-ui";
+import { availableFirst } from "./v5/menu-v5-model";
 
 export type MenuGroup = {
   category: string;
@@ -16,14 +17,17 @@ export type MenuGroup = {
 // Kategori → sub-seksi (field `section`), urutan mengikuti data menu dari server.
 export function buildMenuGroups(items: MenuItem[]): MenuGroup[] {
   const groups = new Map<string, Map<string, MenuItem[]>>();
-  for (const item of items) {
-    const sections = groups.get(item.category) ?? new Map<string, MenuItem[]>();
+  // Kelompok terpisah agar produk mitra di kategori campuran tetap berada di bawah.
+  const ordered = [...items.filter((item) => !item.partner), ...items.filter((item) => item.partner)];
+  for (const item of ordered) {
+    const category = item.partner ? `Mitra · ${item.category}` : item.category;
+    const sections = groups.get(category) ?? new Map<string, MenuItem[]>();
     const sectionName = item.section?.trim() || item.category;
     sections.set(sectionName, [...(sections.get(sectionName) ?? []), item]);
-    groups.set(item.category, sections);
+    groups.set(category, sections);
   }
   return Array.from(groups, ([category, sections]) => {
-    const list = Array.from(sections, ([name, sectionItems]) => ({ name, items: sectionItems }));
+    const list = Array.from(sections, ([name, sectionItems]) => ({ name, items: sectionItems.sort(availableFirst) }));
     return { category, count: list.reduce((sum, s) => sum + s.items.length, 0), sections: list };
   });
 }
@@ -63,7 +67,7 @@ export function MenuSectionList({
             key={group.category}
             id={categorySectionId(group.category)}
             data-order-section={group.category}
-            className="scroll-mt-[124px] pt-7"
+            className={v5 ? "scroll-mt-[124px] pt-5" : "scroll-mt-[124px] pt-7"}
           >
             <div className={`flex items-center gap-2.5 pb-2.5 ${v5 ? "" : "border-b border-garage-line"}`}>
               {v5 ? null : categoryIcon(group.category, "size-5 text-garage-amber")}
@@ -82,11 +86,11 @@ export function MenuSectionList({
             ).map((section) => (
               <div key={section.name} role="group" aria-label={showSubheads ? section.name : undefined}>
                 {showSubheads ? (
-                  <p aria-hidden className="mb-2.5 mt-5 text-[13px] font-semibold uppercase tracking-wider text-garage-dim">
+                  <p aria-hidden className="mt-3 text-[13px] font-semibold uppercase tracking-wider text-garage-dim">
                     {section.name}
                   </p>
                 ) : null}
-                <div className={`${gridClassName} ${showSubheads ? "" : "mt-4"}`}>
+                <div className={`${gridClassName} ${showSubheads || v5 ? "" : "mt-4"}`}>
                   {section.items.map((item, index) => renderItem ? renderItem(item, index) : (
                     <MenuCard
                       key={item.id}

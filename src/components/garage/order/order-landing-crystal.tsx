@@ -2,7 +2,7 @@
 
 // Crystal V5 — landing /order (papan 02 + 04): pilih cara pesan. Alur tetap: onChoose(dine-in|takeaway|delivery)
 // sama seperti OrderTypeChooser lama (self-order dipertahankan). Data unggulan = item menu asli (foto & harga nyata).
-import { ArrowRight, Bike, Gem, Lock, MessageCircle, ShoppingBag, Timer, UtensilsCrossed, BookOpen } from "lucide-react";
+import { ArrowRight, Bike, Gem, Lock, ShoppingBag, Timer, UtensilsCrossed, BookOpen } from "lucide-react";
 import Image from "next/image";
 
 import { CrystalCard, LaserBorder } from "@/components/crystal/crystal";
@@ -21,7 +21,6 @@ export function OrderLandingCrystal({
   featuredLabel = "Unggulan",
   memberHref,
   memberName,
-  onAskAya,
 }: {
   deliveryEnabled: boolean;
   deliveryNote?: string | null;
@@ -30,7 +29,6 @@ export function OrderLandingCrystal({
   featuredLabel?: string;
   memberHref?: string;
   memberName?: string | null;
-  onAskAya?: () => void;
 }) {
   const services: Array<{
     value: Choice;
@@ -40,8 +38,8 @@ export function OrderLandingCrystal({
     disabled: boolean;
     tone: "red" | "amber" | "steel";
   }> = [
-    { value: "dine-in", icon: UtensilsCrossed, title: "Makan di Tempat", hint: "Pilih menu, lalu pilih meja saat checkout.", disabled: false, tone: "red" },
-    { value: "takeaway", icon: ShoppingBag, title: "Take Away", hint: "Pesan sekarang, ambil di kasir. Bayar dulu.", disabled: false, tone: "amber" },
+    { value: "dine-in", icon: UtensilsCrossed, title: "Makan di Tempat", hint: "Pilih meja saat checkout.", disabled: false, tone: "red" },
+    { value: "takeaway", icon: ShoppingBag, title: "Take Away", hint: "Bayar dulu, ambil di kasir.", disabled: false, tone: "amber" },
     {
       value: "delivery",
       icon: Bike,
@@ -74,20 +72,18 @@ export function OrderLandingCrystal({
         {/* Hero */}
         <section className="relative mt-2 grid items-center gap-2 md:grid-cols-[1.1fr_0.9fr] md:gap-6">
           <div className="gc-reveal relative z-[1] max-w-xl">
-            <p className="gc-eyebrow flex items-center gap-3">
+            <p className="gc-eyebrow hidden md:flex items-center gap-3">
               Order di Garage Coffee <span className="h-px w-10 bg-[var(--gc-laser)]" aria-hidden />
             </p>
             {/* h2: dialog di atas halaman menu yang sudah punya h1 (satu h1 per halaman). */}
-            <h2 id="order-landing-title" className="gc-display mt-3 text-[clamp(2.4rem,9vw,4.4rem)]">
-              Mau pesan
-              <br />
-              untuk <span className="gc-accent">apa?</span>
+            <h2 id="order-landing-title" className="gc-display text-[clamp(1.55rem,7vw,2.4rem)] md:mt-3 md:text-[clamp(2.4rem,6vw,4.4rem)]">
+              Pilih cara <span className="gc-accent">pesan</span>
             </h2>
-            <p className="mt-3 max-w-md text-[15px] leading-6 text-[var(--gc-text-2)]">
-              Pilih cara menikmati Garage Coffee yang paling sesuai dengan kebutuhanmu.
+            <p className="mt-1 max-w-md text-sm md:mt-3 md:text-[15px] leading-6 text-[var(--gc-text-2)]">
+              Pilih layanan untuk melihat menu.
             </p>
           </div>
-          <div className="relative mx-auto mt-5 w-full max-w-[420px] md:mt-0" aria-hidden>
+          <div className="relative mx-auto mt-1 w-full max-w-[420px] md:mt-0" aria-hidden>
             <div className="absolute inset-x-6 bottom-2 h-16 rounded-full bg-[radial-gradient(closest-side,rgb(255_38_56/0.45),transparent)] blur-xl" />
             <div className="gc-float relative overflow-hidden rounded-[28px] border border-white/10 shadow-[0_30px_60px_rgb(0_0_0/0.6)]">
               <Image
@@ -97,7 +93,7 @@ export function OrderLandingCrystal({
                 height={538}
                 priority
                 sizes="(min-width: 768px) 420px, 90vw"
-                className="aspect-[16/10] h-auto w-full object-cover object-[50%_35%] md:aspect-auto"
+                className="aspect-[3/1] h-auto w-full object-cover object-[50%_35%] md:aspect-auto"
               />
               <div className="absolute inset-0 bg-[linear-gradient(180deg,transparent_55%,rgb(8_9_11/0.85))]" />
               <LaserBorder radius={28} />
@@ -106,7 +102,7 @@ export function OrderLandingCrystal({
         </section>
 
         {/* Keunggulan singkat */}
-        <ul className="mt-5 grid grid-cols-3 gap-2 text-[12.5px] font-semibold text-[var(--gc-text-2)] sm:max-w-xl">
+        <ul className="mt-5 hidden md:grid grid-cols-3 gap-2 text-[12.5px] font-semibold text-[var(--gc-text-2)] sm:max-w-xl">
           {[
             { icon: Timer, label: "Cepat & praktis" },
             { icon: BookOpen, label: "Menu lengkap" },
@@ -120,7 +116,7 @@ export function OrderLandingCrystal({
         </ul>
 
         {/* Pilihan layanan */}
-        <section aria-label="Pilih cara pesan" className="mt-6 grid gap-3 md:grid-cols-3">
+        <section aria-label="Pilih cara pesan" className="mt-4 grid gap-3 md:mt-6 md:grid-cols-3">
           {services.map((option, index) => {
             const Icon = option.icon;
             return (
@@ -130,14 +126,14 @@ export function OrderLandingCrystal({
                 disabled={option.disabled}
                 onClick={() => onChoose(option.value)}
                 data-testid={`order-type-${option.value}`}
-                className="gc-glass gc-reveal flex min-h-[104px] w-full items-center gap-4 p-4 text-left disabled:cursor-not-allowed"
+                className="gc-glass gc-reveal flex min-h-[84px] w-full items-center gap-3 p-3 md:min-h-[104px] md:gap-4 md:p-4 text-left disabled:cursor-not-allowed"
                 data-interactive="true"
                 data-variant={option.disabled ? "disabled" : option.tone === "red" ? "active" : "elevated"}
                 aria-disabled={option.disabled || undefined}
                 style={{ animationDelay: `${80 + index * 70}ms` }}
               >
                 <span
-                  className="grid size-14 shrink-0 place-items-center rounded-2xl border border-white/12"
+                  className="grid size-11 md:size-14 shrink-0 place-items-center rounded-2xl border border-white/12"
                   style={{
                     background:
                       option.tone === "red"
@@ -151,7 +147,7 @@ export function OrderLandingCrystal({
                   <Icon className="size-7 text-white" />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[19px] font-extrabold leading-tight text-white">{option.title}</span>
+                  <span className="block text-base md:text-[19px] font-extrabold leading-tight text-white">{option.title}</span>
                   <span className="mt-1 block text-sm leading-5 text-[var(--gc-text-2)]">{option.hint}</span>
                 </span>
                 <span
@@ -172,7 +168,6 @@ export function OrderLandingCrystal({
               <h2 className="gc-display text-xl">
                 Menu <span className="gc-accent">{featuredLabel}</span>
               </h2>
-              <span className="text-xs font-semibold text-[var(--gc-text-2)]">Pilih cara pesan untuk mulai</span>
             </div>
             <ul className="gc-scroll mt-3 flex snap-x gap-3 overflow-x-auto pb-2">
               {featured.slice(0, 8).map((item) => (
@@ -194,8 +189,8 @@ export function OrderLandingCrystal({
           </section>
         ) : null}
 
-        {/* Member + AYA */}
-        <section className="mt-5 grid gap-3 md:grid-cols-2">
+        {/* Member */}
+        <section className="mt-5 grid gap-3">
           {memberHref ? (
             <a
               href={memberHref}
@@ -216,25 +211,6 @@ export function OrderLandingCrystal({
               </span>
               <ArrowRight className="size-5 shrink-0 text-white" aria-hidden />
             </a>
-          ) : null}
-          {onAskAya ? (
-            <button
-              type="button"
-              onClick={onAskAya}
-              className="gc-glass flex min-h-[96px] items-center gap-4 p-4 text-left"
-              data-interactive="true"
-              data-variant="elevated"
-            >
-              <Image src="/garage-brand/aya/v5/aya-guiding.svg" alt="" width={64} height={64} className="size-16 shrink-0 object-contain" />
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm text-[var(--gc-text-2)]">Butuh bantuan?</span>
-                <span className="block text-xl font-extrabold italic leading-tight text-white">
-                  Tanya <span className="gc-accent">AYA</span>
-                </span>
-                <span className="block text-xs text-[var(--gc-text-2)]">Asisten Garage Coffee</span>
-              </span>
-              <MessageCircle className="size-6 shrink-0 text-[var(--gc-laser-bright)]" aria-hidden />
-            </button>
           ) : null}
         </section>
       </div>

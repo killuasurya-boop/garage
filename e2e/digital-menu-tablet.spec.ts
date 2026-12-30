@@ -9,7 +9,6 @@ test("Menu digital di tablet 768: QR umum, Makan di Tempat, langsung ke menu tan
   const assertNoErrors = failOnPageErrors(page);
   await page.setViewportSize({ width: 768, height: 1024 });
   await page.goto("/order?source=qr");
-  await page.getByTestId("welcome-start").click({ timeout: 90_000 });
   await expect(page.getByTestId("order-landing")).toBeVisible({ timeout: 30_000 });
   const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(await noOverflow()).toBeLessThanOrEqual(1);
@@ -25,7 +24,6 @@ test("Menu digital di tablet 768: QR umum, Makan di Tempat, langsung ke menu tan
 test("Navigasi menu setelah mencari dan menambah pesanan @mobile", async ({ page }, info) => {
   const assertNoErrors = failOnPageErrors(page);
   await page.goto("/order?source=qr");
-  await page.getByTestId("welcome-start").click({ timeout: 90_000 });
   await page.getByTestId("order-type-takeaway").click();
   const search = page.getByRole("searchbox", { name: "Cari menu", exact: true });
   await page.getByRole("button", { name: "Semua kategori", exact: true }).click();
@@ -58,7 +56,6 @@ test("Pelanggan bisa memilih varian dan meninjau pesanan tanpa mengirim @mobile"
   // Simulasi jam buka saja. Jangan kirim transaksi atau ubah status kasir.
   await page.route("**/api/customer/ordering-status*", (route) => route.fulfill({ json: { data: { open: true } } }));
   await page.goto("/order?source=qr");
-  await page.getByTestId("welcome-start").click({ timeout: 90_000 });
   await page.getByTestId("order-type-takeaway").click();
   const search = page.getByRole("searchbox", { name: "Cari menu", exact: true });
   await search.fill("kuah indomie");
@@ -113,7 +110,6 @@ test("Pelanggan bisa memilih varian dan meninjau pesanan tanpa mengirim @mobile"
 test("Kata panas memilih varian awal tanpa langsung menambah pesanan @mobile", async ({ page }) => {
   const assertNoErrors = failOnPageErrors(page);
   await page.goto("/order?source=qr");
-  await page.getByTestId("welcome-start").click({ timeout: 90_000 });
   await page.getByTestId("order-type-takeaway").click();
   await page.getByRole("searchbox", { name: "Cari menu", exact: true }).fill("gula aren panas");
   const product = page.locator("article").filter({ has: page.getByRole("heading", { name: "Gula Aren", exact: true }) });
@@ -142,7 +138,6 @@ test("Saran pendamping opsional memakai harga katalog dan bisa dibatalkan @mobil
   const assertNoErrors = failOnPageErrors(page);
   await page.route("**/api/customer/ordering-status*", (route) => route.fulfill({ json: { data: { open: true } } }));
   await page.goto("/order?source=qr");
-  await page.getByTestId("welcome-start").click({ timeout: 90_000 });
   await page.getByTestId("order-type-takeaway").click();
   await page.getByRole("searchbox", { name: "Cari menu", exact: true }).fill("es coffee latte");
   await page.getByRole("button", { name: "Pilih varian Coffee Latte", exact: true }).click();
@@ -188,7 +183,6 @@ test("Pesan lagi meninjau varian, menyaring stok, dan tidak langsung mengirim @m
     }));
   }, key);
   await page.goto("/order?source=qr");
-  await page.getByTestId("welcome-start").click({ timeout: 90_000 });
   await page.getByTestId("order-type-takeaway").click();
   const repeat = page.getByTestId("reorder");
   await repeat.locator("summary").click();
@@ -216,43 +210,42 @@ test("Pesan lagi meninjau varian, menyaring stok, dan tidak langsung mengirim @m
   assertNoErrors();
 });
 
-test("AYA hanya muncul atas permintaan dan tidak menutupi Pesan lagi @mobile", async ({ page }, info) => {
-  test.skip(info.project.name !== "mobile-390", "Bantuan dalam alur menu HP dan tablet");
+test("Menu langsung tanpa AYA, filter dan kategori tetap bisa dipakai @mobile", async ({ page }, info) => {
   const assertNoErrors = failOnPageErrors(page);
-  await page.addInitScript(() => {
-    localStorage.setItem("garage:reorder:v1:main:guest", JSON.stringify({ "bar-coffee-latte::cold": 1 }));
-  });
   await page.goto("/order?source=qr");
-  await page.getByTestId("welcome-start").click({ timeout: 90_000 });
+  await expect(page.getByTestId("order-landing")).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByTestId("welcome-start")).toHaveCount(0);
+  await expect(page.getByText(/\bAYA\b/i)).toHaveCount(0);
   await page.getByTestId("order-type-takeaway").click();
-  const repeat = page.getByTestId("reorder");
-  await repeat.locator("summary").click();
-  // Sapaan lama memiliki timer 900 ms yang menimpa pratinjau yang sudah dibuka.
-  await page.waitForTimeout(1200);
-  await expect(page.locator(".aya-pet")).toHaveCount(0);
-  const restore = repeat.getByRole("button", { name: "Tambah 1 item" });
-  await restore.click({ trial: true });
+  await expect(page.locator("article.gm5-card").first()).toBeVisible();
+  await expect(page.locator(".aya-pet, [aria-label*='AYA'], img[src*='/aya/']")).toHaveCount(0);
+  await expect(page.getByText(/\bAYA\b/i)).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   if (process.env.V3_SHOTS) await page.screenshot({
-    path: `${process.env.V3_SHOTS}/aya-menu-${page.viewportSize()?.width}.png`,
+    path: `${process.env.V3_SHOTS}/market-${page.viewportSize()?.width}.png`,
     style: "nextjs-portal { display: none }", animations: "disabled",
   });
-  const toggle = page.getByRole("button", { name: "Bantuan AYA", exact: true });
-  await toggle.click();
-  const help = page.getByRole("region", { name: "Bantuan AYA" });
-  await expect(help).toBeVisible();
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
-  await help.getByRole("button", { name: "Tanya Aya", exact: true }).click();
-  const chat = page.getByRole("dialog", { name: "Tanya AYA" });
-  await expect(chat).toBeVisible();
-  await chat.getByRole("button", { name: "Minimalkan AYA" }).click();
-  await expect(page.locator(".gm5-aya-mini")).toHaveCount(0);
-  await page.getByRole("button", { name: "Buka lagi percakapan AYA" }).click();
-  await chat.getByRole("button", { name: "Tutup AYA" }).click();
-  await toggle.click();
-  await help.getByRole("button", { name: "Cara pesan" }).click();
-  await page.getByRole("button", { name: "Tutup panduan Aya" }).click();
-  await expect(page.locator(".aya-pet")).toHaveCount(0);
-  await restore.click();
-  await expect(page.getByTestId("cart-bar")).toBeVisible();
+  if (info.project.name === "mobile-390") {
+    await page.getByRole("button", { name: "Simpan Indomie Kuah ke Favorit" }).first().click();
+    const filter = page.getByRole("button", { name: "Filter menu", exact: true });
+    await filter.click();
+    await page.getByRole("menuitem", { name: /Favorit/ }).click();
+    await expect(page.getByRole("button", { name: "Semua menu", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Semua menu", exact: true }).click();
+  }
   assertNoErrors();
+});
+
+test("Tambah ulang satu ketukan hanya mengisi keranjang @mobile", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile-390", "Bilah keranjang HP");
+  await page.addInitScript(() => localStorage.setItem("garage:reorder:v1:main:guest", JSON.stringify({ "bar-coffee-latte::hot": 2 })));
+  await page.goto("/order?source=qr");
+  await page.getByTestId("order-type-takeaway").click();
+  await page.getByRole("button", { name: "Tambah ulang 2 item ke keranjang" }).click();
+  const bar = page.getByTestId("cart-bar");
+  await expect(bar).toContainText("2 item");
+  await expect(bar).toContainText("Checkout");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByTestId("reorder")).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
 });

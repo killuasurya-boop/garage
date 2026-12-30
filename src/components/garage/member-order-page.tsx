@@ -29,12 +29,7 @@ import {
   MapPin,
 } from "lucide-react";
 
-import { AyaFloatingPet, requestAyaChirp, type LaneX } from "@/components/garage/aya/aya-floating-pet";
-import { AyaMascot } from "@/components/garage/aya/aya-mascot";
-import { AyaSoundToggle } from "@/components/garage/aya/aya-sound-toggle";
-import { AyaGreeting } from "@/components/garage/order/aya-greeting";
 import { usePartnerMenuRefresh } from "@/components/garage/partner-hub/use-partner-menu-refresh";
-import { AyaGuideBubble, useAyaOrderGuide } from "@/components/garage/order/aya-order-guide";
 import { CategoryNav, type CategoryTab } from "@/components/garage/order/category-nav";
 import {
   MENU_GRID_CLASS,
@@ -48,13 +43,13 @@ import {
 } from "@/components/garage/order/menu-section-list";
 import "@/components/garage/order/v5/order-v5.css";
 import { HeaderV5 } from "@/components/garage/order/v5/header-v5";
-import { CART_BAR_SPACE, CartBarV5 } from "@/components/garage/order/v5/cart-bar-v5";
+import { CartBarV5 } from "@/components/garage/order/v5/cart-bar-v5";
 import { HeroV5, heroPhotoItems } from "@/components/garage/order/v5/hero-v5";
 import {
-  AyaCardV5,
   BottomNavV5,
   CategoryTilesV5,
   FilterChipsV5,
+  MenuFilters,
   SidebarV5,
   useActiveSection,
   type BottomNavTab,
@@ -62,7 +57,7 @@ import {
 } from "@/components/garage/order/v5/layout-v5";
 import { MENU_GRID_V5, MENU_LIST_V5, MenuCardV5 } from "@/components/garage/order/v5/menu-card-v5";
 import { CheckoutPairings } from "@/components/garage/order/v5/checkout-pairings";
-import { CHIP_LABEL, availableFirst, availableChips, displayVariantLabel, matchingTemperatureVariant, menuSearchIndex, searchMenu, cardPrice, categoryPhoto, filterByChip, heroCtaLabel, type MenuChip } from "@/components/garage/order/v5/menu-v5-model";
+import { CHIP_LABEL, availableFirst, availableChips, displayVariantLabel, matchingTemperatureVariant, menuSearchIndex, searchMenu, cardPrice, filterByChip, heroCtaLabel, type MenuChip } from "@/components/garage/order/v5/menu-v5-model";
 import { OrderLandingCrystal } from "@/components/garage/order/order-landing-crystal";
 import { QrisViewer } from "@/components/garage/order/qris-viewer";
 import { rememberReorder, reorderKey } from "@/components/garage/order/v5/reorder";
@@ -72,10 +67,6 @@ import { QuickViewV5 } from "@/components/garage/order/v5/quick-view-v5";
 import { DaftarListV5, DaftarSheetV5, DaftarSummaryV5, ShowToWaiterSheetV5 } from "@/components/garage/order/v5/daftar-pilihan-v5";
 import { useMenuFavorites } from "@/components/garage/order/v5/use-menu-favorites";
 import { flyToList, playMenuSfx } from "@/components/garage/order/v5/menu-feedback";
-import { AyaChatV5 } from "@/components/garage/order/v5/aya-chat-v5";
-import type { AyaNav } from "@/components/garage/order/v5/aya-menu-assistant";
-import { AyaNavGuideV5, spotlightElement, type AyaNavGuideState } from "@/components/garage/order/v5/aya-nav-guide";
-import { WelcomeV5, welcomeSeen } from "@/components/garage/order/v5/welcome-v5";
 import { TableInfoPickerV5, readTableInfo, writeTableInfo, type TableInfo } from "@/components/garage/order/v5/table-info-v5";
 import { MENU_TOAST_MS, MenuToastStackV5, SuccessCheckV5, pushMenuToast, type MenuToast } from "@/components/garage/order/v5/toast-v5";
 import { OrderHelpSheet } from "@/components/garage/order/order-help-sheet";
@@ -201,11 +192,6 @@ function customerWhatsappInvoiceUrl(
 }
 
 const HERO_SECTION_ID = "menu-unggulan";
-/** Arah A (HP): AYA berjalan hanya di kolom foto kiri, tidak menutupi harga/tombol "Tambah" di kanan. */
-const PHONE_AYA_LANE = { min: 0, max: 104 };
-// Celah Aya di atas navigasi bawah / bilah pesanan (HP) supaya tidak menempel & tidak terlihat terpotong.
-const PHONE_AYA_GAP = 12;
-
 /** Dari QRIS layar penuh: buka tombol WhatsApp bukti bayar (pesan detail terisi otomatis) di panel bukti. */
 function openProofWhatsapp() {
   const link = document.querySelector<HTMLAnchorElement>('[data-testid="garage-wa-notice"]');
@@ -743,7 +729,6 @@ function V5CardSlot({
 /** Sumber "Menu Pilihan": unggulan admin → promo → terlaris. */
 type HeroKind = "featured" | "promo" | "best";
 
-// Menu V5: jalur aman AYA berbeda di HP (di atas navigasi bawah) dan desktop (tepi bawah layar).
 const DESKTOP_QUERY = "(min-width: 1024px)";
 const TABLET_QUERY = "(min-width: 768px)";
 function subscribeMenuWidth(onChange: () => void) {
@@ -896,22 +881,12 @@ export function MemberOrderPage({
     (initialSearchQuery ?? readInitialSearchQuery()).trim().slice(0, 80),
   );
   const [helpOpen, setHelpOpen] = useState(false);
-  // Menu V5 (Owner, Nov 2026): filter chip, tampilan kotak/daftar, laci navigasi HP, tab navigasi bawah, panggil AYA.
+  // Menu V5 (Owner, Nov 2026): filter chip, tampilan kotak/daftar, laci navigasi HP, tab navigasi bawah.
   const [menuChip, setMenuChip] = useState<MenuChip>("all");
   // Arah A "Menu Dulu" (Owner 2 Des 2026): HP/tablet bawaan daftar ringkas, desktop bawaan grid; pilihan tamu menang.
   const [menuViewChoice, setMenuView] = useState<"grid" | "list" | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [navTab, setNavTab] = useState<BottomNavTab>("home");
-  const [ayaHelpOpen, setAyaHelpOpen] = useState(false);
-  const ayaHelpButton = useRef<HTMLButtonElement>(null);
-  const [ayaChatOpen, setAyaChatOpen] = useState(false);
-  // Master prompt V5: navigasi pintar AYA, welcome (tanpa fullscreen sejak V3), meja info (mode Daftar Pilihan), muat ulang menu.
-  const [ayaExpandToken, setAyaExpandToken] = useState(0);
-  const [ayaNavGuide, setAyaNavGuide] = useState<AyaNavGuideState | null>(null);
-  const [ayaAutoNav, setAyaAutoNav] = useState(true);
-  const ayaNavReturn = useRef<{ scrollY: number; chip: MenuChip } | null>(null);
-  const ayaSpotlightCleanup = useRef<(() => void) | null>(null);
-  const [welcomeOpen, setWelcomeOpen] = useState(false);
   const [tableInfo, setTableInfo] = useState<TableInfo | null>(null);
   const [tableInfoOpen, setTableInfoOpen] = useState(false);
   const [menuLoadFailed, setMenuLoadFailed] = useState(false);
@@ -925,10 +900,7 @@ export function MemberOrderPage({
   const menuWidth = useSyncExternalStore(subscribeMenuWidth, readMenuWidth, () => "phone");
   const isDesktop = menuWidth === "desktop";
   const menuView: "grid" | "list" = menuWidth === "phone" ? "list" : menuViewChoice ?? (isDesktop ? "grid" : "list");
-  // Jalur AYA (audit F2): HP = tepat di atas navigasi bawah (tinggi diukur, ikut safe-area);
-  // desktop = dibatasi kolom tengah supaya tidak berhenti di atas sidebar/panel kanan.
   const [navHeight, setNavHeight] = useState(72);
-  const [laneX, setLaneX] = useState<LaneX | undefined>(undefined);
   const [guestName, setGuestName] = useState("");
   // Pesan error nama baru tampil setelah kolom disentuh (bukan saat dialog baru dibuka).
   const [guestNameTouched, setGuestNameTouched] = useState(false);
@@ -1282,17 +1254,6 @@ export function MemberOrderPage({
   const reopenCheckoutAfterTable = useRef(false);
   const [accessFloor, setAccessFloor] = useState<number | null>(null);
 
-  // Welcome (sekali per sesi tab, tanpa fullscreen — V3), meja info & pilihan navigasi AYA dipulihkan dari sessionStorage.
-  useEffect(() => {
-    if (staffOrder) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage hanya ada di client
-    if (!welcomeSeen()) setWelcomeOpen(true);
-    try {
-      if (window.sessionStorage.getItem("garage:aya-autonav") === "off") setAyaAutoNav(false);
-    } catch {
-      /* abaikan */
-    }
-  }, [staffOrder]);
   useEffect(() => {
     if (!waiterList) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage hanya ada di client
@@ -1451,14 +1412,6 @@ export function MemberOrderPage({
   const effectiveOrderType: OrderType =
     deliveryAvailable && fulfillment === "delivery" ? "delivery" : qrContext.orderType;
   const isDelivery = effectiveOrderType === "delivery";
-  // Panduan cara pesan Aya (OD-01): customer tetap memesan sendiri; Aya menunjuk tombolnya.
-  const orderGuide = useAyaOrderGuide({
-    orderingOpen,
-    hasCart: cartLines.length > 0,
-    hasOrderType: !staffOrder && !qrContext.tableIssue,
-    orderType: effectiveOrderType,
-    blocked: !typeChosen || showTablePicker || checkoutOpen || Boolean(detailItem) || daftarOpen,
-  });
   // Chat diikat ke pesanan yang sedang dilacak (bukti kepemilikan = token invoice).
   const chatOrderId = lastOrder?.order.id ?? trackedOrderId ?? null;
   const chatOrderNo = lastOrder?.order.orderNo ?? trackedOrderNo ?? null;
@@ -1542,26 +1495,15 @@ export function MemberOrderPage({
     writeSavedCart(cartStoreKey, cart, cartNotes);
   }, [cartStoreKey, cart, cartNotes]);
 
-  // Ukur navigasi bawah (HP) & kolom tengah (desktop) untuk jalur aman AYA.
+  // Jaga bilah keranjang di atas navigasi, termasuk safe area perangkat.
   useEffect(() => {
     const nav = document.querySelector<HTMLElement>(".gm5-bottom-nav");
-    const main = document.getElementById("menu-v5-main");
-    const measure = () => {
-      if (nav && nav.offsetHeight) setNavHeight(nav.offsetHeight);
-      if (main && window.matchMedia(DESKTOP_QUERY).matches) {
-        const rect = main.getBoundingClientRect();
-        setLaneX({ min: Math.round(rect.left), max: Math.round(rect.right) });
-      } else setLaneX(undefined);
-    };
+    if (!nav) return;
+    const measure = () => { if (nav.offsetHeight) setNavHeight(nav.offsetHeight); };
     measure();
     const observer = new ResizeObserver(measure);
-    if (nav) observer.observe(nav);
-    if (main) observer.observe(main);
-    window.addEventListener("resize", measure);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", measure);
-    };
+    observer.observe(nav);
+    return () => observer.disconnect();
   }, []);
 
   // Tab navigasi bawah mengikuti posisi gulir (Beranda di atas, Menu setelah turun).
@@ -2006,7 +1948,7 @@ export function MemberOrderPage({
   // Banner atas: item "Unggulan" pilihan admin → kalau belum ada, item promo → Terlaris.
   const hero = useMemo<{ kind: HeroKind; items: MenuItem[] }>(() => {
     if (bundleItems.length) return { kind: "featured", items: [] };
-    const available = menuItems.filter((item) => item.stock !== "sold_out" && !item.id.startsWith("event:"));
+    const available = menuItems.filter((item) => item.stock !== "sold_out" && !item.id.startsWith("event:") && !item.partner);
     const featured = available.filter((item) => item.featured);
     if (featured.length) return { kind: "featured", items: featured.slice(0, 8) };
     const promo = available.filter(itemHasPromo);
@@ -2029,10 +1971,10 @@ export function MemberOrderPage({
 
   const regularMenu = useMemo(() => menuItems.filter((item) => !item.id.startsWith("event:")), [menuItems]);
   const v5Categories = useMemo<CategoryLink[]>(
-    () => menuGroups.map((group) => ({ id: categorySectionId(group.category), label: group.category, photo: categoryPhoto(regularMenu, group.category) })),
-    [menuGroups, regularMenu],
+    () => menuGroups.map((group) => ({ id: categorySectionId(group.category), label: group.category, photo: group.sections.flatMap((section) => section.items).find((item) => item.imageUrl) ?? null })),
+    [menuGroups],
   );
-  const heroPhotos = useMemo(() => heroPhotoItems(hero.items, regularMenu), [hero.items, regularMenu]);
+  const heroPhotos = useMemo(() => heroPhotoItems(hero.items, regularMenu.filter((item) => !item.partner)), [hero.items, regularMenu]);
   const v5SectionIds = useMemo(() => v5Categories.map((category) => category.id), [v5Categories]);
   const activeSection = useActiveSection(v5SectionIds);
   const v5Chips = useMemo(() => {
@@ -2044,7 +1986,7 @@ export function MemberOrderPage({
     [regularMenu, menuChip, bestSellerSet, favorites.ids],
   );
   const v5GridClass = menuView === "list" ? MENU_LIST_V5 : MENU_GRID_V5;
-  const heroChip: MenuChip = hero.kind === "featured" ? "signature" : hero.kind === "promo" ? "promo" : "best";
+  const heroChip: MenuChip = hero.kind === "featured" ? "unggulan" : hero.kind === "promo" ? "promo" : "best";
 
   function scrollToSection(id: string) {
     const el = document.getElementById(id);
@@ -2129,7 +2071,7 @@ export function MemberOrderPage({
     if (tab === "list") return openList();
     setNavTab("info");
     if (qrContext.orderType === "dine-in" && !staffOrder) setHelpOpen(true);
-    else backToAya();
+    else setChatOpen(true);
   }
 
   function focusMenuSearch() {
@@ -2169,69 +2111,6 @@ export function MemberOrderPage({
     if (waiterList) return openShowWaiter();
     setDaftarOpen(false);
     openCheckout();
-  }
-
-  // ---------------------------------------------------------------------------
-  // Navigasi pintar AYA (master prompt §8): buka kategori/filter/bantuan, sorot, bisa dibatalkan.
-  // Setelah pelanggan menekan "Batalkan", AYA hanya menawarkan tombol (tidak pindah otomatis lagi).
-  // ---------------------------------------------------------------------------
-  function handleAyaNavigate(nav: AyaNav) {
-    ayaSpotlightCleanup.current?.();
-    ayaNavReturn.current = { scrollY: window.scrollY, chip: menuChip };
-    let targetId: string | null = null;
-    let note: string | undefined;
-    if (nav.kind === "category") {
-      const match = v5Categories.find((category) => category.label.toLowerCase() === nav.category.toLowerCase());
-      if (match) {
-        jumpToCategory(match.id);
-        targetId = match.id;
-      } else note = `Kategori ${nav.category} belum ada di menu outlet ini.`;
-    } else if (nav.kind === "chip") {
-      chooseChip(nav.chip);
-      targetId = "menu-v5-results";
-    } else if (qrContext.orderType === "dine-in" && !staffOrder) {
-      setHelpOpen(true);
-      note = "Pilih jenis bantuan, waiter akan datang ke mejamu.";
-    } else {
-      note = "Silakan menuju kasir — staf kami siap membantu.";
-    }
-    setAyaNavGuide({ id: Date.now(), label: nav.label, note });
-    if (targetId) {
-      const id = targetId;
-      window.setTimeout(() => {
-        ayaSpotlightCleanup.current = spotlightElement(id);
-      }, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 60 : 450);
-    }
-  }
-
-  function dismissAyaNav() {
-    setAyaNavGuide(null);
-  }
-
-  function cancelAyaNav() {
-    ayaSpotlightCleanup.current?.();
-    ayaSpotlightCleanup.current = null;
-    const back = ayaNavReturn.current;
-    if (back) {
-      setMenuChip(back.chip);
-      window.requestAnimationFrame(() => window.scrollTo({ top: back.scrollY, behavior: "auto" }));
-    }
-    setAyaAutoNav(false);
-    try {
-      window.sessionStorage.setItem("garage:aya-autonav", "off");
-    } catch {
-      /* abaikan */
-    }
-    setAyaNavGuide(null);
-  }
-
-  function backToAya() {
-    ayaSpotlightCleanup.current?.();
-    setAyaNavGuide(null);
-    setAyaHelpOpen(false);
-    orderGuide.stop();
-    setAyaChatOpen(true);
-    setAyaExpandToken((value) => value + 1);
   }
 
   function clearDaftar() {
@@ -2871,7 +2750,6 @@ export function MemberOrderPage({
       onJump={jumpToCategory}
       onChip={chooseChip}
       onOpenList={openList}
-      onRecommend={staffOrder ? undefined : () => { setDrawerOpen(false); backToAya(); }}
       member={member ? { name: member.name, points: member.points ?? member.totalPoints ?? null } : null}
       memberHref={loginHref}
       registerHref={`${loginHref}&mode=register`}
@@ -2903,7 +2781,6 @@ export function MemberOrderPage({
           staff={staffOrder}
           onOpenDrawer={() => setDrawerOpen(true)}
           onSearch={focusMenuSearch}
-          onAya={staffOrder ? undefined : backToAya}
           notice={
             staffOrder || (!trackId && !chatUnread)
               ? null
@@ -2941,9 +2818,9 @@ export function MemberOrderPage({
             {!staffOrder && !qrContext.tableIssue ? (
               <div className="mb-3 space-y-2" role="status">
                 {/* Arah A (Owner 2 Des 2026): tipe pesanan satu baris ringkas — menu langsung terlihat di layar pertama. */}
-                <div data-aya-anchor="order-type" className="flex flex-wrap items-center gap-2">
-                  <div className="flex min-w-[8rem] flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[#5c1a1e] bg-[#2a1012] px-3 text-sm font-semibold text-[#ffd6d8]">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span className="inline-flex items-center gap-1.5 text-sm font-bold text-white">
                       {effectiveOrderType === "takeaway" ? <ShoppingBag className="size-4" aria-hidden /> : effectiveOrderType === "delivery" ? <Bike className="size-4" aria-hidden /> : <UtensilsCrossed className="size-4" aria-hidden />}
                       {effectiveOrderType === "takeaway" ? "Take away" : effectiveOrderType === "delivery" ? "Delivery" : "Makan di Tempat"}
                     </span>
@@ -3030,7 +2907,7 @@ export function MemberOrderPage({
               <div className="mb-3 flex items-center gap-2 rounded-md border border-garage-amber/50 bg-garage-amber/10 px-3 py-2 text-sm" role="status">
                 <Clock className="size-4 shrink-0 text-garage-amber" aria-hidden />
                 <p className="min-w-0 text-garage-fg">
-                  <strong className="text-white">Outlet belum buka.</strong> Menu bisa dipilih; kirim pesanan setelah kasir buka.
+                  <strong className="text-white">Outlet tutup.</strong> Kamu tetap bisa pilih menu.
                 </p>
               </div>
             ) : null}
@@ -3296,57 +3173,6 @@ export function MemberOrderPage({
                 <CategoryTilesV5 categories={v5Categories} onJump={jumpToCategory} />
               </>
             ) : null}
-            {!isDesktop ? (
-              <div className="mt-1">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="gm5-title text-[clamp(20px,6.6vw,28px)] font-black leading-[1.1] tracking-[-0.02em] text-white">Mau pesan apa?</h2>
-                  {!staffOrder ? (
-                    <button
-                      ref={ayaHelpButton}
-                      type="button"
-                      aria-label={ayaChatOpen ? "Buka lagi percakapan AYA" : "Bantuan AYA"}
-                      aria-expanded={ayaChatOpen ? undefined : ayaHelpOpen}
-                      aria-controls={ayaHelpOpen ? "aya-menu-help" : undefined}
-                      className="garage-press inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full border border-garage-line-2 bg-garage-bg-2 pl-1 pr-3 text-sm font-bold text-white aria-expanded:border-garage-red"
-                      onClick={() => {
-                        if (ayaChatOpen) return backToAya();
-                        orderGuide.stop();
-                        setAyaHelpOpen((open) => !open);
-                      }}
-                    >
-                      <AyaMascot crop="head" size={32} role="customer" />
-                      {ayaChatOpen ? "Chat" : "AYA"}
-                    </button>
-                  ) : null}
-                </div>
-                {!staffOrder && ayaHelpOpen ? (
-                  <section
-                    id="aya-menu-help"
-                    aria-label="Bantuan AYA"
-                    className="mt-2 rounded-xl border border-garage-line bg-garage-bg-2 p-3"
-                    onKeyDown={(event) => {
-                      if (event.key === "Escape") {
-                        setAyaHelpOpen(false);
-                        ayaHelpButton.current?.focus();
-                      }
-                    }}
-                  >
-                    <AyaGreeting
-                      name={member?.name ?? guestName}
-                      onFocusSearch={focusMenuSearch}
-                      onHelp={qrContext.orderType === "dine-in" ? () => setHelpOpen(true) : undefined}
-                      onStartGuide={() => { setAyaHelpOpen(false); orderGuide.start(); }}
-                      onChat={backToAya}
-                      onClose={() => setAyaHelpOpen(false)}
-                    />
-                    <div className="mt-2 flex justify-end border-t border-garage-line pt-2">
-                      <AyaSoundToggle audience="customer" />
-                    </div>
-                  </section>
-                ) : null}
-              </div>
-            ) : null}
-
             {profileReady && pendingRestored && !staffOrder && !waiterList && !eventContext && !uncertainSubmission &&
               !busy && !searching && menuChip === "all" && !Object.keys(cart).length && regularMenu.length > 0 &&
               (!trackId || (orderStatus?.id === trackId && isTrackedOrderFinished(orderStatus))) ? (
@@ -3366,12 +3192,13 @@ export function MemberOrderPage({
                 />
               ) : null}
 
-            <div className="sticky top-0 z-20 mt-3 lg:mt-4">
+            <div className="sticky top-0 z-20 lg:mt-4">
               <CategoryNav
                 query={query}
                 showCurrentCategory={menuChip === "all"}
                 onQueryChange={changeMenuQuery}
                 tabs={categoryTabs}
+                filters={menuWidth === "phone" ? <MenuFilters chips={v5Chips} active={menuChip} onChange={chooseChip} /> : null}
                 resultCount={filteredMenu.length}
                 onTabSelect={(id) => {
                   if (menuChip === "all") return false;
@@ -3433,9 +3260,9 @@ export function MemberOrderPage({
                 {hero.items.length ? (
                   <section id={HERO_SECTION_ID} data-order-section={heroLabel} className="scroll-mt-[124px] pt-6">
                     <div className="flex items-center justify-between gap-3">
-                      <h2 className="gm5-title gm5-section-title text-[22px] leading-none text-white">Menu Pilihan</h2>
-                      <button type="button" onClick={() => chooseChip(heroChip)} className="min-h-11 cursor-pointer px-2 text-sm font-semibold text-[#ede6dc] hover:text-white">
-                        Lihat Semua →
+                      <h2 className="gm5-title gm5-section-title text-[18px] min-[370px]:text-[22px] leading-none text-white">Pilihan Garage</h2>
+                      <button type="button" onClick={() => chooseChip(heroChip)} className="shrink-0 whitespace-nowrap min-h-11 cursor-pointer px-2 text-sm font-semibold text-[#ede6dc] hover:text-white">
+                        <span className="hidden min-[370px]:inline">Lihat </span>Semua →
                       </button>
                     </div>
                     <div className={`${v5GridClass} mt-4`}>{hero.items.map(renderV5Card)}</div>
@@ -3451,11 +3278,6 @@ export function MemberOrderPage({
                   onAdd={add}
                   onOpen={openMenuItem}
                 />
-                {!staffOrder ? (
-                  <div className="mt-6 lg:hidden">{/* Arah A: AYA di bawah daftar menu (HP) */}
-                    <AyaCardV5 compact onAsk={backToAya} />
-                  </div>
-                ) : null}
                 <p className="mt-8 border-t border-garage-line pt-4 text-center text-sm text-garage-mute">
                   {waiterList
                     ? "Pesanan resmi dicatat waiter, lalu diproses dapur & bar."
@@ -3466,7 +3288,12 @@ export function MemberOrderPage({
               </>
             ) : (
               <div className="mt-6 rounded-lg border border-dashed border-garage-line-2 p-8 text-center text-sm text-garage-dim">
-                Menu belum tersedia. Silakan hubungi staf GARAGE.
+                {menuLoadFailed ? (
+                  <button type="button" className="gm5-btn-red min-h-11 px-4" onClick={() => {
+                    setLoading(true);
+                    setMenuReload((value) => value + 1);
+                  }}>Coba muat menu lagi</button>
+                ) : "Menu belum tersedia. Silakan hubungi staf GARAGE."}
               </div>
             )}
           </div>
@@ -3500,7 +3327,6 @@ export function MemberOrderPage({
                 />
               </div>
             </div>
-            {!staffOrder ? <AyaCardV5 onAsk={backToAya} /> : null}
           </aside>
         </div>
       </div>
@@ -3511,7 +3337,7 @@ export function MemberOrderPage({
           confirmation={toasts.slice().reverse().find((toast) => toast.tone === "success")?.title}
           count={itemCount}
           total={waiterList ? subtotal : total}
-          label={waiterList ? "Tunjukkan ke Waiter" : staffOrder ? "Kirim ke kasir" : "Lihat pesanan"}
+          label={waiterList ? "Tunjukkan ke Waiter" : staffOrder ? "Kirim ke kasir" : "Checkout"}
           bottom={navHeight + 8}
           onOpen={daftarPrimary}
         />
@@ -3597,97 +3423,6 @@ export function MemberOrderPage({
         playMenuSfx("add", { staff: Boolean(staffOrder) });
       }} /> : null}
 
-      {!staffOrder && (isDesktop || orderGuide.active) ? (
-        <AyaFloatingPet
-          scope={isDesktop ? "order" : "order-guide"}
-          greetingOnce={false}
-          openSignal={orderGuide.active ? 1 : 0}
-          guide={orderGuide.petGuide}
-          onGuideExit={orderGuide.stop}
-          laneBottom={isDesktop ? 12 : navHeight + PHONE_AYA_GAP + (itemCount > 0 ? CART_BAR_SPACE : 0)}
-          laneX={isDesktop ? laneX : PHONE_AYA_LANE}
-        >
-          {({ close, hide }) =>
-            orderGuide.active && orderGuide.step ? (
-              <AyaGuideBubble
-                title={orderGuide.step.title}
-                text={orderGuide.step.text}
-                index={orderGuide.index}
-                total={orderGuide.total}
-                onPrev={orderGuide.prev}
-                onNext={orderGuide.next}
-                onStop={() => {
-                  orderGuide.stop();
-                  close();
-                }}
-                onFinish={() => {
-                  orderGuide.stop();
-                  close();
-                  requestAyaChirp("guideDone");
-                }}
-              />
-            ) : (
-              <AyaGreeting
-                name={member?.name ?? guestName}
-                heroLabel={hero.items.length ? heroLabel : null}
-                onShowHero={() => jumpToCategory(HERO_SECTION_ID)}
-                onFocusSearch={focusMenuSearch}
-                onHelp={qrContext.orderType === "dine-in" ? () => setHelpOpen(true) : undefined}
-                onStartGuide={orderGuide.start}
-                onChat={backToAya}
-                onClose={close}
-                onHide={hide}
-              />
-            )
-          }
-        </AyaFloatingPet>
-      ) : null}
-
-      {!staffOrder ? (
-        <AyaChatV5
-          open={ayaChatOpen}
-          dockMinimized={!isDesktop}
-          onOpenChange={(open) => {
-            setAyaChatOpen(open);
-            if (!open) releaseNavTab();
-          }}
-          items={regularMenu}
-          bestSellerIds={bestSellerIds}
-          onAdd={add}
-          onOpenItem={(item) => {
-            setAyaChatOpen(false);
-            openMenuItem(item);
-          }}
-          onStartGuide={orderGuide.start}
-          onStaff={qrContext.orderType === "dine-in" ? () => setHelpOpen(true) : canChooseFulfillment ? () => setChatOpen(true) : undefined}
-          staffLabel={qrContext.orderType === "dine-in" ? (waiterList ? "Panggil waiter" : "Panggil staf") : "Chat kasir"}
-          onNavigate={handleAyaNavigate}
-          autoNavigate={ayaAutoNav}
-          mode={waiterList ? "waiter_list" : "self_order"}
-          tableLabel={effectiveOrderType === "dine-in" ? (tableHold?.tableLabel ?? infoTableLabel ?? qrContext.tableLabel) : null}
-          historyScope={`${qrContext.outletId ?? "default"}:${qrContext.tableLabel}`}
-          menuState={menuLoadFailed && !regularMenu.length ? "error" : loading && !regularMenu.length ? "loading" : "ready"}
-          onRetryMenu={() => {
-            setLoading(true);
-            setMenuReload((value) => value + 1);
-          }}
-          expandToken={ayaExpandToken}
-        />
-      ) : null}
-
-      {!staffOrder ? (
-        <AyaNavGuideV5 guide={ayaNavGuide} onBackToAya={backToAya} onCancel={cancelAyaNav} onDismiss={dismissAyaNav} />
-      ) : null}
-      {welcomeOpen && !uncertainSubmission && !lastOrder ? (
-        <WelcomeV5
-          tableLabel={effectiveOrderType === "dine-in" ? (infoTableLabel ?? qrContext.tableLabel) : null}
-          onDone={({ voice }) => {
-            setWelcomeOpen(false);
-            // Suara dipilih → sapaan suara sudah diputar oleh welcome; jangan dobel.
-            if (!voice) requestAyaChirp("greeting");
-          }}
-        />
-      ) : null}
       {waiterList ? (
         <TableInfoPickerV5
           open={tableInfoOpen}
@@ -3731,7 +3466,7 @@ export function MemberOrderPage({
           orderToken={chatOrderToken}
           orderNo={chatOrderNo}
           open={chatOpen}
-          onOpenChange={setChatOpen}
+          onOpenChange={(open) => { setChatOpen(open); if (!open) releaseNavTab(); }}
           onUnreadChange={setChatUnread}
           hideTrigger
         />
@@ -3784,7 +3519,6 @@ export function MemberOrderPage({
           featuredLabel={heroLabel}
           memberHref={member ? "/member" : `${loginHref}&mode=register`}
           memberName={member?.name ?? null}
-          onAskAya={backToAya}
         />
       ) : null}
       {showTablePicker && tableAccessMode ? (

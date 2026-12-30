@@ -199,10 +199,10 @@ describe("pendamping checkout", () => {
   const cake = menu({ id: "k", category: "Camilan", name: "Kue" });
   const toast = menu({ id: "t", category: "Cemilan", name: "Roti" });
 
-  it("menawarkan maksimal dua camilan, mengutamakan terlaris lalu promo", () => {
+  it("menawarkan maksimal dua camilan, mengutamakan promo aktif lalu terlaris", () => {
     const promo = { ...cake, promoActive: true, promoPrice: 9000 };
     const catalog = [fries, promo, toast, nasi];
-    expect(checkoutPairings(catalog, [latte], new Set(["t"]))).toEqual([toast, promo]);
+    expect(checkoutPairings(catalog, [latte], new Set(["t"]))).toEqual([promo, toast]);
     expect(catalog[0]).toBe(fries);
   });
 

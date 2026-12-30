@@ -24,9 +24,9 @@ export function CartBarV5({
   if (count <= 0) return null;
   return (
     <div className="fixed inset-x-0 z-40 px-3 lg:hidden" style={{ bottom }} data-testid="cart-bar">
-      <button type="button" className="gm5-cart-bar" data-aya-anchor="checkout" onClick={onOpen} aria-label={`${label}, ${count} item, ${rupiah.format(total)}`}>
+      <button type="button" className="gm5-cart-bar" onClick={onOpen} aria-label={`${label}, ${count} item, ${rupiah.format(total)}`}>
         <span className="gm5-cart-bar-count" aria-hidden>
-          {count}
+          {count} item
         </span>
         <span className="min-w-0 flex-1 text-left text-sm font-bold leading-tight min-[380px]:text-base">
           {label}
@@ -39,5 +39,5 @@ export function CartBarV5({
   );
 }
 
-/** Tinggi bilah + celah (px) — dipakai jalur AYA & ruang bawah halaman. */
+/** Tinggi bilah + celah (px) — untuk ruang bawah halaman. */
 export const CART_BAR_SPACE = 68;

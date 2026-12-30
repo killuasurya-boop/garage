@@ -235,3 +235,17 @@ test("Menu langsung tanpa AYA, filter dan kategori tetap bisa dipakai @mobile", 
   }
   assertNoErrors();
 });
+
+test("Tambah ulang satu ketukan hanya mengisi keranjang @mobile", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile-390", "Bilah keranjang HP");
+  await page.addInitScript(() => localStorage.setItem("garage:reorder:v1:main:guest", JSON.stringify({ "bar-coffee-latte::hot": 2 })));
+  await page.goto("/order?source=qr");
+  await page.getByTestId("order-type-takeaway").click();
+  await page.getByRole("button", { name: "Tambah ulang 2 item ke keranjang" }).click();
+  const bar = page.getByTestId("cart-bar");
+  await expect(bar).toContainText("2 item");
+  await expect(bar).toContainText("Checkout");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByTestId("reorder")).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+});

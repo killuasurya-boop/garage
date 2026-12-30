@@ -55,10 +55,10 @@ test("Tanpa kode meja: menu → checkout (nama, meja, catatan, DANA) → WhatsAp
     expect(visibleRows).toBeGreaterThanOrEqual(3);
   }
   await add.click();
-  // HP: bilah "Lihat pesanan" langsung ke checkout. Desktop: tombol Checkout di panel Daftar Pilihan.
+  // HP: bilah "Checkout" langsung ke checkout. Desktop: tombol Checkout di panel Daftar Pilihan.
   const cartBar = page.getByTestId("cart-bar");
   if (await cartBar.isVisible().catch(() => false)) {
-    await expect(cartBar).toContainText("Lihat pesanan");
+    await expect(cartBar).toContainText("Checkout");
     await cartBar.getByRole("button").click();
   } else {
     await page.getByRole("button", { name: /Checkout/ }).filter({ visible: true }).last().click();

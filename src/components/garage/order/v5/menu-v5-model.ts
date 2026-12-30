@@ -248,13 +248,13 @@ export function checkoutPairings(catalog: MenuItem[], cart: MenuItem[], bestSell
   const onlyFood = groups.every((group) => group === "meal" || group === "snack" || group === "cookies");
   if (!onlyDrinks && !onlyFood) return [];
 
-  // Utamakan pasangan yang relevan, lalu terlaris dan promo dalam kelompok yang sama.
+  // Dahulukan promo aktif, lalu kecocokan dan popularitas.
   const hasCoffee = cart.some((item) => item.category.toLowerCase() === "coffee");
   const rank = (item: MenuItem) => {
     const preferred = onlyDrinks
       ? hasCoffee && pairingGroup(item) === "cookies"
       : /\b(tea|teh)\b/i.test(item.name);
-    return Number(preferred) * 4 + Number(bestSellers.has(item.id)) * 2 + Number(itemHasPromo(item));
+    return Number(itemHasPromo(item)) * 4 + Number(preferred) * 2 + Number(bestSellers.has(item.id));
   };
   const choices = catalog.filter((item) => {
     const group = pairingGroup(item);

@@ -3337,7 +3337,7 @@ export function MemberOrderPage({
           confirmation={toasts.slice().reverse().find((toast) => toast.tone === "success")?.title}
           count={itemCount}
           total={waiterList ? subtotal : total}
-          label={waiterList ? "Tunjukkan ke Waiter" : staffOrder ? "Kirim ke kasir" : "Lihat pesanan"}
+          label={waiterList ? "Tunjukkan ke Waiter" : staffOrder ? "Kirim ke kasir" : "Checkout"}
           bottom={navHeight + 8}
           onOpen={daftarPrimary}
         />

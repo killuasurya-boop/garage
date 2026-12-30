@@ -19,10 +19,6 @@ test("Owner: judul, ekspor dan nominal panjang tetap terbaca di tiga ukuran", as
     for (const action of await toolbar.locator("a, button").all()) {
       await expect.poll(() => action.evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
     }
-    if (width !== 820 && width !== 360) {
-      const jpeg = await toolbar.screenshot({ type: "jpeg", animations: "disabled", quality: 65, scale: "css" });
-      console.log("GARAGE_VIEW_OWNER_" + width + "=" + jpeg.toString("base64"));
-    }
   }
 
   const partner = { partnerId: "a", partnerName: "Mitra Uji", partnerCode: "A",
@@ -37,10 +33,6 @@ test("Owner: judul, ekspor dan nominal panjang tetap terbaca di tiga ukuran", as
   await page.evaluate(() => document.fonts.ready);
   for (const width of [1366, 820, 390, 360]) {
     await page.setViewportSize({ width, height: width < 500 ? 844 : 900 });
-    if (width !== 820 && width !== 360) {
-      const jpeg = await summary.screenshot({ type: "jpeg", animations: "disabled", quality: 65, scale: "css" });
-      console.log("GARAGE_VIEW_PARTNER_" + width + "=" + jpeg.toString("base64"));
-    }
     await expect.poll(() => summary.evaluate(el => Math.max(...[el, ...el.querySelectorAll("p")].map(
       node => node.scrollWidth - node.clientWidth)))).toBeLessThanOrEqual(1);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
